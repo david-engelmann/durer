@@ -205,72 +205,10 @@ def create_edge_app(
     get_weight_version: Callable[[], int] | None = None,
     *,
     allowed_origins: frozenset[str] = DEFAULT_ALLOWED_ORIGINS,
-) -> Any:
+) -> EdgeASGIApp:
     """Create read-only Edge Rail ASGI app exposing `/mcp` and OpenAI-compatible endpoints."""
     version_fn = get_weight_version or (lambda: 0)
-    try:
-        from fastapi import FastAPI, Header, HTTPException, Request, Response
-
-        app = FastAPI(title="Dürer Edge Adapter Rail", version=__version__)
-
-        @app.get("/health")
-        def health() -> dict[str, Any]:
-            return {"status": "ok", "weight_version": version_fn(), "version": __version__}
-
-        @app.post("/mcp")
-        async def mcp_endpoint(
-            request: Request,
-            response: Response,
-            origin: str | None = Header(default=None),
-        ) -> dict[str, Any]:
-            if not is_origin_allowed(origin, allowed_origins):
-                raise HTTPException(status_code=403, detail="Forbidden Origin")
-            body = await request.json()
-            method = str(body.get("method", ""))
-            response.headers["Mcp-Method"] = method
-            if method == "tools/call":
-                tool_name = str((body.get("params") or {}).get("name", ""))
-                response.headers["Mcp-Name"] = tool_name
-            return handle_mcp_jsonrpc(body, get_weight_version=version_fn)
-
-        @app.post("/v1/chat/completions")
-        async def chat_completions(request: Request) -> dict[str, Any]:
-            body = await request.json()
-            model = str(body.get("model", "Qwen/Qwen3-8B"))
-            pinned_version = version_fn()
-            return {
-                "id": f"chatcmpl-durer-v{pinned_version}",
-                "object": "chat.completion",
-                "model": model,
-                "durer_weight_version": pinned_version,
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {
-                            "role": "assistant",
-                            "content": f"Served pinned to Ring-0 weight_version={pinned_version}",
-                        },
-                        "finish_reason": "stop",
-                    }
-                ],
-            }
-
-        @app.post("/v1/responses")
-        async def responses_endpoint(request: Request) -> dict[str, Any]:
-            body = await request.json()
-            model = str(body.get("model", "Qwen/Qwen3-8B"))
-            pinned_version = version_fn()
-            return {
-                "id": f"resp-durer-v{pinned_version}",
-                "object": "response",
-                "model": model,
-                "durer_weight_version": pinned_version,
-                "output_text": f"Served pinned to Ring-0 weight_version={pinned_version}",
-            }
-
-        return app
-    except (ImportError, TypeError):
-        return EdgeASGIApp(version_fn, allowed_origins)
+    return EdgeASGIApp(version_fn, allowed_origins)
 
 
 def export_portable_skill_md(name: str, description: str, body: str) -> str:
