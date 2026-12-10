@@ -1,0 +1,141 @@
+# Dürer Four-Ring Docker Compose Isolation Stack
+# Note: Ring-1 and Ring-3 have zero network interfaces (network_mode: none).
+# Ring-0 <-> Ring-2 communicates strictly over an internal Docker network with zero internet egress.
+
+networks:
+  sync-net:
+    driver: bridge
+    internal: true
+  edge-net:
+    driver: bridge
+    internal: false
+
+volumes:
+  commitd-run:
+  cas-store:
+  ledger-data:
+  ring0-keys:
+
+services:
+  ring0-commitd:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.ring0
+    user: "10000:10000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - sync-net
+    volumes:
+      - ring0-keys:/etc/durer/keys:ro
+      - commitd-run:/run/durer:rw
+      - cas-store:/var/lib/durer/cas:rw
+      - ledger-data:/var/lib/durer/ledger:rw
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 64
+    command:
+      - serve
+      - --socket
+      - /run/durer/commitd.sock
+      - --vllm-url
+      - http://ring2-vllm:8001
+      - --cas-dir
+      - /var/lib/durer/cas
+      - --ledger
+      - /var/lib/durer/ledger/commits.ledger.ndjson
+      - --keyring-dir
+      - /etc/durer/keys
+      - --allowed-uids
+      - "10010,10020"
+
+  ring1-verifier:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.python
+    network_mode: "none"
+    user: "10010:10010"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ../../formal_lean/DurerVerify/Challenge.lean:/etc/durer/Challenge.lean:ro
+      - ../../formal_lean/comparator.json:/etc/durer/comparator.json:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=1024m
+    mem_limit: 16g
+    memswap_limit: 16g
+    pids_limit: 256
+    command: ["pytest", "--version"]
+
+  ring2-vllm:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.ring0
+    user: "10021:10021"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - sync-net
+    volumes:
+      - cas-store:/var/lib/durer/cas:ro
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 128
+    command:
+      - mock-vllm
+      - --listen
+      - 0.0.0.0:8001
+
+  ring3-harness:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.python
+    network_mode: "none"
+    user: "10030:10030"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./seccomp-ring3.json
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=512m
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 128
+    command: ["durer.arch_registry.registry"]
+
+  edge-adapters:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile.python
+    user: "10040:10040"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - sync-net
+      - edge-net
+    ports:
+      - "127.0.0.1:8080:8080"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 64
+    command: ["http.server", "8080", "--bind", "0.0.0.0"]

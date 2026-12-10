@@ -1,0 +1,26 @@
+# Multi-stage Ring-0 image containing ONLY durer-commitd, durer-sandbox, and bubblewrap.
+# Zero Python, compilers, or external IDE configs in the runtime stage.
+
+FROM rust:1-bookworm AS builder
+
+WORKDIR /src
+COPY Cargo.toml README.md ./
+COPY daemon ./daemon
+
+RUN cargo build --release --workspace
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bubblewrap ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10000 durer \
+    && useradd --uid 10000 --gid 10000 --home-dir /nonexistent --shell /usr/sbin/nologin durer-ring0 \
+    && mkdir -p /run/durer /var/lib/durer/cas /var/lib/durer/ledger \
+    && chown -R 10000:10000 /run/durer /var/lib/durer
+
+COPY --from=builder /src/target/release/durer-commitd /usr/local/bin/durer-commitd
+COPY --from=builder /src/target/release/durer-sandbox /usr/local/bin/durer-sandbox
+
+USER 10000:10000
+ENTRYPOINT ["/usr/local/bin/durer-commitd"]

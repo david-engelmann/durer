@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "daemon/durer",
+    "daemon/durer-commitd",
+    "daemon/durer-sandbox",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/david-engelmann/durer"
+authors = ["David Engelmann"]
