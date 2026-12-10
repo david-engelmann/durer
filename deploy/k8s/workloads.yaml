@@ -1,0 +1,255 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ring0-commitd
+  namespace: durer-ring0
+spec:
+  serviceName: ring0-commitd
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ring0-commitd
+  template:
+    metadata:
+      labels:
+        app: ring0-commitd
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10000
+        runAsGroup: 10000
+        fsGroup: 10000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: commitd
+          image: ghcr.io/david-engelmann/durer-ring0:0.1.0
+          args:
+            - serve
+            - --socket
+            - /run/durer/commitd.sock
+            - --vllm-url
+            - http://ring2-vllm.durer-ring2.svc.cluster.local:8001
+            - --cas-dir
+            - /var/lib/durer/cas
+            - --ledger
+            - /var/lib/durer/ledger/commits.ledger.ndjson
+            - --keyring-dir
+            - /etc/durer/keys
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 9443
+              name: mtls-rpc
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: ring0-run
+              mountPath: /run/durer
+            - name: ledger-storage
+              mountPath: /var/lib/durer/ledger
+            - name: cas-storage
+              mountPath: /var/lib/durer/cas
+      volumes:
+        - name: ring0-run
+          emptyDir:
+            medium: Memory
+        - name: ledger-storage
+          emptyDir: {}
+        - name: cas-storage
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ring1-verifier
+  namespace: durer-ring1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ring1-verifier
+  template:
+    metadata:
+      labels:
+        app: ring1-verifier
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10010
+        runAsGroup: 10010
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: verifier
+          image: ghcr.io/david-engelmann/durer-python:0.1.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "2000m"
+              memory: "4Gi"
+            limits:
+              cpu: "8000m"
+              memory: "16Gi"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ring2-vllm
+  namespace: durer-ring2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ring2-vllm
+  template:
+    metadata:
+      labels:
+        app: ring2-vllm
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10021
+        runAsGroup: 10021
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: vllm
+          image: ghcr.io/david-engelmann/durer-ring0:0.1.0
+          args: ["mock-vllm", "--listen", "0.0.0.0:8001"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 8000
+              name: serve
+            - containerPort: 8001
+              name: admin-sync
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ring3-harness
+  namespace: durer-ring3
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ring3-harness
+  template:
+    metadata:
+      labels:
+        app: ring3-harness
+    spec:
+      runtimeClassName: kata-fc
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10030
+        runAsGroup: 10030
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: harness
+          image: ghcr.io/david-engelmann/durer-python:0.1.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "4000m"
+              memory: "4Gi"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-adapters
+  namespace: durer-edge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: edge-adapters
+  template:
+    metadata:
+      labels:
+        app: edge-adapters
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10040
+        runAsGroup: 10040
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: adapters
+          image: ghcr.io/david-engelmann/durer-python:0.1.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 8080
+              name: http
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi

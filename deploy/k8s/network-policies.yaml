@@ -1,0 +1,146 @@
+# Default-deny all ingress and egress in every ring namespace, plus minimal explicit allow rules.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: durer-ring0
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: durer-ring1
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: durer-ring2
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: durer-ring3
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: durer-edge
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# Ring 0 -> Ring 2 vLLM Admin Weight Sync (mTLS port 8001)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ring0-to-vllm-admin
+  namespace: durer-ring0
+spec:
+  podSelector:
+    matchLabels:
+      app: ring0-commitd
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              durer.io/ring: "2"
+          podSelector:
+            matchLabels:
+              app: ring2-vllm
+      ports:
+        - protocol: TCP
+          port: 8001
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-vllm-admin-from-ring0
+  namespace: durer-ring2
+spec:
+  podSelector:
+    matchLabels:
+      app: ring2-vllm
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              durer.io/ring: "0"
+          podSelector:
+            matchLabels:
+              app: ring0-commitd
+      ports:
+        - protocol: TCP
+          port: 8001
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              durer.io/ring: "edge"
+          podSelector:
+            matchLabels:
+              app: edge-adapters
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+# Ring 1 & Ring 2 -> Ring 0 commitd mTLS RPC (port 9443)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-commitd-rpc-ingress
+  namespace: durer-ring0
+spec:
+  podSelector:
+    matchLabels:
+      app: ring0-commitd
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              durer.io/ring: "1"
+        - namespaceSelector:
+            matchLabels:
+              durer.io/ring: "2"
+      ports:
+        - protocol: TCP
+          port: 9443
+---
+# Edge -> Ring 2 vLLM inference port 8000
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-edge-to-vllm-serve
+  namespace: durer-edge
+spec:
+  podSelector:
+    matchLabels:
+      app: edge-adapters
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              durer.io/ring: "2"
+          podSelector:
+            matchLabels:
+              app: ring2-vllm
+      ports:
+        - protocol: TCP
+          port: 8000

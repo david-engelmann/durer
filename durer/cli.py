@@ -1,0 +1,101 @@
+"""Command-line interface for Dürer (`durer`)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+from durer import __version__
+from durer.arch_registry import ARCH_REGISTRY, get_model_spec
+from durer.sync_plugins import DurerLoRAReceiptResolver, ReceiptVerificationError, blake3_hex
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="durer",
+        description="Dürer proof-carrying recursive self-improvement engine CLI",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("version", help="Print durer package version")
+
+    arch_parser = sub.add_parser("arch", help="Inspect Apache-2.0 foundation model registry")
+    arch_sub = arch_parser.add_subparsers(dest="arch_cmd", required=True)
+    arch_sub.add_parser("list", help="List registered Apache-2.0 checkpoints")
+    arch_show = arch_sub.add_parser("show", help="Print JSON specification for a checkpoint")
+    arch_show.add_argument("model_id", help="Checkpoint identifier (e.g. Qwen/Qwen3-8B)")
+
+    hash_parser = sub.add_parser("hash", help="Compute 64-char BLAKE3 digest of a file")
+    hash_parser.add_argument("path", type=Path, help="Path to artifact file")
+
+    verify_parser = sub.add_parser(
+        "verify-receipt",
+        help="Verify a Ring-0 Ed25519 LoRA receipt and staged adapter digest",
+    )
+    verify_parser.add_argument("--pubkey", required=True, help="Ring-0 32-byte Ed25519 pubkey hex")
+    verify_parser.add_argument("--cas-dir", type=Path, required=True, help="CAS directory path")
+    verify_parser.add_argument("--lora-name", required=True, help="Adapter identifier")
+    verify_parser.add_argument("--model", default="Qwen/Qwen3-8B", help="Target model identifier")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "version":
+        print(f"durer {__version__}")
+        return 0
+
+    if args.command == "arch":
+        if args.arch_cmd == "list":
+            for model_id, spec in ARCH_REGISTRY.items():
+                print(f"{model_id}\t{spec.license}\t{spec.text_params:,} params\t{spec.role}")
+            return 0
+        if args.arch_cmd == "show":
+            try:
+                spec = get_model_spec(args.model_id)
+            except KeyError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            print(json.dumps(asdict(spec), indent=2))
+            return 0
+
+    if args.command == "hash":
+        if not args.path.is_file():
+            print(f"file not found: {args.path}", file=sys.stderr)
+            return 2
+        print(blake3_hex(args.path.read_bytes()))
+        return 0
+
+    if args.command == "verify-receipt":
+        resolver = DurerLoRAReceiptResolver(args.pubkey, args.cas_dir)
+        try:
+            resolved = resolver.resolve_lora(args.lora_name, args.model)
+        except ReceiptVerificationError as exc:
+            print(f"verification failed: {exc}", file=sys.stderr)
+            return 1
+        print(
+            json.dumps(
+                {
+                    "status": "verified",
+                    "lora_name": resolved.lora_name,
+                    "committed_version": resolved.committed_version,
+                    "artifact_digest_hex": resolved.artifact_digest_hex,
+                    "merkle_root_hex": resolved.merkle_root_hex,
+                    "leaf_index": resolved.leaf_index,
+                },
+                indent=2,
+            )
+        )
+        return 0
+
+    parser.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
