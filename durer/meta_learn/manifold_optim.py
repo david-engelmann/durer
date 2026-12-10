@@ -1,4 +1,4 @@
-"""Spectral and Riemannian manifold optimizers: NS5 polar, Muon-OGD, and Stiefel landing."""
+"""Spectral and Riemannian manifold optimizers: NS5 polar, Muon-OGD, Stiefel, and SOAP."""
 
 from __future__ import annotations
 
@@ -98,3 +98,63 @@ def stiefel_landing_step(
     riemann_grad = g - b @ sym_bt_g
     feasibility_pull = gamma * b @ (b.T @ b - np.eye(r, dtype=np.float64))
     return (b - eta * (riemann_grad + feasibility_pull)).astype(np.float32)
+
+
+class SOAPOptimizer:
+    """Kronecker-eigenbasis Shampoo+AdamW (`SOAP`) optimizer for `tau_4` sleep consolidation."""
+
+    def __init__(
+        self,
+        shape: tuple[int, int],
+        *,
+        lr: float = 1e-2,
+        beta1: float = 0.9,
+        beta2: float = 0.95,
+        shampoo_beta: float = 0.95,
+        precond_freq: int = 10,
+        eps: float = 1e-8,
+        weight_decay: float = 0.0,
+    ) -> None:
+        m, n = shape
+        self.lr = lr
+        self.beta1 = beta1
+        self.beta2 = beta2
+        self.shampoo_beta = shampoo_beta
+        self.precond_freq = precond_freq
+        self.eps = eps
+        self.weight_decay = weight_decay
+        self.step_count = 0
+
+        self.l_acc = np.eye(m, dtype=np.float64) * 1e-6
+        self.r_acc = np.eye(n, dtype=np.float64) * 1e-6
+        self.q_l = np.eye(m, dtype=np.float64)
+        self.q_r = np.eye(n, dtype=np.float64)
+        self.m_exp = np.zeros((m, n), dtype=np.float64)
+        self.v_exp = np.zeros((m, n), dtype=np.float64)
+
+    def step(self, weight: np.ndarray, grad: np.ndarray) -> np.ndarray:
+        """Advance one SOAP step with periodic QR eigenbasis refresh."""
+        w = np.asarray(weight, dtype=np.float64)
+        g = np.asarray(grad, dtype=np.float64)
+        self.step_count += 1
+
+        sb = self.shampoo_beta
+        self.l_acc = sb * self.l_acc + (1.0 - sb) * (g @ g.T)
+        self.r_acc = sb * self.r_acc + (1.0 - sb) * (g.T @ g)
+
+        if self.step_count == 1 or self.step_count % self.precond_freq == 0:
+            self.q_l, _ = np.linalg.qr(self.l_acc @ self.q_l)
+            self.q_r, _ = np.linalg.qr(self.r_acc @ self.q_r)
+
+        self.m_exp = self.beta1 * self.m_exp + (1.0 - self.beta1) * g
+        g_rot = self.q_l.T @ g @ self.q_r
+        self.v_exp = self.beta2 * self.v_exp + (1.0 - self.beta2) * (g_rot**2)
+
+        m_hat = self.m_exp / (1.0 - self.beta1**self.step_count)
+        v_hat = self.v_exp / (1.0 - self.beta2**self.step_count)
+        m_rot = self.q_l.T @ m_hat @ self.q_r
+        step_rot = m_rot / (np.sqrt(v_hat) + self.eps)
+        delta = -self.lr * (self.q_l @ step_rot @ self.q_r.T)
+
+        w_next = (1.0 - self.lr * self.weight_decay) * w + delta
+        return w_next.astype(np.float32)

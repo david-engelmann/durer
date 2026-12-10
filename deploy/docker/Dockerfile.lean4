@@ -1,0 +1,21 @@
+# Networkless Ring-1 Lean v4.36.0 five-kernel paranoid verification container.
+# Mounts formal_lean/ read-only at /etc/durer/formal_lean and runs UID 10010.
+
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git python3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10010 durer-lean \
+    && useradd --uid 10010 --gid 10010 --home-dir /home/durer-lean --create-home durer-lean
+
+USER 10010:10010
+WORKDIR /home/durer-lean
+
+ENV ELAN_HOME=/home/durer-lean/.elan
+ENV PATH=/home/durer-lean/.elan/bin:/usr/local/bin:/usr/bin:/bin
+
+RUN curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+    | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0 --no-modify-path
+
+ENTRYPOINT ["lake", "comparator", "--paranoid"]
