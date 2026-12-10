@@ -1,4 +1,4 @@
-"""Phase 2: Lean 4.36.0 paranoid static gate, Loogle premise index, and Pantograph MCTS."""
+"""Phase 2: Lean 4.36.0 paranoid static gate, Loogle index, MCTS, and witness signer."""
 
 from durer.prover_agent.lsp_mcp_loogle import LooglePremiseIndex, PremiseEntry
 from durer.prover_agent.pantograph_mcts import (
@@ -19,10 +19,13 @@ from durer.prover_agent.static_gate import (
     verify_commit_envelope_numerics,
     verify_lossless_rejection_sampling,
 )
+from durer.prover_agent.witness_signer import ComparatorRunner, LeanParanoidWitnessSigner
 
 __all__ = [
     "BINARY32_UNIT_ROUNDOFF",
     "CommitEnvelopeCert",
+    "ComparatorRunner",
+    "LeanParanoidWitnessSigner",
     "LeanTacticEnv",
     "LooglePremiseIndex",
     "MAX_LEAN_TOKENS",
