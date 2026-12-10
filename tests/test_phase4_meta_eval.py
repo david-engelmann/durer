@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import socket
+import struct
 import subprocess
 import tempfile
 import time
@@ -35,9 +37,52 @@ from durer.meta_eval import (
 )
 from durer.prover_agent import CommitEnvelopeCert, LeanParanoidWitnessSigner
 from durer.sync_plugins import blake3_hex
-from tests.test_e2e_phase1_commit import _find_durer_commitd_bin, _free_tcp_port, _rpc_call
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _cargo_env() -> dict[str, str]:
+    env = os.environ.copy()
+    cargo_bin = str(Path.home() / ".cargo" / "bin")
+    env["PATH"] = f"{cargo_bin}:{env.get('PATH', '')}"
+    return env
+
+
+def _find_durer_commitd_bin() -> Path:
+    bin_path = REPO_ROOT / "target" / "debug" / "durer-commitd"
+    if not bin_path.exists():
+        subprocess.run(
+            ["cargo", "build", "--package", "durer-commitd", "--offline"],
+            cwd=REPO_ROOT,
+            env=_cargo_env(),
+            check=True,
+        )
+    assert bin_path.exists()
+    return bin_path
+
+
+def _free_tcp_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _rpc_call(sock: socket.socket, payload: dict) -> dict:
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    sock.sendall(struct.pack(">I", len(raw)) + raw)
+
+    hdr = b""
+    while len(hdr) < 4:
+        chunk = sock.recv(4 - len(hdr))
+        assert chunk, "EOF reading response frame header"
+        hdr += chunk
+    (resp_len,) = struct.unpack(">I", hdr)
+    body = b""
+    while len(body) < resp_len:
+        chunk = sock.recv(resp_len - len(body))
+        assert chunk, "EOF reading response frame body"
+        body += chunk
+    return json.loads(body.decode("utf-8"))
 
 
 def test_pvg_stackelberg_azr_stp_and_meta_rewarding() -> None:
