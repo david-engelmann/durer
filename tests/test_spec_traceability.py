@@ -56,7 +56,7 @@ def test_single_direction_traceability_req_ctr_tst() -> None:
 
     assert len(reqs) >= 7
     assert len(ctrs) >= 17
-    assert len(tsts) >= 12
+    assert len(tsts) >= 18
 
     # Every CTR links to an existing REQ.
     for ctr_id, req_id in ctrs.items():
@@ -70,10 +70,10 @@ def test_single_direction_traceability_req_ctr_tst() -> None:
     for tst_id, ctr_id in tsts.items():
         assert ctr_id in ctrs, f"{tst_id} references unknown {ctr_id}"
 
-    # Every Phase 1 CTR (CTR-001..CTR-011, CTR-014) is covered by >= 1 TST.
-    phase1_ctrs = {f"CTR-{i:03d}" for i in range(1, 12)} | {"CTR-014"}
+    # All 17 CTRs across Phases 1-3 are covered by >= 1 TST.
     covered_ctrs = set(tsts.values())
-    assert phase1_ctrs <= covered_ctrs, f"Uncovered Phase 1 CTRs: {phase1_ctrs - covered_ctrs}"
+    uncovered = set(ctrs.keys()) - covered_ctrs
+    assert not uncovered, f"Uncovered CTRs: {uncovered}"
 
 
 def test_zero_external_ide_files_in_repo() -> None:
