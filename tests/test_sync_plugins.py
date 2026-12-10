@@ -44,9 +44,8 @@ def test_verl_delta_sharded_bit_exact_and_tamper_rejected() -> None:
     delta_f32 = compute_shard_delta("layer.0.down_proj", base_f32, new_f32)
     assert 0 < delta_f32.changed_elements < delta_f32.total_elements
     recon_f32 = apply_shard_delta(base_f32, delta_f32)
-    assert np.array_equal(
-        recon_f32.view(np.uint32), new_f32.view(np.uint32)
-    ), "Reconstruction must be bit-exact including NaNs"
+    err_msg = "Reconstruction must be bit-exact including NaNs"
+    assert np.array_equal(recon_f32.view(np.uint32), new_f32.view(np.uint32)), err_msg
 
     # Emulated BF16 / float16 2-byte uint16 view test.
     base_u16 = rng.integers(0, 65535, size=(32, 32), dtype=np.uint16)
