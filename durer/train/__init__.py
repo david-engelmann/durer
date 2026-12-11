@@ -15,6 +15,7 @@ from durer.train.gsm8k import (
     is_correct,
     normalize_number,
 )
+from durer.train.select_checkpoint import final_info, select_checkpoint
 
 __all__ = [
     "DEFAULT_KL_BUDGET",
@@ -24,10 +25,12 @@ __all__ = [
     "extract_completion_answer",
     "extract_reference_answer",
     "filter_zero_signal_groups",
+    "final_info",
     "group_advantages",
     "is_correct",
     "k3_kl",
     "normalize_number",
     "promotion_decision",
+    "select_checkpoint",
     "token_level_pg_loss_weights",
 ]

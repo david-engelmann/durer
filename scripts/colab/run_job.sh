@@ -62,8 +62,75 @@ case "$JOB" in
       "$OUT_ROOT/eval/promotion-${ADAPTER_NAME}.json"
     cat "$OUT_ROOT/eval/promotion-${ADAPTER_NAME}.json"
     ;;
+  grpo-0.6b)
+    python -m durer.train.grpo \
+      --model Qwen/Qwen3-0.6B \
+      --adapter-type "${ADAPTER_TYPE:-tinylora}" \
+      --u 13 --rank "${RANK:-8}" --lr "${LR:-5e-4}" \
+      --steps "${STEPS:-80}" --prompts-per-step "${PPS:-8}" \
+      --group-size 8 --max-new-tokens "${MAX_NEW:-320}" \
+      --micro-batch "${MICRO:-8}" --kl-beta "${KL_BETA:-0.1}" \
+      --lr-decay "${LR_DECAY:-cosine}" --kl-every 10 --save-every 10 \
+      --max-wall-min "${MAX_WALL:-150}" --resume \
+      --out "$OUT_ROOT/grpo/${RUN_NAME:?RUN_NAME must be set}" \
+      "$@"
+    ;;
+  eval-gate-run)
+    RUN_DIR="$OUT_ROOT/grpo/${RUN_NAME:?RUN_NAME must be set}"
+    ADAPTER_TYPE="${ADAPTER_TYPE:-tinylora}"
+    eval "$(python -m durer.train.select_checkpoint --run-dir "$RUN_DIR" --shell)"
+    BASE_JSONL="$OUT_ROOT/eval/colab-qwen3-0.6b-base/eval.jsonl"
+    if [ "${SEL_STEP}" != "none" ]; then
+      SEL_OUT="$OUT_ROOT/eval/colab-qwen3-0.6b-${RUN_NAME}-step${SEL_STEP}"
+      python -m durer.train.eval_gsm8k \
+        --model Qwen/Qwen3-0.6B \
+        --limit 500 --seed 0 --batch-size 32 --resume \
+        --adapter-type "$ADAPTER_TYPE" \
+        --adapter "$SEL_ADAPTER" \
+        --out "$SEL_OUT"
+      python -m durer.train.gate \
+        --base "$BASE_JSONL" \
+        --cand "$SEL_OUT/eval.jsonl" \
+        --anchor-kl "$SEL_ANCHOR_KL"
+      echo "=== PROMOTION (${RUN_NAME}-step${SEL_STEP}) ==="
+      cat "$SEL_OUT/promotion.json"
+    else
+      echo "SEL_STEP=none (no step checkpoint within KL budget)"
+    fi
+    FINAL_OUT="$OUT_ROOT/eval/colab-qwen3-0.6b-${RUN_NAME}-final"
+    python -m durer.train.eval_gsm8k \
+      --model Qwen/Qwen3-0.6B \
+      --limit 500 --seed 0 --batch-size 32 --resume \
+      --adapter-type "$ADAPTER_TYPE" \
+      --adapter "$FINAL_ADAPTER" \
+      --out "$FINAL_OUT"
+    if [ -n "$FINAL_ANCHOR_KL" ]; then
+      python -m durer.train.gate \
+        --base "$BASE_JSONL" \
+        --cand "$FINAL_OUT/eval.jsonl" \
+        --anchor-kl "$FINAL_ANCHOR_KL"
+    else
+      python -m durer.train.gate \
+        --base "$BASE_JSONL" \
+        --cand "$FINAL_OUT/eval.jsonl"
+    fi
+    echo "=== PROMOTION (${RUN_NAME}-final) ==="
+    cat "$FINAL_OUT/promotion.json"
+    ;;
   bundle)
-    (cd "$OUT_ROOT" && zip -r /content/durer-results.zip eval -x '*/adapter/*')
+    (
+      cd "$OUT_ROOT"
+      rm -f /content/durer-results.zip
+      {
+        if [ -d eval ]; then
+          find eval -type f \( -name '*.jsonl' -o -name '*.json' \) ! -path '*/adapter/*'
+        fi
+        if [ -d grpo ]; then
+          find grpo -type f \
+            \( -name 'metrics.jsonl' -o -name 'summary.json' -o -name 'selection.json' -o -path '*/final/*.json' \)
+        fi
+      } | zip -@ /content/durer-results.zip
+    )
     ls -lh /content/durer-results.zip
     ;;
   *)
