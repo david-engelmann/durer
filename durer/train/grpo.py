@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import random
 import time
 from pathlib import Path
@@ -186,6 +187,8 @@ def run_grpo(
     temperature: float = 1.0,
     micro_batch: int = 4,
     kl_every: int = 10,
+    kl_beta: float = 0.0,
+    lr_decay: str = "none",
     save_every: int = 10,
     seed: int = 0,
     max_wall_min: float | None = None,
@@ -258,6 +261,17 @@ def run_grpo(
 
     # Adam optimizer state is not saved/restored across --resume restarts.
     optimizer = torch.optim.Adam(trainable_params, lr=lr)
+    scheduler: Any = None
+    if lr_decay == "cosine":
+        step_offset = ckpt[0] if ckpt is not None else 0
+
+        def _cosine_to_tenth(step_idx: int) -> float:
+            progress = min(max((step_idx + step_offset) / float(max(steps, 1)), 0.0), 1.0)
+            return 0.1 + 0.9 * 0.5 * (1.0 + math.cos(math.pi * progress))
+
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda=_cosine_to_tenth)
+    elif lr_decay != "none":
+        raise ValueError(f"Unsupported lr_decay: {lr_decay!r}")
 
     train_examples = load_split("train")
     test_all = load_split("test")
@@ -355,6 +369,8 @@ def run_grpo(
             reward_mean = float(np.mean(rewards_flat))
 
             loss_val = 0.0
+            train_kl_sum = 0.0
+            train_kl_toks = 0.0
             kept_seq_indices: list[int] = []
             kept_advs: list[float] = []
             for g_idx in kept_groups:
@@ -421,6 +437,26 @@ def run_grpo(
                     seq_lp = (tok_lp * mb_comp_mask).sum(dim=-1)
                     mb_weights = torch.tensor(mb_weights_np, dtype=torch.float32, device=device)
                     mb_loss = -(mb_weights * seq_lp).sum()
+                    if kl_beta > 0.0:
+                        with _adapter_disabled(model, adapter, adapter_type), torch.no_grad():
+                            ref_logits = model(
+                                input_ids=mb_ids,
+                                attention_mask=mb_attn,
+                                use_cache=False,
+                            ).logits[:, max_p - 1 : max_p - 1 + max_c, :]
+                            ref_lp = (
+                                torch.log_softmax(ref_logits.float(), dim=-1)
+                                .gather(-1, target_ids.unsqueeze(-1))
+                                .squeeze(-1)
+                            )
+                        r_kl = ref_lp - tok_lp
+                        k3_tok = torch.exp(r_kl) - r_kl - 1.0
+                        mb_loss = mb_loss + kl_beta * (k3_tok * mb_comp_mask).sum() / float(
+                            total_kept_tokens
+                        )
+                        train_kl_sum += float((k3_tok.detach() * mb_comp_mask).sum().item())
+                        train_kl_toks += float(mb_comp_mask.sum().item())
+                        del ref_logits, ref_lp, r_kl, k3_tok
                     mb_loss.backward()
                     loss_val += float(mb_loss.detach().item())
                     del (
@@ -436,6 +472,8 @@ def run_grpo(
                     sync_and_free(device)
 
                 optimizer.step()
+                if scheduler is not None:
+                    scheduler.step()
                 optimizer.zero_grad(set_to_none=True)
                 sync_and_free(device)
 
@@ -464,6 +502,9 @@ def run_grpo(
                 last_anchor_kl = anchor_kl_val
 
             step_s = time.time() - step_t0
+            train_kl_val = (
+                train_kl_sum / train_kl_toks if (kl_beta > 0.0 and train_kl_toks > 0.0) else None
+            )
             record: dict[str, Any] = {
                 "step": step,
                 "reward_mean": round(reward_mean, 6),
@@ -473,6 +514,7 @@ def run_grpo(
                 "completion_tokens": int(sum(comp_lengths)),
                 "step_s": round(step_s, 3),
                 "anchor_kl": round(anchor_kl_val, 8) if anchor_kl_val is not None else None,
+                "train_kl": round(train_kl_val, 8) if train_kl_val is not None else None,
             }
             if adapter_type == "tinylora":
                 record["v_norm"] = round(adapter.v_norm(), 6)
@@ -533,6 +575,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--micro-batch", type=int, default=4)
     parser.add_argument("--kl-every", type=int, default=10)
+    parser.add_argument("--kl-beta", type=float, default=0.0)
+    parser.add_argument("--lr-decay", choices=("none", "cosine"), default="none")
     parser.add_argument("--save-every", type=int, default=10)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--max-wall-min", type=float, default=None)
@@ -553,6 +597,8 @@ def main(argv: list[str] | None = None) -> int:
         temperature=args.temperature,
         micro_batch=args.micro_batch,
         kl_every=args.kl_every,
+        kl_beta=args.kl_beta,
+        lr_decay=args.lr_decay,
         save_every=args.save_every,
         seed=args.seed,
         max_wall_min=args.max_wall_min,

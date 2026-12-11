@@ -15,6 +15,7 @@ from durer.train import (
     filter_zero_signal_groups,
     group_advantages,
     is_correct,
+    k3_kl,
     normalize_number,
     promotion_decision,
     token_level_pg_loss_weights,
@@ -105,3 +106,16 @@ def test_promotion_gate_requires_significance_kl_and_matching_ids(tmp_path: Path
     _write_eval_jsonl(bad_cand, [(i + 1, i < 22) for i in range(n)])
     with pytest.raises(ValueError, match="mismatched idx"):
         promotion_decision(base_path, bad_cand, anchor_kl=0.001)
+
+
+def test_k3_kl_properties() -> None:
+    same = np.array([-1.2, -0.5, -2.7])
+    assert np.allclose(k3_kl(same, same), 0.0, atol=1e-12)
+
+    lp_pol = np.array([-1.0, -2.5, -0.4])
+    lp_ref = np.array([-1.5, -1.8, -0.9])
+    r = lp_ref - lp_pol
+    expected = np.exp(r) - r - 1.0
+    got = k3_kl(lp_pol, lp_ref)
+    assert np.allclose(got, expected, atol=1e-12)
+    assert np.all(got > 0.0)

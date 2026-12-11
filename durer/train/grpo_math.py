@@ -46,3 +46,17 @@ def token_level_pg_loss_weights(
     if total_tokens <= 0:
         return np.zeros_like(adv, dtype=np.float64)
     return (adv / float(total_tokens)).astype(np.float64)
+
+
+def k3_kl(logp_policy: np.ndarray, logp_ref: np.ndarray) -> np.ndarray:
+    """Compute Schulman's unbiased, non-negative per-token k3 KL(policy || ref) estimator.
+
+    With r = logp_ref - logp_policy, k3(r) = exp(r) - r - 1 >= 0 everywhere and
+    E_{y ~ policy}[k3(r)] = KL(policy || ref).
+    """
+    lp_pol = np.asarray(logp_policy, dtype=np.float64)
+    lp_ref = np.asarray(logp_ref, dtype=np.float64)
+    if lp_pol.shape != lp_ref.shape:
+        raise ValueError(f"Expected matching shapes, got {lp_pol.shape} and {lp_ref.shape}")
+    r = lp_ref - lp_pol
+    return (np.exp(r) - r - 1.0).astype(np.float64)

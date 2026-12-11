@@ -11,6 +11,7 @@ torch = pytest.importorskip("torch")
 import torch.nn as nn  # noqa: E402
 
 from durer.substrates.tinylora_svf import TinyLoRAAdapter  # noqa: E402
+from durer.train.device import pick_device_and_dtype, sync_and_free  # noqa: E402
 from durer.train.tinylora_torch import TinyLoRAModel  # noqa: E402
 
 
@@ -101,3 +102,11 @@ def test_tinylora_torch_matches_numpy_and_roundtrips(tmp_path: Path) -> None:
     assert torch.allclose(reloaded.v.detach().cpu(), adapter.v.detach().cpu(), atol=1e-7)
     with torch.no_grad():
         assert torch.allclose(block2(x), actual_y, atol=1e-6)
+
+
+def test_pick_device_and_sync_and_free() -> None:
+    dev, dtype = pick_device_and_dtype()
+    assert isinstance(dev, torch.device)
+    assert isinstance(dtype, torch.dtype)
+    assert dev.type in {"cuda", "mps", "cpu"}
+    sync_and_free(torch.device("cpu"))
