@@ -1,11 +1,11 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-10T22:20:00Z"
+updated_utc: "2026-12-11T21:15:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "Phases 1-6 Implemented & Verified (Launch-Ready)"
+current_phase: "Phases 1-6 + Real PyTorch Training/Colab Eval (`PR-017`)"
 completed_prs:
   - PR-001
   - PR-004
@@ -20,9 +20,14 @@ completed_prs:
   - PR-013
   - PR-014
   - PR-015
+  - PR-016
+  - PR-017
 remaining_ops_prs:
   - PR-002 (public crates.io + PyPI v0.1.0 release trigger)
   - PR-003 (live Linux kernel >=6.7 Docker/GPU cluster smoke run)
+  - PR-018 (commitd receipt routing + API LLM judge meta-eval)
+  - PR-019 (prove Challenge.lean obligations)
+  - PR-020 (longer Colab GRPO with k3 KL + LoRA r=8 comparison)
 ci_status: "green on main"
 published_versions:
   crates_io: "pending_publish (durer, durer-commitd, durer-sandbox verified available)"
@@ -92,4 +97,15 @@ python3 -m build --no-isolation --outdir /tmp/durer-dist && rm -rf /tmp/durer-di
 - **Phase 4 Meta-Eval & MechDiff**: `durer/meta_eval/{pvg_stackelberg,azr_stp_selfplay,meta_rewarding}.py`, `durer/meta_eval/mech_diff/auditor.py` (`MechEvalWitnessSigner`).
 - **Phase 5 Equivariance, Sleep & Speculative**: `durer/meta_learn/{gmt_hybrid,pylo_elo}.py`, `durer/substrates/{sleep_consolidate,spec_coeval}.py`.
 - **Phase 6 Ring-3 Harness & Edge Rail**: `durer/harness/micro_harness.py`, `durer/adapters/edge_rail.py`.
+- **Real Training & Eval (`durer/train/`)**: `device.py`, `gsm8k.py`, `grpo_math.py`, `tinylora_torch.py`, `eval_gsm8k.py`, `grpo.py`, `gate.py`.
 - **Deployment Isolation (`deploy/`)**: `deploy/docker/{Dockerfile.ring0,Dockerfile.python,Dockerfile.lean4,seccomp-ring3.json,docker-compose.yml}`, `deploy/k8s/{kustomization,namespaces,runtime-classes,network-policies,workloads}.yaml`.
+
+---
+
+## 5. Training on this Mac / Google Colab Offload Policy
+
+- **Offload Heavy GPU Work**: Do NOT run heavy model training or 500-item evaluations on the local Mac laptop without explicit user permission. Offload heavy training/evals to **Google Colab** on the user's personal Google account using `scripts/colab/run_job.sh` (fetch the repo via tarball `https://github.com/david-engelmann/durer/archive/refs/heads/main.tar.gz`, NOT `git clone`, due to SHA-256 Git format).
+- **No Work `gcloud` / Paid Cloud**: Never run jobs against the local `gcloud` CLI config (authenticated to `david@beatgig.com` / project `beatgigtest`) or spin up paid cloud resources.
+- **macOS 14 MPS Pin**: When rebuilding `.venv`, always pass `-c scripts/devenv/constraints-macos14.txt` (`torch==2.7.1`, as `torch 2.15.0` crashes on macOS 14 MPS).
+- **Judge Backend Preference**: For `PR-018` meta-evaluation, prefer free Gemini API calls from the user's AI account when available, or OpenAI/Claude APIs.
+- **Environment & Experiment Logs**: See [`docs/fleet/DEVENV_REPORT.md`](fleet/DEVENV_REPORT.md) and [`docs/fleet/TRAINING_RESULTS.md`](fleet/TRAINING_RESULTS.md).
