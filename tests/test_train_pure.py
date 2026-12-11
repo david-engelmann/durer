@@ -13,11 +13,13 @@ from durer.train import (
     extract_completion_answer,
     extract_reference_answer,
     filter_zero_signal_groups,
+    final_info,
     group_advantages,
     is_correct,
     k3_kl,
     normalize_number,
     promotion_decision,
+    select_checkpoint,
     token_level_pg_loss_weights,
 )
 
@@ -119,3 +121,39 @@ def test_k3_kl_properties() -> None:
     got = k3_kl(lp_pol, lp_ref)
     assert np.allclose(got, expected, atol=1e-12)
     assert np.all(got > 0.0)
+
+
+def test_select_checkpoint_and_final_info(tmp_path: Path) -> None:
+    run_dir = tmp_path / "grpo_run"
+    run_dir.mkdir()
+    (run_dir / "step_0010").mkdir()
+    (run_dir / "step_0020").mkdir()
+    (run_dir / "step_0030").mkdir()
+    # step_0025 is intentionally missing its checkpoint directory.
+    rows = [
+        {"step": 10, "anchor_kl": 0.0012},
+        {"step": 20, "anchor_kl": 0.0029},
+        {"step": 25, "anchor_kl": 0.0031},
+        {"step": 30, "anchor_kl": 0.0095},
+    ]
+    (run_dir / "metrics.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n",
+        encoding="utf-8",
+    )
+    (run_dir / "summary.json").write_text(
+        json.dumps({"last_anchor_kl": 0.0095}),
+        encoding="utf-8",
+    )
+
+    picked = select_checkpoint(run_dir)
+    assert picked == {
+        "step": 20,
+        "adapter_dir": str(run_dir / "step_0020"),
+        "anchor_kl": 0.0029,
+    }
+
+    assert select_checkpoint(run_dir, kl_budget=0.0005) is None
+    assert final_info(run_dir) == {
+        "adapter_dir": str(run_dir / "final"),
+        "anchor_kl": 0.0095,
+    }
