@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from durer.train.device import pick_device_and_dtype, sync_and_free
 from durer.train.gsm8k import (
     count_generated_tokens,
     extract_completion_answer,
@@ -23,6 +24,7 @@ def evaluate_gsm8k(
     model_id: str,
     adapter_type: str = "none",
     adapter_path: str | None = None,
+    adapter_json: str | None = None,
     split: str = "test",
     limit: int | None = None,
     seed: int = 0,
@@ -35,8 +37,9 @@ def evaluate_gsm8k(
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    dtype = torch.bfloat16 if device.type == "mps" else torch.float32
+    device, dtype = pick_device_and_dtype()
+    out_root = Path(out_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
 
     tok = AutoTokenizer.from_pretrained(model_id)
     tok.padding_side = "left"
@@ -48,16 +51,26 @@ def evaluate_gsm8k(
     if getattr(model, "generation_config", None) is not None:
         model.generation_config.pad_token_id = tok.pad_token_id
 
+    resolved_adapter = adapter_path
     if adapter_type == "tinylora":
-        if not adapter_path:
-            raise ValueError("--adapter is required when --adapter-type tinylora")
-        TinyLoRAModel.load(model, adapter_path)
+        if adapter_json:
+            adapter_dir = out_root / "adapter"
+            adapter_dir.mkdir(parents=True, exist_ok=True)
+            parsed = json.loads(adapter_json)
+            (adapter_dir / "tinylora.json").write_text(
+                json.dumps(parsed, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            resolved_adapter = str(adapter_dir)
+        elif not resolved_adapter:
+            raise ValueError("--adapter or --adapter-json is required for --adapter-type tinylora")
+        TinyLoRAModel.load(model, resolved_adapter)
     elif adapter_type == "lora":
-        if not adapter_path:
+        if not resolved_adapter:
             raise ValueError("--adapter is required when --adapter-type lora")
         from peft import PeftModel
 
-        model = PeftModel.from_pretrained(model, adapter_path).to(device)
+        model = PeftModel.from_pretrained(model, resolved_adapter).to(device)
     elif adapter_type != "none":
         raise ValueError(f"Unsupported adapter_type: {adapter_type!r}")
 
@@ -66,8 +79,6 @@ def evaluate_gsm8k(
     exclude_tail = 32 if split == "test" else 0
     examples = load_split(split, limit=limit, seed=seed, exclude_tail=exclude_tail)
 
-    out_root = Path(out_dir)
-    out_root.mkdir(parents=True, exist_ok=True)
     eval_path = out_root / "eval.jsonl"
     summary_path = out_root / "summary.json"
 
@@ -116,13 +127,9 @@ def evaluate_gsm8k(
                     do_sample=False,
                     use_cache=True,
                 )
-            if device.type == "mps":
-                torch.mps.synchronize()
-
             gen_cpu = gen.cpu()
-            if device.type == "mps":
-                del enc, gen
-                torch.mps.empty_cache()
+            del enc, gen
+            sync_and_free(device)
 
             for i, ex in enumerate(batch):
                 comp_ids = gen_cpu[i, prompt_len:].tolist()
@@ -167,7 +174,9 @@ def evaluate_gsm8k(
     new_tokens_final = total_tokens - resumed_tokens
     summary = {
         "model": model_id,
-        "adapter": {"type": adapter_type, "path": adapter_path},
+        "adapter": {"type": adapter_type, "path": resolved_adapter},
+        "device": str(device),
+        "dtype": str(dtype),
         "n": n_total,
         "accuracy": n_correct / n_total if n_total else 0.0,
         "wall_s": round(wall_s, 3),
@@ -188,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="Qwen/Qwen3-0.6B")
     parser.add_argument("--adapter-type", choices=("none", "tinylora", "lora"), default="none")
     parser.add_argument("--adapter", default=None)
+    parser.add_argument("--adapter-json", default=None)
     parser.add_argument("--split", default="test")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--seed", type=int, default=0)
@@ -201,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
         model_id=args.model,
         adapter_type=args.adapter_type,
         adapter_path=args.adapter,
+        adapter_json=args.adapter_json,
         split=args.split,
         limit=args.limit,
         seed=args.seed,

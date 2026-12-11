@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from durer.train.device import pick_device_and_dtype, sync_and_free
 from durer.train.grpo_math import (
     filter_zero_signal_groups,
     group_advantages,
@@ -27,13 +28,17 @@ from durer.train.gsm8k import (
 from durer.train.tinylora_torch import DEFAULT_TINYLORA_TARGETS, TinyLoRAModel
 
 
-def _set_adapter_enabled(model: Any, adapter: Any, adapter_type: str, enabled: bool) -> Any:
+@contextlib.contextmanager
+def _adapter_disabled(model: Any, adapter: Any, adapter_type: str) -> Any:
     if adapter_type == "tinylora":
-        adapter.set_enabled(enabled)
-        return contextlib.nullcontext()
-    if enabled:
-        return contextlib.nullcontext()
-    return model.disable_adapter()
+        adapter.set_enabled(False)
+        try:
+            yield
+        finally:
+            adapter.set_enabled(True)
+    else:
+        with model.disable_adapter():
+            yield
 
 
 def _prepare_anchor_cache(
@@ -52,7 +57,7 @@ def _prepare_anchor_cache(
 
     batches: list[dict[str, Any]] = []
     model.eval()
-    with _set_adapter_enabled(model, adapter, adapter_type, False), torch.no_grad():
+    with _adapter_disabled(model, adapter, adapter_type), torch.no_grad():
         for start in range(0, len(anchor_examples), batch_size):
             sub = anchor_examples[start : start + batch_size]
             prompts = [render_prompt(tok, ex["question"]) for ex in sub]
@@ -119,18 +124,17 @@ def _compute_anchor_kl(
                 attn_mb = attn_all[start:end].to(device)
                 mask_mb = mask_all[start:end].to(device)
 
-                with _set_adapter_enabled(model, adapter, adapter_type, False):
+                with _adapter_disabled(model, adapter, adapter_type):
                     logits_base = model(
                         input_ids=ids_mb,
                         attention_mask=attn_mb,
                         use_cache=False,
                     ).logits[:, prompt_len - 1 : prompt_len - 1 + comp_len, :]
-                with _set_adapter_enabled(model, adapter, adapter_type, True):
-                    logits_pol = model(
-                        input_ids=ids_mb,
-                        attention_mask=attn_mb,
-                        use_cache=False,
-                    ).logits[:, prompt_len - 1 : prompt_len - 1 + comp_len, :]
+                logits_pol = model(
+                    input_ids=ids_mb,
+                    attention_mask=attn_mb,
+                    use_cache=False,
+                ).logits[:, prompt_len - 1 : prompt_len - 1 + comp_len, :]
 
                 logp_base = torch.log_softmax(logits_base.float(), dim=-1)
                 logp_pol = torch.log_softmax(logits_pol.float(), dim=-1)
@@ -140,6 +144,18 @@ def _compute_anchor_kl(
                 tok_count += float(mask_mb.sum().item())
 
     return kl_sum / max(tok_count, 1.0)
+
+
+def _find_latest_step_checkpoint(out_root: Path) -> tuple[int, Path] | None:
+    if not out_root.exists():
+        return None
+    found: list[tuple[int, Path]] = []
+    for child in out_root.iterdir():
+        if child.is_dir() and child.name.startswith("step_"):
+            suffix = child.name.removeprefix("step_")
+            if suffix.isdigit():
+                found.append((int(suffix), child))
+    return max(found, key=lambda item: item[0]) if found else None
 
 
 def _save_adapter(
@@ -170,19 +186,26 @@ def run_grpo(
     temperature: float = 1.0,
     micro_batch: int = 4,
     kl_every: int = 10,
-    save_every: int = 25,
+    save_every: int = 10,
     seed: int = 0,
     max_wall_min: float | None = None,
     out_dir: str | Path = Path("runs/grpo/default"),
+    resume: bool = False,
 ) -> dict[str, Any]:
     """Run on-policy GRPO/DAPO over GSM8K train split with anchor KL tracking."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
+    out_root = Path(out_dir)
+    out_root.mkdir(parents=True, exist_ok=True)
+    metrics_path = out_root / "metrics.jsonl"
+
+    ckpt = _find_latest_step_checkpoint(out_root) if resume else None
+    start_step = (ckpt[0] + 1) if ckpt is not None else 1
+
     torch.manual_seed(seed)
-    py_rng = random.Random(seed)
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    dtype = torch.bfloat16 if device.type == "mps" else torch.float32
+    py_rng = random.Random(seed + start_step if ckpt is not None else seed)
+    device, dtype = pick_device_and_dtype()
 
     tok = AutoTokenizer.from_pretrained(model_id)
     tok.padding_side = "left"
@@ -204,18 +227,28 @@ def run_grpo(
             targets=DEFAULT_TINYLORA_TARGETS,
             model_id=model_id,
         )
+        if ckpt is not None:
+            saved_data = json.loads((ckpt[1] / "tinylora.json").read_text(encoding="utf-8"))
+            adapter.v.data.copy_(
+                torch.tensor(saved_data["v"], dtype=adapter.v.dtype, device=adapter.v.device)
+            )
+            print(f"[grpo] resumed TinyLoRA from {ckpt[1]} (next step={start_step})", flush=True)
         trainable_params = adapter.parameters()
     elif adapter_type == "lora":
-        from peft import LoraConfig, get_peft_model
+        from peft import LoraConfig, PeftModel, get_peft_model
 
-        lora_cfg = LoraConfig(
-            r=rank,
-            lora_alpha=2 * rank,
-            lora_dropout=0.0,
-            target_modules=list(DEFAULT_TINYLORA_TARGETS),
-            task_type="CAUSAL_LM",
-        )
-        model = get_peft_model(model, lora_cfg).to(device)
+        if ckpt is not None:
+            model = PeftModel.from_pretrained(model, str(ckpt[1]), is_trainable=True).to(device)
+            print(f"[grpo] resumed LoRA from {ckpt[1]} (next step={start_step})", flush=True)
+        else:
+            lora_cfg = LoraConfig(
+                r=rank,
+                lora_alpha=2 * rank,
+                lora_dropout=0.0,
+                target_modules=list(DEFAULT_TINYLORA_TARGETS),
+                task_type="CAUSAL_LM",
+            )
+            model = get_peft_model(model, lora_cfg).to(device)
         adapter = model
         trainable_params = [p for p in model.parameters() if p.requires_grad]
         n_train = sum(p.numel() for p in trainable_params)
@@ -223,6 +256,7 @@ def run_grpo(
     else:
         raise ValueError(f"Unsupported adapter_type: {adapter_type!r}")
 
+    # Adam optimizer state is not saved/restored across --resume restarts.
     optimizer = torch.optim.Adam(trainable_params, lr=lr)
 
     train_examples = load_split("train")
@@ -238,62 +272,76 @@ def run_grpo(
         max_new_tokens=128,
     )
 
-    out_root = Path(out_dir)
-    out_root.mkdir(parents=True, exist_ok=True)
-    metrics_path = out_root / "metrics.jsonl"
-
     run_t0 = time.time()
     last_anchor_kl: float | None = None
-    completed_steps = 0
+    completed_steps = ckpt[0] if ckpt is not None else 0
+    metrics_mode = "a" if (ckpt is not None and metrics_path.exists()) else "w"
+    if metrics_mode == "a":
+        for line in metrics_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            prev = json.loads(line)
+            if prev.get("anchor_kl") is not None:
+                last_anchor_kl = float(prev["anchor_kl"])
 
-    with metrics_path.open("w", encoding="utf-8") as mf:
-        for step in range(1, steps + 1):
+    with metrics_path.open(metrics_mode, encoding="utf-8") as mf:
+        for step in range(start_step, steps + 1):
             step_t0 = time.time()
             prompt_batch = py_rng.sample(train_examples, prompts_per_step)
 
-            repeated_prompts: list[str] = []
-            repeated_refs: list[str] = []
+            model.eval()
+            prompt_ids_list: list[list[int]] = []
+            comp_ids_list: list[list[int]] = []
+            comp_lengths: list[int] = []
+            rewards_flat: list[float] = []
+
             for ex in prompt_batch:
                 rendered = render_prompt(tok, ex["question"])
                 ref = extract_reference_answer(ex["answer"])
-                for _ in range(group_size):
-                    repeated_prompts.append(rendered)
-                    repeated_refs.append(ref)
+                one_ids = tok(rendered, return_tensors="pt")["input_ids"]
+                p_list = one_ids[0].tolist()
+                enc_group = {
+                    "input_ids": one_ids.repeat(group_size, 1).to(device),
+                    "attention_mask": torch.ones(
+                        (group_size, len(p_list)), dtype=torch.long, device=device
+                    ),
+                }
+                with torch.no_grad():
+                    gen_group = model.generate(
+                        **enc_group,
+                        max_new_tokens=max_new_tokens,
+                        do_sample=True,
+                        temperature=temperature,
+                        use_cache=True,
+                    )
+                gen_cpu = gen_group.cpu()
+                del enc_group, gen_group
+                sync_and_free(device)
 
-            enc = tok(repeated_prompts, padding=True, return_tensors="pt").to(device)
-            prompt_len = int(enc["input_ids"].shape[1])
-
-            model.eval()
-            with torch.no_grad():
-                gen = model.generate(
-                    **enc,
-                    max_new_tokens=max_new_tokens,
-                    do_sample=True,
-                    temperature=temperature,
-                    use_cache=True,
-                )
-
-            comp_lengths: list[int] = []
-            rewards_flat: list[float] = []
-            for idx, ref in enumerate(repeated_refs):
-                comp_ids = gen[idx, prompt_len:].tolist()
-                n_tok, truncated = count_generated_tokens(
-                    comp_ids,
-                    tok.eos_token_id,
-                    tok.pad_token_id,
-                )
-                comp_text = tok.decode(comp_ids[:n_tok], skip_special_tokens=True)
-                think_end = comp_text.rfind("</think>")
-                tail_text = (
-                    comp_text[think_end + len("</think>") :] if think_end != -1 else comp_text
-                )
-                if truncated and "####" not in tail_text:
-                    reward = 0.0
-                else:
-                    pred = extract_completion_answer(comp_text)
-                    reward = 1.0 if (pred is not None and pred == ref) else 0.0
-                comp_lengths.append(n_tok)
-                rewards_flat.append(reward)
+                p_len = len(p_list)
+                for local_i in range(group_size):
+                    raw_comp = gen_cpu[local_i, p_len:].tolist()
+                    n_tok, truncated = count_generated_tokens(
+                        raw_comp,
+                        tok.eos_token_id,
+                        tok.pad_token_id,
+                    )
+                    trimmed_comp = raw_comp[:n_tok]
+                    comp_text = tok.decode(trimmed_comp, skip_special_tokens=True)
+                    think_end = comp_text.rfind("</think>")
+                    tail_text = (
+                        comp_text[think_end + len("</think>") :] if think_end != -1 else comp_text
+                    )
+                    if truncated and "####" not in tail_text:
+                        reward = 0.0
+                    else:
+                        pred = extract_completion_answer(comp_text)
+                        reward = 1.0 if (pred is not None and pred == ref) else 0.0
+                    prompt_ids_list.append(p_list)
+                    comp_ids_list.append(trimmed_comp)
+                    comp_lengths.append(n_tok)
+                    rewards_flat.append(reward)
 
             rewards_by_group = [
                 np.array(
@@ -334,36 +382,40 @@ def run_grpo(
                 for mb_start in range(0, len(kept_seq_indices), micro_batch):
                     mb_seq_idxs = kept_seq_indices[mb_start : mb_start + micro_batch]
                     mb_weights_np = seq_weights[mb_start : mb_start + micro_batch]
+                    max_p = max(len(prompt_ids_list[i]) for i in mb_seq_idxs)
                     max_c = max(comp_lengths[i] for i in mb_seq_idxs)
                     if max_c <= 0:
                         continue
 
                     mb_n = len(mb_seq_idxs)
                     mb_ids = torch.full(
-                        (mb_n, prompt_len + max_c), pad_id, dtype=torch.long, device=device
+                        (mb_n, max_p + max_c), pad_id, dtype=torch.long, device=device
                     )
-                    mb_attn = torch.zeros(
-                        (mb_n, prompt_len + max_c), dtype=torch.long, device=device
-                    )
+                    mb_attn = torch.zeros((mb_n, max_p + max_c), dtype=torch.long, device=device)
                     mb_comp_mask = torch.zeros((mb_n, max_c), dtype=torch.float32, device=device)
 
                     for row_j, seq_idx in enumerate(mb_seq_idxs):
-                        n_k = comp_lengths[seq_idx]
-                        mb_ids[row_j, :prompt_len] = enc["input_ids"][seq_idx]
-                        mb_attn[row_j, :prompt_len] = enc["attention_mask"][seq_idx]
+                        p_row = prompt_ids_list[seq_idx]
+                        c_row = comp_ids_list[seq_idx]
+                        p_k = len(p_row)
+                        n_k = len(c_row)
+                        mb_ids[row_j, max_p - p_k : max_p] = torch.tensor(
+                            p_row, dtype=torch.long, device=device
+                        )
+                        mb_attn[row_j, max_p - p_k : max_p] = 1
                         if n_k > 0:
-                            mb_ids[row_j, prompt_len : prompt_len + n_k] = gen[
-                                seq_idx, prompt_len : prompt_len + n_k
-                            ]
-                            mb_attn[row_j, prompt_len : prompt_len + n_k] = 1
+                            mb_ids[row_j, max_p : max_p + n_k] = torch.tensor(
+                                c_row, dtype=torch.long, device=device
+                            )
+                            mb_attn[row_j, max_p : max_p + n_k] = 1
                             mb_comp_mask[row_j, :n_k] = 1.0
 
                     logits_comp = model(
                         input_ids=mb_ids,
                         attention_mask=mb_attn,
                         use_cache=False,
-                    ).logits[:, prompt_len - 1 : prompt_len - 1 + max_c, :]
-                    target_ids = mb_ids[:, prompt_len : prompt_len + max_c]
+                    ).logits[:, max_p - 1 : max_p - 1 + max_c, :]
+                    target_ids = mb_ids[:, max_p : max_p + max_c]
                     log_probs = torch.log_softmax(logits_comp.float(), dim=-1)
                     tok_lp = log_probs.gather(-1, target_ids.unsqueeze(-1)).squeeze(-1)
                     seq_lp = (tok_lp * mb_comp_mask).sum(dim=-1)
@@ -371,12 +423,21 @@ def run_grpo(
                     mb_loss = -(mb_weights * seq_lp).sum()
                     mb_loss.backward()
                     loss_val += float(mb_loss.detach().item())
+                    del (
+                        mb_ids,
+                        mb_attn,
+                        mb_comp_mask,
+                        logits_comp,
+                        log_probs,
+                        tok_lp,
+                        seq_lp,
+                        mb_loss,
+                    )
+                    sync_and_free(device)
 
                 optimizer.step()
                 optimizer.zero_grad(set_to_none=True)
-                if device.type == "mps":
-                    torch.mps.synchronize()
-                    torch.mps.empty_cache()
+                sync_and_free(device)
 
             anchor_kl_val: float | None = None
             wall_min = (time.time() - run_t0) / 60.0
@@ -446,6 +507,8 @@ def run_grpo(
     summary = {
         "model": model_id,
         "adapter_type": adapter_type,
+        "device": str(device),
+        "dtype": str(dtype),
         "steps_completed": completed_steps,
         "last_anchor_kl": last_anchor_kl,
         "wall_s": round(time.time() - run_t0, 2),
@@ -470,10 +533,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--micro-batch", type=int, default=4)
     parser.add_argument("--kl-every", type=int, default=10)
-    parser.add_argument("--save-every", type=int, default=25)
+    parser.add_argument("--save-every", type=int, default=10)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--max-wall-min", type=float, default=None)
     parser.add_argument("--out", default="runs/grpo/default")
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args(argv)
 
     run_grpo(
@@ -493,6 +557,7 @@ def main(argv: list[str] | None = None) -> int:
         seed=args.seed,
         max_wall_min=args.max_wall_min,
         out_dir=args.out,
+        resume=args.resume,
     )
     return 0
 
