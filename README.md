@@ -9,6 +9,12 @@
 
 Named after Albrecht Dürer — uniting copperplate surgical precision, formal geometric invariants, and disciplined self-portraiture. Dürer decouples heuristic weight/harness discovery (Rings 2–3) from formally verified safety admission and cryptographic commit execution (Rings 0–1).
 
+## Project Status (0.1.0 Alpha)
+
+- **Verified & working today**: Ring-0 Rust control plane (`durer`, `durer-commitd`, `durer-sandbox`) tested against `mock_vllm.rs` (1,000 fault-injected sync cycles, peer credentials, RFC-6962 `BLAKE3` Merkle ledger, Python↔Rust E2E), Docker/K8s isolation manifests, real PyTorch GSM8K GRPO + `TinyLoRA` (`u=13`, 26 B) training on `Qwen/Qwen3-0.6B`, and paired NVIDIA L4 Google Colab evaluations.
+- **Reference / NumPy-only**: Phase 2–6 algorithmic modules (`durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/`) are NumPy reference implementations validated on synthetic matrices; real PyTorch transformer training lives in `durer/train/`.
+- **Not yet completed**: `formal_lean/DurerVerify/Challenge.lean` still contains `sorry` (`PR-019`, though `Lean v4.36.0` and `lake-manifest.json` are pinned), live multi-GPU `vLLM` weight synchronization (`PR-003`), Linux kernel `>= 6.7` Landlock hardware smoke (`PR-003`), and Ring-0 `durer-commitd` receipt routing for `τ₁` TinyLoRA adapters (`PR-018`).
+
 ## Four-Ring Zero-Trust Architecture
 
 ```text
@@ -46,7 +52,38 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, formal g
 
 Dürer has **zero dependency** on external IDE assistants (`.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md` are prohibited from runtime images and checked by CI).
 
-## Phase 1 Quickstart
+## Quickstart
+
+### Training Quickstart
+
+```bash
+# 1. Local Apple Silicon / Linux Python 3.12 env (pin torch==2.7.1 on macOS 14)
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -e ".[dev,train,mlx]" -c scripts/devenv/constraints-macos14.txt
+
+# 2. Evaluate baseline on GSM8K (n=500 paired split excluding 32-item anchor tail)
+.venv/bin/python -m durer.train.eval_gsm8k --model Qwen/Qwen3-0.6B --limit 500 --seed 0 --out runs/eval/qwen3-0.6b-base
+
+# 3. Train TinyLoRA (u=13, 26 B) with GRPO + k3 KL penalty + cosine LR decay
+.venv/bin/python -m durer.train.grpo --model Qwen/Qwen3-0.6B --adapter-type tinylora --u 13 --kl-beta 0.1 --lr-decay cosine --out runs/grpo/qwen3-0.6b-kl01
+
+# 4. Run paired 2-sigma + Challenge.lean KL promotion gate
+.venv/bin/python -m durer.train.gate --base runs/eval/qwen3-0.6b-base/eval.jsonl --cand runs/eval/qwen3-0.6b-cand/eval.jsonl --anchor-kl 0.0024
+
+# Or offload heavy evals / GRPO training to Google Colab GPU (NVIDIA L4 / T4)
+bash scripts/colab/run_job.sh grpo-0.6b
+```
+
+## Results So Far (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
+
+| Checkpoint | Accuracy | Δ vs Base | Anchor KL (`<= 0.003362`) | Gate (`promote`) | Notes |
+| :--- | ---: | ---: | ---: | :--- | :--- |
+| `Qwen/Qwen3-0.6B` (base) | **60.20%** | — | — | — | Same-device L4 baseline (M3 Max MPS ref: `58.80%`) |
+| `Qwen/Qwen3-0.6B` + `tinylora-step10` (26 B) | **60.40%** | `+0.20 pts` | `0.002388` (PASS) | `false` (`z=0.135`) | Unconstrained MPS GRPO (`kl_beta=0.0`) |
+| `Qwen/Qwen3-0.6B` + `tinylora-step30` (26 B) | **61.00%** | `+0.80 pts` | `0.016871` (FAIL) | `false` (`z=0.441`) | Unconstrained drift past step 10 |
+| `Qwen/Qwen3-1.7B` (base) | **75.20%** | — | — | — | Colab L4 baseline (`300.6 s`) |
+
+Full metrics, reward trajectories, and methodology are in [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md).
 
 ### Local Development & Verification
 
@@ -77,6 +114,8 @@ kubectl apply -k deploy/k8s/
 
 ## Documentation & Specifications
 
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone overview, reality check, and atomic PR queue (`PR-001`–`PR-021`).
+- [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Real-model GSM8K baselines, GRPO runs, and gate JSONs.
 - [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, and `ADR-0001`..`ADR-0008` enforcing single-direction `REQ -> CTR -> TST` traceability.
 - [`SECURITY.md`](SECURITY.md) — Four-ring threat model and non-negotiable invariants.
 - [`CHANGELOG.md`](CHANGELOG.md) — Release history.
