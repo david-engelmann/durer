@@ -10,22 +10,22 @@ rev = "v4.36.0"
 [[require]]
 name = "TorchLean"
 git = "https://github.com/lean-dojo/TorchLean.git"
-rev = "main"
+rev = "41562cf021e8419ecc57f18065d2d4485a5444a6"
 
 [[require]]
 name = "FloatLib"
 git = "https://github.com/lean-dojo/FloatLib.git"
-rev = "main"
+rev = "6fe207c9044861df3647d27fcdc5c42ef455ccd4"
 
 [[require]]
 name = "LeanCert"
 git = "https://github.com/alerad/leancert.git"
-rev = "main"
+rev = "fe6aa4903b16e9b27209deac8a64302abd62e030"
 
 [[require]]
 name = "SymLean"
 git = "https://github.com/lean-dojo/SymLean.git"
-rev = "main"
+rev = "27d1ee4cf3ecfca6255ab19679a7850be10caa10"
 
 [[lean_lib]]
 name = "DurerVerify"
