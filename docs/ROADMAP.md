@@ -15,6 +15,15 @@
 
 ---
 
+## Reality Check (Current Ground Truth)
+
+- **M2–M6 algorithmic modules** (`substrates/`, `meta_learn/`, `meta_eval/`, `harness/`) are NumPy reference implementations validated on synthetic matrices; real PyTorch transformer training lives in `durer/train/`.
+- **Formal Lean gate**: `formal_lean/` now pins `Lean v4.36.0` (`lean-toolchain` + `lake-manifest.json`), but `Challenge.lean` obligations still contain `sorry` until `PR-019`.
+- **Serving weight sync**: `durer-commitd` transactional rollback and `LoRAResolver` verification were tested end-to-end against `mock_vllm.rs`, not a live multi-GPU `vLLM` server.
+- **Judge / Meta-Eval Backend**: Per owner decision, judge/critic API evaluation (`PR-018`) will target Gemini free-tier API calls (if available via user AI account) or OpenAI/Claude APIs.
+
+---
+
 ## Atomic PR Queue
 
 - `[x]` **PR-001**: Phase 1 Ring-0 Rust workspace (`durer`, `durer-commitd`, `durer-sandbox`), Python sync plugins, Docker/K8s isolation, `docs/specs/`, and green GitHub CI.
@@ -32,3 +41,8 @@
 - `[x]` **PR-013**: `sleep_consolidate.py` (`SCoL` IPO, `Prompt Pursuit`, `Cartridges` `ADR-0005` split) + `spec_coeval.py` (batch-32 shutoff, `LayerSkip`, `EAGLE-3.1`).
 - `[x]` **PR-014**: `micro_harness.py` (`EVOLVE-BLOCK`, `AIDE85Bandit`, `FailureMemoryGate`, `GSMEArchive` `2σ` & `2.5σ` gates).
 - `[x]` **PR-015**: `edge_rail.py` (`MCP 2026-07-28` Streamable HTTP with `Origin 403`, OpenAI proxy, `export_portable_skill_md`).
+- `[x]` **PR-016**: Local training environment (`pyproject.toml` `train`/`mlx` extras, macOS 14 `torch==2.7.1` pin), IDE-walk test fix, `Qwen3-0.6B`/`1.7B` registry descriptors, and `formal_lean/` toolchain + `lake-manifest.json` pin.
+- `[x]` **PR-017**: `durer/train/` (`TinyLoRAModel`, `eval_gsm8k`, `grpo` + `k3` KL & cosine LR, `gate`), 30-step M3 Max TinyLoRA GRPO run, and NVIDIA L4 Colab paired evaluations (`0.6B` `60.20% -> 61.00%`, `1.7B` `75.20%`, see [`docs/fleet/TRAINING_RESULTS.md`](fleet/TRAINING_RESULTS.md)).
+- `[ ]` **PR-018**: Route trained `durer.train` adapters through `durer-commitd` Ed25519 receipts + wire LLM judge meta-eval (`Gemini` free-tier / `OpenAI` / `Claude` API backend).
+- `[ ]` **PR-019**: Replace `sorry` and machine-check `formal_lean/DurerVerify/Challenge.lean` obligations under `Lean v4.36.0` / `lake comparator --paranoid`.
+- `[ ]` **PR-020**: Longer Colab GPU GRPO run (`--kl-beta > 0`, `--lr-decay cosine`) and `TinyLoRA` (`u=13`) vs PEFT `LoRA` (`r=8`, `lr=2e-5`) controlled comparison.
