@@ -28,9 +28,15 @@ build/
 
 # Lean 4
 .lake/
+formal_lean/.lake/
 
 # Runtime sockets, keys, and ledgers
 *.sock
 *.ledger.ndjson
 *.key
 .durer-run/
+
+# Dev/training env (devenv)
+models/
+data/
+runs/

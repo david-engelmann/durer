@@ -1,0 +1,4 @@
+# Constraint for macOS 14 (Sonoma) hosts: torch 2.15.0 crashes on MPS there with
+# NSInvalidArgumentException -[MPSNDArray arrayViewWithShape:strides:] (a macOS 15 only API).
+# Usage: uv pip install --python .venv/bin/python -e ".[dev,train,mlx]" -c scripts/devenv/constraints-macos14.txt
+torch==2.7.1
