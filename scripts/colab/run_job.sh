@@ -35,12 +35,13 @@ case "$JOB" in
       "$@"
     ;;
   eval-tinylora-0.6b)
+    ADAPTER_NAME="${ADAPTER_NAME:-tinylora-u13}"
     python -m durer.train.eval_gsm8k \
       --model Qwen/Qwen3-0.6B \
       --limit 500 --seed 0 --batch-size 32 --resume \
       --adapter-type tinylora \
       --adapter-json "${ADAPTER_JSON:?ADAPTER_JSON must be set}" \
-      --out "$OUT_ROOT/eval/colab-qwen3-0.6b-tinylora-u13" \
+      --out "$OUT_ROOT/eval/colab-qwen3-0.6b-${ADAPTER_NAME}" \
       "$@"
     ;;
   eval-base-1.7b)
@@ -51,11 +52,15 @@ case "$JOB" in
       "$@"
     ;;
   gate)
+    ADAPTER_NAME="${ADAPTER_NAME:-tinylora-u13}"
     python -m durer.train.gate \
       --base "$OUT_ROOT/eval/colab-qwen3-0.6b-base/eval.jsonl" \
-      --cand "$OUT_ROOT/eval/colab-qwen3-0.6b-tinylora-u13/eval.jsonl" \
+      --cand "$OUT_ROOT/eval/colab-qwen3-0.6b-${ADAPTER_NAME}/eval.jsonl" \
       --anchor-kl "${ANCHOR_KL:?ANCHOR_KL must be set}" \
       "$@"
+    cp "$OUT_ROOT/eval/colab-qwen3-0.6b-${ADAPTER_NAME}/promotion.json" \
+      "$OUT_ROOT/eval/promotion-${ADAPTER_NAME}.json"
+    cat "$OUT_ROOT/eval/promotion-${ADAPTER_NAME}.json"
     ;;
   bundle)
     (cd "$OUT_ROOT" && zip -r /content/durer-results.zip eval -x '*/adapter/*')
