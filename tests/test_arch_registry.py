@@ -9,6 +9,8 @@ from durer.arch_registry import ARCH_REGISTRY, get_model_spec, validate_apache2_
 
 def test_all_registered_checkpoints_are_apache2_and_exact() -> None:
     expected_ids = {
+        "Qwen/Qwen3-0.6B",
+        "Qwen/Qwen3-1.7B",
         "Qwen/Qwen3-8B",
         "Qwen/Qwen3.8-27B",
         "google/gemma-4-31B-it",
@@ -41,6 +43,10 @@ def test_all_registered_checkpoints_are_apache2_and_exact() -> None:
     assert gemma31.layer_groups[1].symmetry_group == "S_512"
     assert gemma31.logit_softcap == 30.0
     assert gemma31.vision_tower_mounted is False
+
+    qwen06 = get_model_spec("Qwen/Qwen3-0.6B")
+    assert qwen06.text_params == 596_049_920
+    assert qwen06.num_layers == 28
 
     prover32 = get_model_spec("Goedel-LM/Goedel-Prover-V2-32B")
     assert prover32.text_params == 32_762_123_264

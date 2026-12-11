@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -21,6 +22,27 @@ FORBIDDEN_IDE_PATHS = (
     ".pi",
     "GEMINI.md",
     "AGENTS.md",
+    "CLAUDE.md",
+    "GROK.md",
+)
+
+IGNORED_WALK_DIRS = frozenset(
+    {
+        ".git",
+        ".venv",
+        "venv",
+        "target",
+        "node_modules",
+        "runs",
+        "data",
+        "models",
+        "build",
+        "dist",
+        ".pytest_cache",
+        ".ruff_cache",
+        "__pycache__",
+        ".lake",
+    }
 )
 
 
@@ -77,6 +99,17 @@ def test_single_direction_traceability_req_ctr_tst() -> None:
 
 
 def test_zero_external_ide_files_in_repo() -> None:
-    for rel in FORBIDDEN_IDE_PATHS:
-        matches = list(REPO_ROOT.rglob(rel))
-        assert not matches, f"Forbidden external IDE path(s) found: {matches}"
+    forbidden = frozenset(FORBIDDEN_IDE_PATHS)
+    matches: list[Path] = []
+    for root, dirnames, filenames in os.walk(REPO_ROOT):
+        dirnames[:] = [
+            d for d in dirnames if d not in IGNORED_WALK_DIRS and not d.endswith(".egg-info")
+        ]
+        root_path = Path(root)
+        for d in dirnames:
+            if d in forbidden:
+                matches.append(root_path / d)
+        for f in filenames:
+            if f in forbidden:
+                matches.append(root_path / f)
+    assert not matches, f"Forbidden external IDE path(s) found: {matches}"
