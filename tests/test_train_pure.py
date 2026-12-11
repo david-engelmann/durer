@@ -1,0 +1,107 @@
+"""Pure-Python unit tests for GSM8K extraction, GRPO math, and promotion gating."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from durer.train import (
+    build_messages,
+    extract_completion_answer,
+    extract_reference_answer,
+    filter_zero_signal_groups,
+    group_advantages,
+    is_correct,
+    normalize_number,
+    promotion_decision,
+    token_level_pg_loss_weights,
+)
+
+
+def test_normalize_and_extract_gsm8k_answers() -> None:
+    assert normalize_number("1,234") == "1234"
+    assert normalize_number("$18.50") == "18.5"
+    assert normalize_number("72.0") == "72"
+    assert normalize_number("-3.00") == "-3"
+    assert normalize_number("not-a-number") is None
+
+    assert extract_reference_answer("Step 1\n#### $1,234.00") == "1234"
+
+    # </think> stripping + #### precedence
+    comp_think = "<think>maybe 999</think>Compute 48 + 24 = 72.\n#### $72.00\nignore 100"
+    assert extract_completion_answer(comp_think) == "72"
+
+    # Last-number fallback when #### is omitted
+    comp_fallback = "</think> First we get 12, then 12 * 3 = 36."
+    assert extract_completion_answer(comp_fallback) == "36"
+
+    # None when no number exists after </think>
+    assert extract_completion_answer("123 </think> No answer given.") is None
+
+    assert is_correct("The result is\n#### 1,234.0", "work\n#### 1234") is True
+    assert is_correct("No number here", "work\n#### 10") is False
+
+    msgs = build_messages("What is 2+2?")
+    assert msgs[0]["role"] == "system"
+    assert msgs[1] == {"role": "user", "content": "What is 2+2?"}
+
+
+def test_grpo_math_advantages_filter_and_token_weights() -> None:
+    equal_rewards = np.array([1.0, 1.0, 1.0, 1.0])
+    assert np.all(group_advantages(equal_rewards) == 0.0)
+
+    mixed_rewards = np.array([1.0, 0.0, 1.0, 0.0])
+    adv = group_advantages(mixed_rewards)
+    assert abs(float(np.mean(adv))) < 1e-12
+    assert adv[0] > 0.0 and adv[1] < 0.0
+
+    kept = filter_zero_signal_groups(
+        [
+            np.array([0.0, 0.0, 0.0]),
+            np.array([0.0, 1.0, 0.0]),
+            np.array([1.0, 1.0, 1.0]),
+            np.array([1.0, 0.0, 1.0]),
+        ]
+    )
+    assert kept == [1, 3]
+
+    lengths = np.array([10, 20, 30, 40])
+    weights = token_level_pg_loss_weights(adv, lengths)
+    assert np.isclose(np.sum(np.abs(weights)), np.sum(np.abs(adv)) / float(np.sum(lengths)))
+
+
+def _write_eval_jsonl(path: Path, pairs: list[tuple[int, bool]]) -> None:
+    lines = [json.dumps({"idx": idx, "correct": ok}) for idx, ok in pairs]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_promotion_gate_requires_significance_kl_and_matching_ids(tmp_path: Path) -> None:
+    base_path = tmp_path / "base.jsonl"
+    cand_path = tmp_path / "cand.jsonl"
+    n = 40
+    # Candidate fixes 12 examples without regressing any baseline-correct ones -> z > 2.
+    _write_eval_jsonl(base_path, [(i, i < 10) for i in range(n)])
+    _write_eval_jsonl(cand_path, [(i, i < 22) for i in range(n)])
+
+    ok = promotion_decision(base_path, cand_path, anchor_kl=0.001)
+    assert ok["z_pass"] is True
+    assert ok["kl_pass"] is True
+    assert ok["promote"] is True
+    assert ok["delta"] == pytest.approx(12 / n)
+
+    kl_fail = promotion_decision(base_path, cand_path, anchor_kl=0.01)
+    assert kl_fail["z_pass"] is True
+    assert kl_fail["kl_pass"] is False
+    assert kl_fail["promote"] is False
+
+    kl_none = promotion_decision(base_path, cand_path, anchor_kl=None)
+    assert kl_none["kl_pass"] is False
+    assert kl_none["promote"] is False
+
+    bad_cand = tmp_path / "bad_cand.jsonl"
+    _write_eval_jsonl(bad_cand, [(i + 1, i < 22) for i in range(n)])
+    with pytest.raises(ValueError, match="mismatched idx"):
+        promotion_decision(base_path, bad_cand, anchor_kl=0.001)

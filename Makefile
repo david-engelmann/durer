@@ -30,3 +30,22 @@ package-check:
 
 clean:
 	rm -rf target dist build *.egg-info .pytest_cache
+
+# Dev/training env checks (see docs/fleet/DEVENV_REPORT.md)
+VENV_PY ?= .venv/bin/python
+
+.PHONY: devenv-check train-baseline train-grpo train-test
+devenv-check:
+	$(VENV_PY) scripts/devenv/check_gsm8k.py
+	$(VENV_PY) scripts/devenv/check_lmstudio.py
+	$(VENV_PY) scripts/devenv/smoke_torch_train.py
+
+train-test:
+	$(VENV_PY) -m pytest tests/test_train_pure.py tests/test_train_torch.py -q
+
+train-baseline:
+	$(VENV_PY) -m durer.train.eval_gsm8k --model Qwen/Qwen3-0.6B --out runs/eval/qwen3-0.6b-base
+	$(VENV_PY) -m durer.train.eval_gsm8k --model Qwen/Qwen3-1.7B --out runs/eval/qwen3-1.7b-base
+
+train-grpo:
+	$(VENV_PY) -m durer.train.grpo --model Qwen/Qwen3-0.6B --adapter-type tinylora --u 13 --rank 8 --steps 100 --out runs/grpo/qwen3-0.6b-tinylora
