@@ -1,0 +1,48 @@
+"""Pure-NumPy GRPO and DAPO advantage and token-level policy-gradient weighting."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import numpy as np
+
+
+def group_advantages(rewards: np.ndarray, eps: float = 1e-6) -> np.ndarray:
+    """Compute zero-mean unit-std group-relative advantages; all-equal groups yield zeros."""
+    r = np.asarray(rewards, dtype=np.float64)
+    if r.ndim != 1:
+        raise ValueError(f"Expected 1D rewards array, got shape {r.shape}")
+    if r.size == 0 or float(np.max(r) - np.min(r)) == 0.0:
+        return np.zeros_like(r, dtype=np.float64)
+    return ((r - np.mean(r)) / (np.std(r) + eps)).astype(np.float64)
+
+
+def filter_zero_signal_groups(rewards_by_group: Sequence[np.ndarray]) -> list[int]:
+    """Return group indices whose rollout rewards are not all equal (DAPO dynamic sampling)."""
+    kept: list[int] = []
+    for idx, grp in enumerate(rewards_by_group):
+        arr = np.asarray(grp, dtype=np.float64)
+        if arr.size > 0 and float(np.max(arr) - np.min(arr)) > 0.0:
+            kept.append(idx)
+    return kept
+
+
+def token_level_pg_loss_weights(
+    advantages_per_seq: np.ndarray,
+    completion_lengths: np.ndarray,
+) -> np.ndarray:
+    """Compute DAPO global token-level PG sequence weights: w_i = A_i / sum_j L_j.
+
+    Because each token t in sequence i is weighted identically by w_i in
+    loss = -sum_i w_i * sum_{t=1}^{L_i} log p_theta(y_{i,t} | x_i, y_{i,<t}),
+    all completion tokens across the batch share the same denominator sum_j L_j
+    instead of normalizing per sequence (avoiding length bias).
+    """
+    adv = np.asarray(advantages_per_seq, dtype=np.float64)
+    lengths = np.asarray(completion_lengths, dtype=np.int64)
+    if adv.shape != lengths.shape or adv.ndim != 1:
+        raise ValueError(f"Expected matching 1D arrays, got {adv.shape} and {lengths.shape}")
+    total_tokens = int(np.sum(lengths))
+    if total_tokens <= 0:
+        return np.zeros_like(adv, dtype=np.float64)
+    return (adv / float(total_tokens)).astype(np.float64)
