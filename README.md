@@ -9,7 +9,7 @@
 
 Named after Albrecht Dürer — uniting copperplate surgical precision, formal geometric invariants, and disciplined self-portraiture. Dürer decouples heuristic weight/harness discovery (Rings 2–3) from formally verified safety admission and cryptographic commit execution (Rings 0–1).
 
-## Project Status (0.1.0 Alpha)
+## Project Status (v0.1.0 alpha)
 
 - **Verified & working today**: Ring-0 Rust control plane (`durer`, `durer-commitd`, `durer-sandbox`) tested against `mock_vllm.rs` (1,000 fault-injected sync cycles, peer credentials, RFC-6962 `BLAKE3` Merkle ledger, Python↔Rust E2E), Docker/K8s isolation manifests, real PyTorch GSM8K GRPO + `TinyLoRA` (`u=13`, 26 B) training on `Qwen/Qwen3-0.6B`, and paired NVIDIA L4 Google Colab evaluations.
 - **Reference / NumPy-only**: Phase 2–6 algorithmic modules (`durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/`) are NumPy reference implementations validated on synthetic matrices; real PyTorch transformer training lives in `durer/train/`.
@@ -51,6 +51,14 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, formal g
 | **Edge** | `durer/adapters/` (MCP Streamable HTTP / OpenAI proxy) | Unprivileged consumer rail bound to `127.0.0.1` pinned to committed `weight_version`. |
 
 Dürer has **zero dependency** on external IDE assistants (`.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md` are prohibited from runtime images and checked by CI).
+
+## Install
+
+```bash
+pip install durer              # core package + `durer` CLI
+pip install "durer[train]"     # PyTorch GRPO / TinyLoRA training extras
+cargo install durer-commitd durer-sandbox   # Ring-0 daemons
+```
 
 ## Quickstart
 
