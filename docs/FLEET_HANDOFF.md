@@ -1,11 +1,11 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-11T21:15:00Z"
+updated_utc: "2026-12-12T00:40:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "Phases 1-6 + Real PyTorch Training/Colab Eval (`PR-017`)"
+current_phase: "Phases 1-6 + Real PyTorch Training/Colab Eval (`PR-017`, `PR-020`)"
 completed_prs:
   - PR-001
   - PR-004
@@ -22,12 +22,13 @@ completed_prs:
   - PR-015
   - PR-016
   - PR-017
+  - PR-020
 remaining_ops_prs:
   - PR-002 (public crates.io + PyPI v0.1.0 release trigger)
   - PR-003 (live Linux kernel >=6.7 Docker/GPU cluster smoke run)
-  - PR-018 (commitd receipt routing + API LLM judge meta-eval)
+  - PR-018 (commitd receipt routing for tau1 adapters + API LLM judge meta-eval)
   - PR-019 (prove Challenge.lean obligations)
-  - PR-020 (longer Colab GRPO with k3 KL + LoRA r=8 comparison)
+  - PR-021 (TinyLoRA vs LoRA r=8, larger u, 1.7B policy on Colab)
 ci_status: "green on main"
 published_versions:
   crates_io: "pending_publish (durer, durer-commitd, durer-sandbox verified available)"
