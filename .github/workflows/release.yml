@@ -26,7 +26,7 @@ jobs:
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Install build tooling
@@ -35,6 +35,8 @@ jobs:
         run: python -m build
       - name: Publish to PyPI via Trusted Publisher OIDC
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   crates:
     name: Publish Rust Crates (crates.io)
@@ -49,18 +51,33 @@ jobs:
           git fetch --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
-      - name: Publish durer core library
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish -p durer --locked
-      - name: Wait for crates.io index propagation
-        run: sleep 30
-      - name: Publish durer-commitd and durer-sandbox
+      - name: Publish crates (idempotent, ordered, with index-propagation retries)
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          cargo publish -p durer-commitd --locked
-          cargo publish -p durer-sandbox --locked
+          set -euo pipefail
+          VERSION="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "durer"))')"
+          echo "Publishing workspace version ${VERSION}"
+          publish_crate() {
+            local name="$1"
+            if curl -sf -A "durer-release (github.com/david-engelmann/durer)" \
+                "https://crates.io/api/v1/crates/${name}/${VERSION}" > /dev/null; then
+              echo "${name} ${VERSION} already on crates.io; skipping"
+              return 0
+            fi
+            for attempt in 1 2 3 4; do
+              if cargo publish -p "${name}" --locked; then
+                return 0
+              fi
+              echo "cargo publish ${name} failed (attempt ${attempt}); retrying in 30s"
+              sleep 30
+            done
+            echo "cargo publish ${name} failed after 4 attempts" >&2
+            return 1
+          }
+          publish_crate durer
+          publish_crate durer-commitd
+          publish_crate durer-sandbox
 
   github-release:
     name: Create GitHub Release

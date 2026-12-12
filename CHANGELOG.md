@@ -7,25 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- `durer.train` PyTorch/MPS/CUDA training and evaluation suite:
-  - `device.py` (`pick_device_and_dtype`, `sync_and_free` supporting CUDA, Apple Silicon MPS, and CPU without Qwen fp16 overflow).
-  - `gsm8k.py` (canonical Decimal answer normalization, `</think>` stripping, deterministic split subsampling with tail exclusion).
-  - `grpo_math.py` (`group_advantages`, `filter_zero_signal_groups`, DAPO global `token_level_pg_loss_weights`, Schulman unbiased `k3_kl`).
-  - `tinylora_torch.py` (`TinyLoRALinear` & `TinyLoRAModel` with global shared `v`, safetensors SVD cache, JSON save/load).
-  - `eval_gsm8k.py` (batched greedy evaluation with `--resume` and inline `--adapter-json` support).
-  - `grpo.py` (on-policy GRPO/DAPO loop with per-group rollout generation, `--kl-beta`, `--lr-decay cosine`, `--resume`, and anchor KL tracking).
-  - `gate.py` & `select_checkpoint.py` (paired 2-sigma + `Challenge.lean` KL promotion gating and latest-in-budget checkpoint selector).
-- `scripts/colab/run_job.sh`: Google Colab GPU runner (`eval-base-0.6b`, `eval-tinylora-0.6b`, `eval-base-1.7b`, `grpo-0.6b`, `eval-gate-run`, `gate`, `bundle`).
-- `scripts/devenv/`: macOS 14 constraint pin (`torch==2.7.1`) and devenv verification scripts (`smoke_torch_train.py`, `check_gsm8k.py`, `check_lmstudio.py`).
-- `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-1.7B` descriptors in `durer.arch_registry`.
-- Pinned `formal_lean/lean-toolchain` (`leanprover/lean4:v4.36.0`) and `formal_lean/lake-manifest.json` (`Mathlib v4.36.0`, `TorchLean`, `FloatLib`, `LeanCert`, `SymLean`).
+## [0.1.0] - 2026-12-11
 
-### Fixed
-- `tests/test_spec_traceability.py::test_zero_external_ide_files_in_repo` now walks with `os.walk` pruning `.venv`, `.lake`, `runs`, `data`, `models`, and build artifacts so pip-installed `.agents/` inside `.venv` do not cause false positives.
-- `durer/adapters/edge_rail.py::create_edge_app` now returns `EdgeASGIApp` directly to avoid FastAPI future-annotation HTTP `422` validation mismatches.
-
-## [0.1.0] - 2026-12-10
+First public **alpha** release. See the README "Project Status" section for what is verified versus reference-only.
 
 ### Added
 - **Rust Workspace (`durer`, `durer-commitd`, `durer-sandbox`)**:
@@ -48,3 +32,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Traceable Specifications & Verification**:
   - Machine-parseable `docs/specs/` (`PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `ADR-0001`..`ADR-0008`) with enforced `REQ -> CTR -> TST` traceability.
   - 1,000 fault-injected sync cycle test suite, Ring-0 security gate tests, confinement policy tests, and Python↔Rust cross-language E2E tests.
+- `durer.train` PyTorch/MPS/CUDA training and evaluation suite:
+  - `device.py` (`pick_device_and_dtype`, `sync_and_free` supporting CUDA, Apple Silicon MPS, and CPU without Qwen fp16 overflow).
+  - `gsm8k.py` (canonical Decimal answer normalization, `</think>` stripping, deterministic split subsampling with tail exclusion).
+  - `grpo_math.py` (`group_advantages`, `filter_zero_signal_groups`, DAPO global `token_level_pg_loss_weights`, Schulman unbiased `k3_kl`).
+  - `tinylora_torch.py` (`TinyLoRALinear` & `TinyLoRAModel` with global shared `v`, safetensors SVD cache, JSON save/load).
+  - `eval_gsm8k.py` (batched greedy evaluation with `--resume` and inline `--adapter-json` support).
+  - `grpo.py` (on-policy GRPO/DAPO loop with per-group rollout generation, `--kl-beta`, `--lr-decay cosine`, `--resume`, and anchor KL tracking).
+  - `gate.py` & `select_checkpoint.py` (paired 2-sigma + `Challenge.lean` KL promotion gating and latest-in-budget checkpoint selector).
+- `scripts/colab/run_job.sh`: Google Colab GPU runner (`eval-base-0.6b`, `eval-tinylora-0.6b`, `eval-base-1.7b`, `grpo-0.6b`, `eval-gate-run`, `gate`, `bundle`).
+- `scripts/devenv/`: macOS 14 constraint pin (`torch==2.7.1`) and devenv verification scripts (`smoke_torch_train.py`, `check_gsm8k.py`, `check_lmstudio.py`).
+- `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-1.7B` descriptors in `durer.arch_registry`.
+- Pinned `formal_lean/lean-toolchain` (`leanprover/lean4:v4.36.0`) and `formal_lean/lake-manifest.json` (`Mathlib v4.36.0`, `TorchLean`, `FloatLib`, `LeanCert`, `SymLean`).
+
+### Fixed
+- `tests/test_spec_traceability.py::test_zero_external_ide_files_in_repo` now walks with `os.walk` pruning `.venv`, `.lake`, `runs`, `data`, `models`, and build artifacts so pip-installed `.agents/` inside `.venv` do not cause false positives.
+- `durer/adapters/edge_rail.py::create_edge_app` now returns `EdgeASGIApp` directly to avoid FastAPI future-annotation HTTP `422` validation mismatches.
+
+[Unreleased]: https://github.com/david-engelmann/durer/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/david-engelmann/durer/releases/tag/v0.1.0

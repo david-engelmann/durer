@@ -13,15 +13,14 @@ from durer.train import (
     extract_completion_answer,
     extract_reference_answer,
     filter_zero_signal_groups,
-    final_info,
     group_advantages,
     is_correct,
     k3_kl,
     normalize_number,
     promotion_decision,
-    select_checkpoint,
     token_level_pg_loss_weights,
 )
+from durer.train.select_checkpoint import final_info, select_checkpoint
 
 
 def test_normalize_and_extract_gsm8k_answers() -> None:
