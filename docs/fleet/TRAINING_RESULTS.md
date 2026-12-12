@@ -98,4 +98,82 @@ Observed runs on `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-1.7B` (`openai/gsm8k`, `main`
    - Short optimization horizon (`30` steps under 2h laptop wall cap) and single seed (`seed=0`).
    - `n = 500` paired evaluation sample rather than full `1,287`-item non-anchor split.
    - Anchor KL was evaluated on M3 Max `MPS` while held-out accuracies were measured on NVIDIA L4 `CUDA`.
-   - PEFT LoRA (`r=8`, `lr=2e-5`) comparison against TinyLoRA was deferred to `PR-020` on Colab GPU (`--kl-beta > 0`, `--lr-decay cosine`).
+   - PEFT LoRA (`r=8`, `lr=2e-5`) comparison against TinyLoRA was deferred to `PR-021`.
+
+---
+
+## 5. PR-020: KL-Regularized GRPO on Colab L4
+
+Run `tinylora-kl01-cos` was trained and evaluated entirely on Google Colab (`NVIDIA L4`, `cuda`, `torch.bfloat16`), so anchor KL, the checkpoint choice, and held-out accuracy were all measured on the same device. Raw artifacts are in `runs/colab/pr020/` (gitignored).
+
+### 5.1 Config
+
+`model=Qwen/Qwen3-0.6B`, `adapter_type=tinylora`, `u=13` (26 B), `rank=8`, `lr=5e-4` with `--lr-decay cosine` (to 10% over 80 steps), `--kl-beta 0.1` (per-token `k3` penalty against the adapter-disabled reference), `prompts_per_step=8 × group_size=8` (64 rollouts/step), `max_new_tokens=320`, `micro_batch=8`, `kl_every=10`, `save_every=10`, `max_wall_min=150`, `seed=0`.
+
+### 5.2 Training Outcome
+
+- `GRPO_OK steps=47` at the 150-minute cap (`wall_s=9104.35`, mean `193.7 s/step`), with no NaNs. The cosine schedule was sized for 80 steps, so the LR had only partly decayed when the cap hit.
+- Mean rollout reward: steps `1..10` **`0.525`** → steps `38..47` **`0.647`**. Mean `zero_signal_frac`: **`0.441`**.
+- In-rollout `train_kl` (k3): mean `0.001062`, last step `0.00099205`.
+
+| Step | `v_norm` | `anchor_kl` (L4) | KL Budget (`<= 0.003362`) |
+| ---: | ---: | ---: | :--- |
+| 10 | `0.006899` | `0.00119493` | PASS |
+| 20 | `0.008113` | `0.00142159` | PASS |
+| 30 | `0.008527` | `0.00135439` | PASS |
+| 40 | `0.008543` | `0.00132197` | PASS |
+| 47 | `0.008452` | `0.00131064` | PASS |
+
+### 5.3 Held-Out Evaluation & Gate (`n = 500`, same 500 items, L4 base = `60.20%`)
+
+`select_checkpoint` picked **step 40**, the latest saved checkpoint within the KL budget.
+
+| Candidate | Accuracy | Δ vs Base | Truncated | Wall | Anchor KL | `z` | Promote |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `tinylora-kl01-cos-step40` | **60.40%** | `+0.20 pts` | 4.6% | `640.566 s` | `0.00132197` | `0.156` | `false` (`z_pass: false`, `kl_pass: true`) |
+| `tinylora-kl01-cos-final` (step 47) | **60.00%** | `-0.20 pts` | 4.4% | `656.379 s` | `0.00131064` | `-0.152` | `false` (`z_pass: false`, `kl_pass: true`) |
+
+**`tinylora-kl01-cos-step40`**:
+
+```json
+{
+  "base_acc": 0.602,
+  "cand_acc": 0.604,
+  "delta": 0.0020000000000000018,
+  "n": 500,
+  "z": 0.15602131540599706,
+  "z_pass": false,
+  "anchor_kl": 0.00132197,
+  "kl_pass": true,
+  "promote": false,
+  "kl_budget_source": "Challenge.lean FastPathKL spec 0.5*0.082^2"
+}
+```
+
+**`tinylora-kl01-cos-final`**:
+
+```json
+{
+  "base_acc": 0.602,
+  "cand_acc": 0.6,
+  "delta": -0.0020000000000000018,
+  "n": 500,
+  "z": -0.152349538490364,
+  "z_pass": false,
+  "anchor_kl": 0.0013106360596352353,
+  "kl_pass": true,
+  "promote": false,
+  "kl_budget_source": "Challenge.lean FastPathKL spec 0.5*0.082^2"
+}
+```
+
+### 5.4 Interpretation
+
+1. **The KL penalty worked.** With `kl_beta=0.1` and a lower LR, anchor KL leveled off around `0.0013` (about 39% of the budget), and `v_norm` stopped growing near `0.0085`. The unconstrained MPS run had grown linearly to `0.0169` by step 30.
+2. **Rollout reward went up, but held-out accuracy did not.** Training reward rose (`0.525 → 0.647`) while GSM8K test accuracy stayed within ±0.2 pts of base. Both candidates were correctly blocked by the 2σ significance gate.
+3. **What it means:** a 13-scalar TinyLoRA on a 0.6B model, kept inside this tight KL envelope, has not moved held-out accuracy in ~47 steps. With `n=500` and an accuracy near 60%, a shift of roughly 2–3 points or more is needed to reach `z >= 2`. Next experiments (`PR-021`):
+   - TinyLoRA vs PEFT LoRA `r=8` on the same budget;
+   - a larger `u`, or untied per-layer `v`;
+   - more steps, sizing `--steps` to the wall cap so the cosine schedule completes;
+   - `Qwen/Qwen3-1.7B` as the policy.
+4. **Minor tooling note:** running `python -m durer.train.select_checkpoint` prints a harmless `runpy` RuntimeWarning, because `durer/train/__init__.py` also imports that module. The `--shell` output was consumed by `eval` in `run_job.sh`, which is why no `SEL_STEP=` line appeared in the Colab log. The choice is recorded in `selection.json`.
