@@ -1,6 +1,6 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-12T00:40:00Z"
+updated_utc: "2026-12-12T01:50:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
@@ -23,16 +23,17 @@ completed_prs:
   - PR-016
   - PR-017
   - PR-020
+  - PR-002
 remaining_ops_prs:
-  - PR-002 (public crates.io + PyPI v0.1.0 release trigger)
   - PR-003 (live Linux kernel >=6.7 Docker/GPU cluster smoke run)
   - PR-018 (commitd receipt routing for tau1 adapters + API LLM judge meta-eval)
   - PR-019 (prove Challenge.lean obligations)
   - PR-021 (TinyLoRA vs LoRA r=8, larger u, 1.7B policy on Colab)
 ci_status: "green on main"
 published_versions:
-  crates_io: "pending_publish (durer, durer-commitd, durer-sandbox verified available)"
-  pypi: "pending_publisher_registered (durer -> david-engelmann/durer release.yml env=pypi)"
+  crates_io: "0.1.0 (durer, durer-commitd, durer-sandbox) published 2026-12-12"
+  pypi: "0.1.0 (durer) published 2026-12-12 via Trusted Publisher OIDC"
+release_notes: "CARGO_REGISTRY_TOKEN is an unscoped, non-expiring crates.io token stored only as a GitHub Actions secret; rotate to a scoped token if ever exposed. release.yml is idempotent (skips already-published versions)."
 ---
 
 # Dürer Fleet Handoff & Autonomous Worker Protocol
@@ -45,7 +46,7 @@ This file is the canonical cold-start state record for any autonomous coding age
 
 1. Read `docs/FLEET_HANDOFF.md` (this file), `docs/ROADMAP.md`, and `docs/specs/README.md`.
 2. Inspect `git status -s` and `git log -n 5 --oneline`.
-3. Every engineering PR (`PR-001`, `PR-004`–`PR-015`) across Phases 1–6 is implemented and tested. Remaining tasks are operational/cluster tasks (`PR-002` public registry publish, `PR-003` live Linux `>= 6.7` + GPU cluster verification).
+3. `v0.1.0` (alpha) is published to PyPI and crates.io. Remaining work: `PR-003` (live Linux `>= 6.7` + GPU cluster verification), `PR-018` (τ₁ adapter receipts + API judge), `PR-019` (Lean proofs), and `PR-021` (an adapter that clears the promotion gate). See `docs/ROADMAP.md`.
 4. Verify `make lint && make test` before making any release tag or cluster deployment.
 
 ---

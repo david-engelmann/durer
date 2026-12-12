@@ -27,7 +27,7 @@
 ## Atomic PR Queue
 
 - `[x]` **PR-001**: Phase 1 Ring-0 Rust workspace (`durer`, `durer-commitd`, `durer-sandbox`), Python sync plugins, Docker/K8s isolation, `docs/specs/`, and green GitHub CI.
-- `[ ]` **PR-002 (External Registry Ops)**: Publish `0.1.0` to `crates.io` (`durer` → 30s → `durer-commitd`, `durer-sandbox`) & push tag `v0.1.0` for PyPI OIDC Trusted Publisher release; add `CARGO_REGISTRY_TOKEN` secret to GitHub.
+- `[x]` **PR-002 (External Registry Ops)**: Published `v0.1.0` (alpha) on 2026-12-12 via `release.yml` — [PyPI `durer`](https://pypi.org/project/durer/0.1.0/), crates.io [`durer`](https://crates.io/crates/durer), [`durer-commitd`](https://crates.io/crates/durer-commitd), [`durer-sandbox`](https://crates.io/crates/durer-sandbox), and the [GitHub release](https://github.com/david-engelmann/durer/releases/tag/v0.1.0). `CARGO_REGISTRY_TOKEN` is stored as a GitHub Actions secret.
 - `[ ]` **PR-003 (Linux Hardware Smoke)**: Run live `docker compose -f deploy/docker/docker-compose.yml` + `durer-sandbox self-check` on a Linux kernel `>= 6.7` host with Landlock `ABI >= 4` and GPU/vLLM cluster.
 - `[x]` **PR-004**: `formal_lean/DurerVerify/{ModularLipschitz,NullSpaceFP32,FastPathKL}.lean`, `durer/prover_agent/{static_gate,lsp_mcp_loogle,pantograph_mcts}.py`, and 50-vector adversarial suite.
 - `[x]` **PR-005**: `deploy/docker/Dockerfile.lean4` pinning `leanprover/lean4:v4.36.0` (`UID 10010`) + `ComparatorRunner` protocol.
