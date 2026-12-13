@@ -50,6 +50,79 @@ def _save_adapter(
         model.save_pretrained(save_dir)
 
 
+def _generate_rollout_groups(
+    *,
+    model: Any,
+    tok: Any,
+    task: Any,
+    prompt_batch: list[dict[str, Any]],
+    group_size: int,
+    rollout_batch_size: int,
+    max_new_tokens: int,
+    temperature: float,
+    pad_id: int,
+    device: Any,
+) -> tuple[list[list[int]], list[list[int]], list[int], list[float]]:
+    import torch
+
+    rendered_prompts = [task.render_prompt(ex, tok) for ex in prompt_batch]
+    prompt_lists = [
+        tok([rendered], return_tensors="pt")["input_ids"][0].tolist()
+        for rendered in rendered_prompts
+    ]
+    seq_records = [
+        (ex, p_list)
+        for ex, p_list in zip(prompt_batch, prompt_lists, strict=True)
+        for _ in range(group_size)
+    ]
+
+    prompt_ids_out: list[list[int]] = []
+    comp_ids_out: list[list[int]] = []
+    comp_lengths_out: list[int] = []
+    rewards_out: list[float] = []
+
+    chunk_bs = max(1, int(rollout_batch_size))
+    for c0 in range(0, len(seq_records), chunk_bs):
+        chunk = seq_records[c0 : c0 + chunk_bs]
+        max_p = max(len(p_list) for _, p_list in chunk)
+        inp = torch.full((len(chunk), max_p), pad_id, dtype=torch.long, device=device)
+        attn = torch.zeros((len(chunk), max_p), dtype=torch.long, device=device)
+        for row_j, (_, p_list) in enumerate(chunk):
+            p_len = len(p_list)
+            inp[row_j, max_p - p_len :] = torch.tensor(p_list, dtype=torch.long, device=device)
+            attn[row_j, max_p - p_len :] = 1
+
+        with torch.no_grad():
+            gen_group = model.generate(
+                input_ids=inp,
+                attention_mask=attn,
+                max_new_tokens=max_new_tokens,
+                do_sample=True,
+                temperature=temperature,
+                use_cache=True,
+            )
+        gen_cpu = gen_group.cpu()
+        del inp, attn, gen_group
+        sync_and_free(device)
+
+        for row_j, (ex, p_list) in enumerate(chunk):
+            raw_comp = gen_cpu[row_j, max_p:].tolist()
+            n_tok, truncated = count_generated_tokens(
+                raw_comp,
+                tok.eos_token_id,
+                tok.pad_token_id,
+            )
+            trimmed_comp = raw_comp[:n_tok]
+            comp_text = tok.decode(trimmed_comp, skip_special_tokens=True)
+            reward = task.reward(ex, comp_text, truncated=truncated)
+            prompt_ids_out.append(p_list)
+            comp_ids_out.append(trimmed_comp)
+            comp_lengths_out.append(n_tok)
+            rewards_out.append(reward)
+
+    return prompt_ids_out, comp_ids_out, comp_lengths_out, rewards_out
+
+
 def run_grpo(
     *,
     model_id: str = "Qwen/Qwen3-0.6B",
@@ -64,6 +137,10 @@ def run_grpo(
     max_new_tokens: int = 320,
     temperature: float = 1.0,
     micro_batch: int = 4,
+    rollout_batch_size: int = 32,
+    min_kept_groups: int = 0,
+    max_resample_rounds: int = 1,
+    grad_clip: float = 1.0,
     kl_every: int = 10,
     kl_beta: float = 0.0,
     lr_decay: str = "none",
@@ -196,78 +273,73 @@ def run_grpo(
     with metrics_path.open(metrics_mode, encoding="utf-8") as mf:
         for step in range(start_step, steps + 1):
             step_t0 = time.time()
-            prompt_batch = py_rng.sample(train_examples, prompts_per_step)
-
             model.eval()
+
             prompt_ids_list: list[list[int]] = []
             comp_ids_list: list[list[int]] = []
             comp_lengths: list[int] = []
-            rewards_flat: list[float] = []
+            kept_advs: list[float] = []
+            kept_group_count = 0
+            sampled_group_count = 0
+            reward_sum = 0.0
+            reward_count = 0
+            rounds_used = 0
+            max_rounds = max(1, int(max_resample_rounds))
+            target_groups = int(min_kept_groups)
+            min_update_groups = max(1, target_groups // 2) if target_groups > 0 else 1
 
-            for ex in prompt_batch:
-                rendered = task.render_prompt(ex, tok)
-                one_ids = tok(rendered, return_tensors="pt")["input_ids"]
-                p_list = one_ids[0].tolist()
-                enc_group = {
-                    "input_ids": one_ids.repeat(group_size, 1).to(device),
-                    "attention_mask": torch.ones(
-                        (group_size, len(p_list)), dtype=torch.long, device=device
-                    ),
-                }
-                with torch.no_grad():
-                    gen_group = model.generate(
-                        **enc_group,
-                        max_new_tokens=max_new_tokens,
-                        do_sample=True,
-                        temperature=temperature,
-                        use_cache=True,
-                    )
-                gen_cpu = gen_group.cpu()
-                del enc_group, gen_group
-                sync_and_free(device)
-
-                p_len = len(p_list)
-                for local_i in range(group_size):
-                    raw_comp = gen_cpu[local_i, p_len:].tolist()
-                    n_tok, truncated = count_generated_tokens(
-                        raw_comp,
-                        tok.eos_token_id,
-                        tok.pad_token_id,
-                    )
-                    trimmed_comp = raw_comp[:n_tok]
-                    comp_text = tok.decode(trimmed_comp, skip_special_tokens=True)
-                    reward = task.reward(ex, comp_text, truncated=truncated)
-                    prompt_ids_list.append(p_list)
-                    comp_ids_list.append(trimmed_comp)
-                    comp_lengths.append(n_tok)
-                    rewards_flat.append(reward)
-
-            rewards_by_group = [
-                np.array(
-                    rewards_flat[g * group_size : (g + 1) * group_size],
-                    dtype=np.float64,
+            for r_idx in range(1, max_rounds + 1):
+                rounds_used = r_idx
+                prompt_batch = py_rng.sample(
+                    train_examples, min(prompts_per_step, len(train_examples))
                 )
-                for g in range(prompts_per_step)
-            ]
-            kept_groups = filter_zero_signal_groups(rewards_by_group)
-            zero_signal_frac = 1.0 - len(kept_groups) / float(prompts_per_step)
-            reward_mean = float(np.mean(rewards_flat))
+                b_prompts, b_comps, b_lengths, b_rewards = _generate_rollout_groups(
+                    model=model,
+                    tok=tok,
+                    task=task,
+                    prompt_batch=prompt_batch,
+                    group_size=group_size,
+                    rollout_batch_size=rollout_batch_size,
+                    max_new_tokens=max_new_tokens,
+                    temperature=temperature,
+                    pad_id=pad_id,
+                    device=device,
+                )
+                sampled_group_count += len(prompt_batch)
+                reward_sum += float(sum(b_rewards))
+                reward_count += len(b_rewards)
+
+                rewards_by_group = [
+                    np.array(
+                        b_rewards[g * group_size : (g + 1) * group_size],
+                        dtype=np.float64,
+                    )
+                    for g in range(len(prompt_batch))
+                ]
+                kept_local = filter_zero_signal_groups(rewards_by_group)
+                for g_idx in kept_local:
+                    adv = group_advantages(rewards_by_group[g_idx])
+                    base_offset = g_idx * group_size
+                    for local_i in range(group_size):
+                        prompt_ids_list.append(b_prompts[base_offset + local_i])
+                        comp_ids_list.append(b_comps[base_offset + local_i])
+                        comp_lengths.append(b_lengths[base_offset + local_i])
+                        kept_advs.append(float(adv[local_i]))
+                    kept_group_count += 1
+
+                if target_groups <= 0 or kept_group_count >= target_groups:
+                    break
+
+            zero_signal_frac = 1.0 - kept_group_count / float(max(sampled_group_count, 1))
+            reward_mean = reward_sum / float(max(reward_count, 1))
 
             loss_val = 0.0
             train_kl_sum = 0.0
             train_kl_toks = 0.0
-            kept_seq_indices: list[int] = []
-            kept_advs: list[float] = []
-            for g_idx in kept_groups:
-                adv = group_advantages(rewards_by_group[g_idx])
-                base_offset = g_idx * group_size
-                for local_i in range(group_size):
-                    kept_seq_indices.append(base_offset + local_i)
-                    kept_advs.append(float(adv[local_i]))
+            kept_seq_indices = list(range(len(prompt_ids_list)))
+            total_kept_tokens = sum(comp_lengths)
 
-            total_kept_tokens = sum(comp_lengths[i] for i in kept_seq_indices)
-
-            if kept_seq_indices and total_kept_tokens > 0:
+            if kept_group_count >= min_update_groups and kept_seq_indices and total_kept_tokens > 0:
                 # Single on-policy step: pi_old == pi_theta so ratio == 1 (no clipping needed).
                 kept_lengths_arr = np.array(
                     [comp_lengths[i] for i in kept_seq_indices], dtype=np.int64
@@ -356,6 +428,8 @@ def run_grpo(
                     )
                     sync_and_free(device)
 
+                if grad_clip > 0.0:
+                    torch.nn.utils.clip_grad_norm_(trainable_params, grad_clip)
                 optimizer.step()
                 if scheduler is not None:
                     scheduler.step()
@@ -392,7 +466,8 @@ def run_grpo(
                 "step": step,
                 "reward_mean": round(reward_mean, 6),
                 "zero_signal_frac": round(zero_signal_frac, 4),
-                "n_groups_used": len(kept_groups),
+                "n_groups_used": kept_group_count,
+                "resample_rounds": rounds_used,
                 "loss": round(loss_val, 6),
                 "completion_tokens": int(sum(comp_lengths)),
                 "step_s": round(step_s, 3),
@@ -413,8 +488,8 @@ def run_grpo(
             vn_msg = f" v_norm={record['v_norm']:.4f}" if "v_norm" in record else ""
             print(
                 f"[grpo] step={step}/{steps} reward={reward_mean:.3f} "
-                f"zero_sig={zero_signal_frac:.2f} groups={len(kept_groups)} "
-                f"loss={loss_val:.4f} s={step_s:.2f}{kl_msg}{vn_msg}",
+                f"zero_sig={zero_signal_frac:.2f} groups={kept_group_count} "
+                f"rounds={rounds_used} loss={loss_val:.4f} s={step_s:.2f}{kl_msg}{vn_msg}",
                 flush=True,
             )
 
@@ -465,6 +540,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-new-tokens", type=int, default=320)
     parser.add_argument("--temperature", type=float, default=1.0)
     parser.add_argument("--micro-batch", type=int, default=4)
+    parser.add_argument("--rollout-batch-size", type=int, default=32)
+    parser.add_argument("--min-kept-groups", type=int, default=0)
+    parser.add_argument("--max-resample-rounds", type=int, default=1)
+    parser.add_argument("--grad-clip", type=float, default=1.0)
     parser.add_argument("--kl-every", type=int, default=10)
     parser.add_argument("--kl-beta", type=float, default=0.0)
     parser.add_argument("--lr-decay", choices=("none", "cosine"), default="none")
@@ -488,6 +567,10 @@ def main(argv: list[str] | None = None) -> int:
         max_new_tokens=args.max_new_tokens,
         temperature=args.temperature,
         micro_batch=args.micro_batch,
+        rollout_batch_size=args.rollout_batch_size,
+        min_kept_groups=args.min_kept_groups,
+        max_resample_rounds=args.max_resample_rounds,
+        grad_clip=args.grad_clip,
         kl_every=args.kl_every,
         kl_beta=args.kl_beta,
         lr_decay=args.lr_decay,

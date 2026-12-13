@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONUNBUFFERED=1
 
 if [ $# -lt 1 ]; then
   echo "Usage: bash scripts/colab/run_job.sh <job> [extra args]" >&2
@@ -127,6 +128,14 @@ case "$JOB" in
   loop-text2sql)
     python -m durer.cli loop \
       --config configs/loop_text2sql_lora.yaml \
+      --out-root "$OUT_ROOT/loop" \
+      --all-seeds \
+      --resume \
+      "$@"
+    ;;
+  loop-text2sql-dapo)
+    python -m durer.cli loop \
+      --config configs/loop_text2sql_dapo.yaml \
       --out-root "$OUT_ROOT/loop" \
       --all-seeds \
       --resume \
