@@ -318,6 +318,7 @@ def run_loop(
                     model_id=model_id,
                     task_name=effective_task_name,
                     adapter_type=adapter_type,
+                    objective=str(train_cfg.get("objective", "grpo")),
                     u=int(train_cfg.get("u", 13)),
                     rank=int(train_cfg.get("rank", 8)),
                     lr=float(train_cfg.get("lr", 1e-3)),
