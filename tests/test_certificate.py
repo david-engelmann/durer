@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
@@ -36,6 +37,9 @@ def test_measure_certificate_metrics_and_generate_solution_lean(tmp_path: Path) 
     sol_path = tmp_path / "Solution.lean"
     sol_src = generate_solution_lean(metrics, out_path=sol_path)
     assert sol_path.is_file()
+    assert "DurerVerify.Challenge" in sol_src
+    assert "candidate_commit_safe" in sol_src
+    assert "candidate_rejects_bad_canary" in sol_src
     assert "sorry" not in sol_src
     assert "Nat.sub" not in sol_src
     assert "∸" not in sol_src
@@ -43,6 +47,41 @@ def test_measure_certificate_metrics_and_generate_solution_lean(tmp_path: Path) 
 
     audit = audit_solution_source(sol_src)
     assert audit.passed, audit.violations
+
+
+def test_measure_certificate_metrics_pairs_lora_a_and_b_delta(tmp_path: Path) -> None:
+    from safetensors.numpy import save_file
+
+    ad_dir = tmp_path / "lora_adapter"
+    ad_dir.mkdir()
+    (ad_dir / "adapter_config.json").write_text(
+        json.dumps({"r": 4, "lora_alpha": 8}), encoding="utf-8"
+    )
+    # Kaiming-init A with zero B gives delta = 0.0 (not ||A||_2).
+    save_file(
+        {
+            "base_model.model.layers.0.q_proj.lora_A.weight": np.eye(4, 8, dtype=np.float32),
+            "base_model.model.layers.0.q_proj.lora_B.weight": np.zeros((8, 4), dtype=np.float32),
+        },
+        str(ad_dir / "adapter_model.safetensors"),
+    )
+    zero_metrics = measure_certificate_metrics(ad_dir, anchor_kl=0.0, max_logit_shift=0.0)
+    assert zero_metrics["measured_spectral_bound"] == pytest.approx(0.0)
+    assert zero_metrics["envelope_pass"] is True
+
+    # Non-zero B yields exact scaled spectral norm ||(alpha / r) * (B @ A)||_2 = 2 * 0.01 = 0.02.
+    b = np.zeros((8, 4), dtype=np.float32)
+    b[0, 0] = 0.01
+    save_file(
+        {
+            "base_model.model.layers.0.q_proj.lora_A.weight": np.eye(4, 8, dtype=np.float32),
+            "base_model.model.layers.0.q_proj.lora_B.weight": b,
+        },
+        str(ad_dir / "adapter_model.safetensors"),
+    )
+    scaled_metrics = measure_certificate_metrics(ad_dir, anchor_kl=0.001, max_logit_shift=0.02)
+    assert scaled_metrics["measured_spectral_bound"] == pytest.approx(0.02, abs=1e-6)
+    assert scaled_metrics["envelope_pass"] is True
 
 
 def test_cli_loop_certificate_flag_none_vs_lean(tmp_path: Path) -> None:

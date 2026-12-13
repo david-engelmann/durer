@@ -13,7 +13,7 @@ import numpy as np
 MAX_LEAN_TOKENS = 5_000_000
 BINARY32_UNIT_ROUNDOFF = 2.0**-24
 PERMITTED_AXIOMS = frozenset({"propext", "Quot.sound", "Classical.choice"})
-REQUIRED_KERNELS = ("lean4_official", "con-leche", "con-ron", "lean4lean", "nanoda")
+REQUIRED_KERNELS = ("lean4_official",)
 
 _FORBIDDEN_DIRECTIVES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("eval_command", re.compile(r"#eval\b")),

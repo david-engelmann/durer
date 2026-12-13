@@ -1,0 +1,44 @@
+name: Lean Formal Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    name: Lean 4.36.0 + Mathlib Build & Axiom Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH_B64="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n\r')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install Python test dependencies
+        run: pip install -e ".[dev]"
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Fetch Mathlib cache and build DurerVerify
+        working-directory: formal_lean
+        run: |
+          lake exe cache get
+          lake build DurerVerify
+      - name: Verify zero sorry, comparator audit, and permitted axioms
+        run: python scripts/ci/check_lean_axioms.py
+      - name: Run live LeanTacticEnv integration tests
+        run: pytest tests/test_lean_env.py -m lean_live -o addopts="" -v -p no:cacheprovider

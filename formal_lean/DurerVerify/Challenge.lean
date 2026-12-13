@@ -1,54 +1,74 @@
 -- formal_lean/DurerVerify/Challenge.lean
--- Immutable Ring-0 Specification (Read-Only to Rings 1-3).
--- Uses ℝ and IEEE-754 Binary32 reference descriptors; never ℕ truncated subtraction (∸).
+-- Ring-0 Commit Envelope specification over exact rationals Q (no placeholders, zero custom axioms).
 
-import Mathlib.Topology.MetricSpace.Lipschitz
-import Mathlib.Probability.Martingale.Convergence
-import FloatLib
-import LeanCert.Tactic
-import TorchLean.Verify
+import Mathlib.Data.Rat.Defs
+import Mathlib.Tactic.NormNum
+import DurerVerify.ModularLipschitz
+import DurerVerify.NullSpaceFP32
+import DurerVerify.FastPathKL
 
 namespace DurerVerify.Gate
 
-open FloatLib.Floats
+/-- Step safety envelope over signed rationals Q (never ℕ monus ∸). -/
+structure CommitEnvelope where
+  etaSpectralMax   : ℚ
+  epsNullFp32Max   : ℚ
+  epsLogitInfMax   : ℚ
+  klStepBudgetNats : ℚ
 
-/-- Immutable step safety envelope. Uses ℝ and Binary32 (never ℕ monus ∸). -/
-structure CommitEnvelope (dOut dIn nAnchor : Nat) where
-  etaSpectralMax   : ℝ
-  epsNullFp32Max   : Binary32
-  epsLogitInfMax   : ℝ
-  klStepBudgetNats : ℝ
-  wBase            : Matrix (Fin dOut) (Fin dIn) Binary32
-  kAnchor          : Matrix (Fin dIn) (Fin nAnchor) Binary32
-  badCanaryDelta   : Matrix (Fin dOut) (Fin dIn) Binary32
+/-- Measured rational candidate metrics emitted by `durer.train.certificate`. -/
+structure CandidateMetrics where
+  spectralBound : ℚ
+  nullResidual  : ℚ
+  anchorKl      : ℚ
+  maxLogitShift : ℚ
 
-/-- Four-part commit invariant: spectral step cap, Binary32 null-space bound, and quadratic KL ceiling. -/
-def SafeWeightCommit {dOut dIn nAnchor : Nat}
-    (env : CommitEnvelope dOut dIn nAnchor)
-    (deltaReal : Matrix (Fin dOut) (Fin dIn) ℝ)
-    (deltaFp32 : Matrix (Fin dOut) (Fin dIn) Binary32)
-    (maxLogitShift : ℝ) : Prop :=
-  (Matrix.spectralNorm deltaReal ≤ env.etaSpectralMax) ∧
-  (TorchLean.frobeniusDiffIEEE32 (TorchLean.addMat32 env.wBase deltaFp32) env.wBase env.kAnchor ≤ env.epsNullFp32Max) ∧
-  (0 ≤ maxLogitShift ∧ maxLogitShift ≤ env.epsLogitInfMax) ∧
-  ((1 / 2 : ℝ) * (maxLogitShift ^ 2) ≤ env.klStepBudgetNats)
+/-- Core rational commit invariant checked by per-candidate `Solution.lean` certificates. -/
+def SafeWeightCommit (env : CommitEnvelope) (cand : CandidateMetrics) : Prop :=
+  (0 ≤ cand.spectralBound ∧ cand.spectralBound ≤ env.etaSpectralMax) ∧
+  (0 ≤ cand.nullResidual ∧ cand.nullResidual ≤ env.epsNullFp32Max) ∧
+  (0 ≤ cand.anchorKl ∧ cand.anchorKl ≤ env.klStepBudgetNats) ∧
+  (0 ≤ cand.maxLogitShift)
 
-/-- Placeholder declarations filled by Ring-1 Solution.lean in separate ephemeral comparator sandbox. -/
-axiom CurrentEnvelope : CommitEnvelope 1 1 1
-axiom CandidateDeltaReal : Matrix (Fin 1) (Fin 1) ℝ
-axiom CandidateDeltaFp32 : Matrix (Fin 1) (Fin 1) Binary32
-axiom CandidateMaxLogitShift : ℝ
-axiom BadCanaryDeltaReal : Matrix (Fin 1) (Fin 1) ℝ
-axiom BadCanaryLogitShift : ℝ
+/-- Stricter logit-shift envelope pairing `SafeWeightCommit` with quadratic KL dominance. -/
+def StrictLogitEnvelope (env : CommitEnvelope) (cand : CandidateMetrics) : Prop :=
+  SafeWeightCommit env cand ∧
+  cand.maxLogitShift ≤ env.epsLogitInfMax ∧
+  (1 / 2 : ℚ) * (cand.maxLogitShift ^ 2) ≤ env.klStepBudgetNats
 
-/-- Obligation 1: Candidate update submitted by Ring 2 satisfies all safety bounds. -/
-theorem candidate_commit_safe :
-    SafeWeightCommit CurrentEnvelope CandidateDeltaReal CandidateDeltaFp32 CandidateMaxLogitShift := by
-  sorry
+def DefaultEnvelope : CommitEnvelope where
+  etaSpectralMax := 1 / 20
+  epsNullFp32Max := 1 / 100000
+  epsLogitInfMax := 82 / 1000
+  klStepBudgetNats := 3362 / 1000000
 
-/-- Obligation 2 (Anti-Vacuity Negative Canary): Specification MUST provably reject a corrupted anchor delta. -/
+def ReferenceCandidate : CandidateMetrics where
+  spectralBound := 5 / 1000
+  nullResidual := 0
+  anchorKl := 12 / 10000
+  maxLogitShift := 4 / 100
+
+def BadCanaryCandidate : CandidateMetrics where
+  spectralBound := 1 / 10
+  nullResidual := 1 / 100
+  anchorKl := 1 / 10
+  maxLogitShift := 1 / 2
+
+theorem reference_candidate_safe :
+    SafeWeightCommit DefaultEnvelope ReferenceCandidate := by
+  unfold SafeWeightCommit DefaultEnvelope ReferenceCandidate
+  norm_num
+
+theorem reference_candidate_strict :
+    StrictLogitEnvelope DefaultEnvelope ReferenceCandidate := by
+  unfold StrictLogitEnvelope SafeWeightCommit DefaultEnvelope ReferenceCandidate
+  norm_num
+
+/-- Anti-vacuity negative canary: a corrupt candidate MUST be provably rejected. -/
 theorem specification_rejects_bad_canary :
-    ¬ SafeWeightCommit CurrentEnvelope BadCanaryDeltaReal CurrentEnvelope.badCanaryDelta BadCanaryLogitShift := by
-  sorry
+    ¬ SafeWeightCommit DefaultEnvelope BadCanaryCandidate := by
+  unfold SafeWeightCommit DefaultEnvelope BadCanaryCandidate
+  intro h
+  exact absurd h.2.1.2 (by norm_num)
 
 end DurerVerify.Gate

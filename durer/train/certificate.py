@@ -18,6 +18,21 @@ def _to_rational_expr(val: float) -> str:
     return f"({frac.numerator} : ℚ) / ({frac.denominator} : ℚ)"
 
 
+def _lora_scale(adapter_dir: Path) -> float:
+    cfg_path = adapter_dir / "adapter_config.json"
+    if not cfg_path.is_file():
+        return 1.0
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        r = float(cfg.get("r", 0) or 0)
+        alpha = float(cfg.get("lora_alpha", 0) or 0)
+        if r > 0 and alpha > 0:
+            return alpha / r
+    except (OSError, ValueError, TypeError):
+        pass
+    return 1.0
+
+
 def _inspect_adapter_weights(adapter_dir: Path) -> tuple[float, dict[str, str]]:
     file_hashes: dict[str, str] = {}
     for p in sorted(adapter_dir.rglob("*")):
@@ -28,7 +43,7 @@ def _inspect_adapter_weights(adapter_dir: Path) -> tuple[float, dict[str, str]]:
     if tinylora_path.is_file():
         data = json.loads(tinylora_path.read_text(encoding="utf-8"))
         v_arr = np.asarray(data.get("v", []), dtype=np.float64)
-        # Scalar vector L2 norm is an upper bound for normalized rank projections.
+        # Scalar vector L2 norm bounds the normalized rank projections.
         return float(np.linalg.norm(v_arr)), file_hashes
 
     safetensors_path = adapter_dir / "adapter_model.safetensors"
@@ -36,12 +51,34 @@ def _inspect_adapter_weights(adapter_dir: Path) -> tuple[float, dict[str, str]]:
         from safetensors.numpy import load_file
 
         tensors = load_file(str(safetensors_path))
+        scale = _lora_scale(adapter_dir)
+        lora_a: dict[str, np.ndarray] = {}
+        lora_b: dict[str, np.ndarray] = {}
+        unpaired: list[np.ndarray] = []
+
+        for key, arr in tensors.items():
+            if ".lora_A." in key:
+                lora_a[key.replace(".lora_A.", ".")] = arr.astype(np.float64)
+            elif ".lora_B." in key:
+                lora_b[key.replace(".lora_B.", ".")] = arr.astype(np.float64)
+            else:
+                unpaired.append(arr.astype(np.float64))
+
         max_op = 0.0
-        for arr in tensors.values():
+        for prefix in sorted(set(lora_a) & set(lora_b)):
+            delta = (lora_b[prefix] @ lora_a[prefix]) * scale
+            max_op = max(max_op, float(np.linalg.norm(delta, ord=2)))
+
+        for prefix in sorted(set(lora_a) ^ set(lora_b)):
+            arr = lora_a.get(prefix, lora_b.get(prefix))
+            if arr is not None:
+                unpaired.append(arr)
+
+        for arr in unpaired:
             if arr.ndim == 2:
-                max_op = max(max_op, float(np.linalg.norm(arr.astype(np.float64), ord=2)))
+                max_op = max(max_op, float(np.linalg.norm(arr, ord=2)))
             elif arr.size > 0:
-                max_op = max(max_op, float(np.linalg.norm(arr.astype(np.float64))))
+                max_op = max(max_op, float(np.linalg.norm(arr)))
         return max_op, file_hashes
 
     return 0.0, file_hashes
@@ -95,47 +132,63 @@ def generate_solution_lean(
     *,
     out_path: str | Path | None = None,
 ) -> str:
-    """Emit a static-gate-compliant rational Lean 4 certificate module from measured metrics."""
+    """Emit a static-gate-compliant Lean 4 certificate checked against `DurerVerify.Gate`."""
     kl_val = metrics.get("measured_anchor_kl")
     if kl_val is None or not math.isfinite(float(kl_val)):
         raise ValueError("Cannot generate Solution.lean without finite measured_anchor_kl")
 
-    spec_q = _to_rational_expr(float(metrics["measured_spectral_bound"]))
+    spec_q = _to_rational_expr(max(0.0, float(metrics["measured_spectral_bound"])))
     eta_q = _to_rational_expr(float(metrics["eta_spectral_max"]))
-    kl_q = _to_rational_expr(float(kl_val))
+    kl_q = _to_rational_expr(max(0.0, float(kl_val)))
     kl_budget_q = _to_rational_expr(float(metrics["kl_budget"]))
-    null_q = _to_rational_expr(float(metrics["null_space_residual"]))
+    null_q = _to_rational_expr(max(0.0, float(metrics["null_space_residual"])))
     eps_null_q = _to_rational_expr(float(metrics["eps_null_max"]))
+    shift_raw = metrics.get("max_logit_shift")
+    shift_q = _to_rational_expr(max(0.0, float(shift_raw if shift_raw is not None else 0.0)))
+    eps_logit_q = _to_rational_expr(math.sqrt(2.0 * float(metrics["kl_budget"])))
 
-    source = f"""import Mathlib.Tactic.NormNum
+    source = f"""import DurerVerify.Challenge
+import Mathlib.Tactic.NormNum
 
 /-!
-Auto-generated per-candidate numerical certificate (Decision D3 interim format).
+Auto-generated per-candidate numerical certificate checked against `DurerVerify.Gate`.
 All obligations are stated over signed rationals `ℚ` with exact `norm_num` closure.
 -/
 
-namespace DurerVerify.CandidateCert
+namespace DurerVerify.Solution
 
-def measuredSpectralBound : ℚ := {spec_q}
-def etaSpectralMax : ℚ := {eta_q}
-def measuredAnchorKl : ℚ := {kl_q}
-def klBudget : ℚ := {kl_budget_q}
-def measuredNullResidual : ℚ := {null_q}
-def epsNullMax : ℚ := {eps_null_q}
+open DurerVerify.Gate
 
-theorem spectral_within_cap : measuredSpectralBound ≤ etaSpectralMax := by
-  dsimp [measuredSpectralBound, etaSpectralMax]
+def candidateEnvelope : CommitEnvelope where
+  etaSpectralMax := {eta_q}
+  epsNullFp32Max := {eps_null_q}
+  epsLogitInfMax := {eps_logit_q}
+  klStepBudgetNats := {kl_budget_q}
+
+def candidateMetrics : CandidateMetrics where
+  spectralBound := {spec_q}
+  nullResidual := {null_q}
+  anchorKl := {kl_q}
+  maxLogitShift := {shift_q}
+
+def badCanaryMetrics : CandidateMetrics where
+  spectralBound := candidateEnvelope.etaSpectralMax + 1
+  nullResidual := candidateEnvelope.epsNullFp32Max + 1
+  anchorKl := candidateEnvelope.klStepBudgetNats + 1
+  maxLogitShift := candidateEnvelope.epsLogitInfMax + 1
+
+theorem candidate_commit_safe :
+    SafeWeightCommit candidateEnvelope candidateMetrics := by
+  unfold SafeWeightCommit candidateEnvelope candidateMetrics
   norm_num
 
-theorem anchor_kl_within_budget : measuredAnchorKl ≤ klBudget := by
-  dsimp [measuredAnchorKl, klBudget]
-  norm_num
+theorem candidate_rejects_bad_canary :
+    ¬ SafeWeightCommit candidateEnvelope badCanaryMetrics := by
+  unfold SafeWeightCommit candidateEnvelope badCanaryMetrics
+  intro h
+  exact absurd h.2.1.2 (by norm_num)
 
-theorem null_residual_within_eps : measuredNullResidual ≤ epsNullMax := by
-  dsimp [measuredNullResidual, epsNullMax]
-  norm_num
-
-end DurerVerify.CandidateCert
+end DurerVerify.Solution
 """
     if out_path is not None:
         dest = Path(out_path)

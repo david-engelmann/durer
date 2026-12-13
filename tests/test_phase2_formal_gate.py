@@ -82,7 +82,12 @@ def test_comparator_config_and_lean_specs_valid() -> None:
     comp_res = audit_comparator_config(FORMAL_DIR / "comparator.json")
     assert comp_res.passed, comp_res.violations
 
-    for fname in ("ModularLipschitz.lean", "NullSpaceFP32.lean", "FastPathKL.lean"):
+    for fname in (
+        "ModularLipschitz.lean",
+        "NullSpaceFP32.lean",
+        "FastPathKL.lean",
+        "Challenge.lean",
+    ):
         src = (FORMAL_DIR / "DurerVerify" / fname).read_text(encoding="utf-8")
         res = audit_solution_source(src)
         err_msg = f"{fname} failed static gate: {res.violations}"

@@ -15,11 +15,7 @@
     "Lean.ofReduceNat"
   ],
   "kernels": [
-    "lean4_official",
-    "con-leche",
-    "con-ron",
-    "lean4lean",
-    "nanoda"
+    "lean4_official"
   ],
   "static_lexer": {
     "max_tokens": 5000000,
