@@ -21,7 +21,15 @@ from durer.train import (
     promotion_decision,
     token_level_pg_loss_weights,
 )
+from durer.train.multiseed import combine_multiseed_decisions
+from durer.train.power import discordant_rate_from_regression, min_detectable_effect, required_n
 from durer.train.select_checkpoint import final_info, select_checkpoint
+from durer.train.splits import (
+    assert_no_split_leakage,
+    build_split_manifest,
+    load_split_manifest,
+    write_split_manifest,
+)
 
 
 def test_normalize_and_extract_gsm8k_answers() -> None:
@@ -185,3 +193,68 @@ def test_select_checkpoint_and_final_info(tmp_path: Path) -> None:
         "adapter_dir": str(run_dir / "final"),
         "anchor_kl": 0.0095,
     }
+
+
+def test_split_manifest_determinism_and_zero_leakage(tmp_path: Path) -> None:
+    train_pool = [{"question": f"q{i}", "answer": f"#### {i}"} for i in range(120)]
+    test_pool = [{"question": f"tq{i}", "answer": f"#### {i}"} for i in range(50)]
+    m1 = build_split_manifest("demo", train_pool, test_pool, seed=7, dev_size=30, anchor_size=12)
+    m2 = build_split_manifest("demo", train_pool, test_pool, seed=7, dev_size=30, anchor_size=12)
+    assert m1["manifest_sha256"] == m2["manifest_sha256"]
+    assert m1["counts"] == {"train": 78, "dev": 30, "anchor": 12, "test": 50}
+
+    sets = {k: set(v) for k, v in m1["splits_ids"].items()}
+    assert not (sets["train"] & sets["dev"])
+    assert not (sets["train"] & sets["anchor"])
+    assert not (sets["dev"] & sets["anchor"])
+    assert not (sets["anchor"] & sets["test"])
+    assert not (sets["dev"] & sets["test"])
+    assert not (sets["train"] & sets["test"])
+
+    manifest_path = write_split_manifest(m1, tmp_path / "split_manifest.json")
+    loaded = load_split_manifest(manifest_path)
+    assert loaded["manifest_sha256"] == m1["manifest_sha256"]
+
+    leaked = dict(m1["splits_ids"])
+    leaked["test"] = list(leaked["test"]) + [m1["splits_ids"]["anchor"][0]]
+    with pytest.raises(ValueError, match="Split leakage detected"):
+        assert_no_split_leakage(leaked)
+
+
+def test_power_calculator_and_multiseed_aggregation() -> None:
+    p_disc = discordant_rate_from_regression(0.03, regression_rate=0.015)
+    n_req = required_n(0.03, p_disc, z_alpha=2.0, power=0.80)
+    assert 500 < n_req < 700
+    mde_exact = min_detectable_effect(n_req, discordant_rate=p_disc, z_alpha=2.0, power=0.80)
+    assert mde_exact == pytest.approx(0.03, abs=0.001)
+
+    mde_500 = min_detectable_effect(500, regression_rate=0.015, z_alpha=2.0, power=0.80)
+    assert 0.025 <= mde_500 <= 0.04
+
+    ok = combine_multiseed_decisions(
+        [
+            {"delta": 0.04, "z": 2.1, "discordant_gain": 28, "discordant_loss": 8, "kl_pass": True},
+            {"delta": 0.05, "z": 2.4, "discordant_gain": 32, "discordant_loss": 7, "kl_pass": True},
+            {"delta": 0.03, "z": 1.8, "discordant_gain": 22, "discordant_loss": 7, "kl_pass": True},
+        ]
+    )
+    assert ok["all_positive_direction"] is True
+    assert ok["promote"] is True
+    assert ok["pooled_z"] >= 2.0
+    assert ok["pooled_mcnemar_p"] < 0.001
+
+    mixed = combine_multiseed_decisions(
+        [
+            {"delta": 0.04, "z": 2.1, "discordant_gain": 28, "discordant_loss": 8, "kl_pass": True},
+            {
+                "delta": -0.01,
+                "z": -0.5,
+                "discordant_gain": 5,
+                "discordant_loss": 10,
+                "kl_pass": True,
+            },
+            {"delta": 0.05, "z": 2.4, "discordant_gain": 32, "discordant_loss": 7, "kl_pass": True},
+        ]
+    )
+    assert mixed["all_positive_direction"] is False
+    assert mixed["promote"] is False

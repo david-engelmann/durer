@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
 import time
 from pathlib import Path
 from typing import Any
 
 from durer.tasks import count_generated_tokens, get_task
 from durer.train.device import pick_device_and_dtype, sync_and_free
+from durer.train.splits import select_split_examples, write_split_manifest
 from durer.train.tinylora_torch import TinyLoRAModel
 
 
@@ -24,6 +24,7 @@ def evaluate_task(
     split: str = "test",
     limit: int | None = None,
     seed: int = 0,
+    legacy_exclude_tail: int = 0,
     batch_size: int = 32,
     max_new_tokens: int | None = None,
     out_dir: str | Path = Path("runs/eval/default"),
@@ -77,19 +78,21 @@ def evaluate_task(
 
     model.eval()
 
-    all_splits = task.splits(seed=seed)
+    manifest: dict[str, Any] | None = None
+    if hasattr(task, "split_manifest_and_splits"):
+        try:
+            manifest, all_splits = task.split_manifest_and_splits(
+                seed=seed, exclude_tail=legacy_exclude_tail
+            )
+        except TypeError:
+            manifest, all_splits = task.split_manifest_and_splits(seed=seed)
+        write_split_manifest(manifest, out_root / "split_manifest.json")
+    else:
+        all_splits = task.splits(seed=seed)
+
     if split not in all_splits:
         raise ValueError(f"Unknown split {split!r} for task {task.name!r}")
-    split_rows = all_splits[split]
-    if limit is not None:
-        if limit > len(split_rows):
-            raise ValueError(
-                f"limit={limit} exceeds available {split} examples ({len(split_rows)})"
-            )
-        indices = sorted(random.Random(seed).sample(range(len(split_rows)), limit))
-        examples = [split_rows[i] for i in indices]
-    else:
-        examples = list(split_rows)
+    examples = select_split_examples(all_splits[split], limit=limit, seed=seed)
 
     eval_path = out_root / "eval.jsonl"
     summary_path = out_root / "summary.json"
@@ -199,6 +202,8 @@ def evaluate_task(
         "split": split,
         "limit": limit,
         "seed": seed,
+        "manifest_sha256": manifest["manifest_sha256"] if manifest is not None else None,
+        "legacy_exclude_tail": legacy_exclude_tail,
     }
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"EVAL_OK task={task.name} accuracy={summary['accuracy']:.4f} wall_s={summary['wall_s']}")
@@ -217,9 +222,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--adapter-type", choices=("none", "tinylora", "lora"), default="none")
     parser.add_argument("--adapter", default=None)
     parser.add_argument("--adapter-json", default=None)
-    parser.add_argument("--split", default="test")
+    parser.add_argument("--split", choices=("train", "dev", "test", "anchor"), default="test")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--legacy-exclude-tail", type=int, default=0)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--max-new-tokens", type=int, default=None)
     parser.add_argument("--out", default="runs/eval/default")
@@ -235,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
         split=args.split,
         limit=args.limit,
         seed=args.seed,
+        legacy_exclude_tail=args.legacy_exclude_tail,
         batch_size=args.batch_size,
         max_new_tokens=args.max_new_tokens,
         out_dir=args.out,

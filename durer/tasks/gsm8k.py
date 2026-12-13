@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from durer.tasks.base import apply_chat_prompt, count_generated_tokens
+from durer.train.splits import apply_split_manifest, build_split_manifest
 
 SYSTEM_INSTRUCTION = (
     "Solve the math problem step by step. "
@@ -126,30 +127,60 @@ class GSM8KTask:
     name: str = "gsm8k"
     max_new_tokens: int = 384
 
+    def split_manifest_and_splits(
+        self,
+        *,
+        seed: int = 0,
+        dev_size: int = 500,
+        anchor_size: int = 32,
+        exclude_tail: int = 0,
+    ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
+        """Load GSM8K splits with deterministic manifest and isolated `test`."""
+        train_all = load_split("train")
+        test_all = load_split("test")
+        manifest = build_split_manifest(
+            self.name,
+            train_all,
+            test_all,
+            seed=seed,
+            dev_size=dev_size,
+            anchor_size=anchor_size,
+            exclude_tail=exclude_tail,
+        )
+        return manifest, apply_split_manifest(manifest, train_all, test_all)
+
+    def split_manifest(
+        self,
+        *,
+        seed: int = 0,
+        dev_size: int = 500,
+        anchor_size: int = 32,
+        exclude_tail: int = 0,
+    ) -> dict[str, Any]:
+        manifest, _ = self.split_manifest_and_splits(
+            seed=seed,
+            dev_size=dev_size,
+            anchor_size=anchor_size,
+            exclude_tail=exclude_tail,
+        )
+        return manifest
+
     def splits(
         self,
         *,
         seed: int = 0,
         dev_size: int = 500,
         anchor_size: int = 32,
-        exclude_tail: int = 32,
+        exclude_tail: int = 0,
     ) -> dict[str, list[dict[str, Any]]]:
-        """Load GSM8K splits with anchor/dev carved from `train` and optional legacy test tail."""
-        train_all = load_split("train")
-        test_all = load_split("test", exclude_tail=exclude_tail)
-        if len(train_all) < dev_size + anchor_size + 1:
-            raise ValueError("GSM8K train split smaller than requested dev_size + anchor_size")
-        indices = list(range(len(train_all)))
-        random.Random(seed).shuffle(indices)
-        anchor_idx = sorted(indices[:anchor_size])
-        dev_idx = sorted(indices[anchor_size : anchor_size + dev_size])
-        train_idx = sorted(indices[anchor_size + dev_size :])
-        return {
-            "train": [train_all[i] for i in train_idx],
-            "dev": [train_all[i] for i in dev_idx],
-            "anchor": [train_all[i] for i in anchor_idx],
-            "test": test_all,
-        }
+        """Load GSM8K splits with anchor/dev carved from `train` and isolated `test`."""
+        _, splits_map = self.split_manifest_and_splits(
+            seed=seed,
+            dev_size=dev_size,
+            anchor_size=anchor_size,
+            exclude_tail=exclude_tail,
+        )
+        return splits_map
 
     def render_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:
         return render_prompt(tokenizer, str(example["question"]))

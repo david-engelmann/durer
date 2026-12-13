@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-import random
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+
+from durer.train.splits import apply_split_manifest, build_split_manifest
 
 
 @runtime_checkable
@@ -138,25 +139,30 @@ class JsonlTask:
         self.dev_size = dev_size
         self.anchor_size = anchor_size
 
+    def split_manifest(self, *, seed: int = 0) -> dict[str, Any]:
+        train_all = _load_jsonl(self.train_path, self.prompt_key, self.answer_key, "train")
+        test_all = _load_jsonl(self.test_path, self.prompt_key, self.answer_key, "test")
+        return build_split_manifest(
+            self.name,
+            train_all,
+            test_all,
+            seed=seed,
+            dev_size=self.dev_size,
+            anchor_size=self.anchor_size,
+        )
+
     def splits(self, *, seed: int = 0) -> dict[str, list[dict[str, Any]]]:
         train_all = _load_jsonl(self.train_path, self.prompt_key, self.answer_key, "train")
         test_all = _load_jsonl(self.test_path, self.prompt_key, self.answer_key, "test")
-        if len(train_all) < self.dev_size + self.anchor_size + 1:
-            raise ValueError(
-                f"Train file {self.train_path} has {len(train_all)} rows; need > "
-                f"dev_size ({self.dev_size}) + anchor_size ({self.anchor_size})"
-            )
-        indices = list(range(len(train_all)))
-        random.Random(seed).shuffle(indices)
-        anchor_idx = sorted(indices[: self.anchor_size])
-        dev_idx = sorted(indices[self.anchor_size : self.anchor_size + self.dev_size])
-        train_idx = sorted(indices[self.anchor_size + self.dev_size :])
-        return {
-            "train": [train_all[i] for i in train_idx],
-            "dev": [train_all[i] for i in dev_idx],
-            "anchor": [train_all[i] for i in anchor_idx],
-            "test": test_all,
-        }
+        manifest = build_split_manifest(
+            self.name,
+            train_all,
+            test_all,
+            seed=seed,
+            dev_size=self.dev_size,
+            anchor_size=self.anchor_size,
+        )
+        return apply_split_manifest(manifest, train_all, test_all)
 
     def render_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:
         return apply_chat_prompt(tokenizer, self.system_instruction, str(example["question"]))

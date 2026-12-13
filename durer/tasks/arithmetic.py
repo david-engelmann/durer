@@ -12,6 +12,7 @@ from durer.tasks.gsm8k import (
     extract_reference_answer,
 )
 from durer.tasks.gsm8k import is_correct as gsm8k_is_correct
+from durer.train.splits import apply_split_manifest, build_split_manifest
 
 
 def _generate_examples(
@@ -58,7 +59,9 @@ class SyntheticArithmeticTask:
         self.anchor_size = anchor_size
         self.test_size = test_size
 
-    def splits(self, *, seed: int = 0) -> dict[str, list[dict[str, Any]]]:
+    def split_manifest_and_splits(
+        self, *, seed: int = 0
+    ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
         rng = random.Random(0xA171C + seed)
         train_all = _generate_examples(
             count=self.train_size + self.dev_size + self.anchor_size,
@@ -66,15 +69,23 @@ class SyntheticArithmeticTask:
             prefix="train",
         )
         test_all = _generate_examples(count=self.test_size, rng=rng, prefix="test")
-        anchor = train_all[: self.anchor_size]
-        dev = train_all[self.anchor_size : self.anchor_size + self.dev_size]
-        train = train_all[self.anchor_size + self.dev_size :]
-        return {
-            "train": train,
-            "dev": dev,
-            "anchor": anchor,
-            "test": test_all,
-        }
+        manifest = build_split_manifest(
+            self.name,
+            train_all,
+            test_all,
+            seed=seed,
+            dev_size=self.dev_size,
+            anchor_size=self.anchor_size,
+        )
+        return manifest, apply_split_manifest(manifest, train_all, test_all)
+
+    def split_manifest(self, *, seed: int = 0) -> dict[str, Any]:
+        manifest, _ = self.split_manifest_and_splits(seed=seed)
+        return manifest
+
+    def splits(self, *, seed: int = 0) -> dict[str, list[dict[str, Any]]]:
+        _, splits_map = self.split_manifest_and_splits(seed=seed)
+        return splits_map
 
     def render_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:
         return apply_chat_prompt(tokenizer, SYSTEM_INSTRUCTION, str(example["question"]))
