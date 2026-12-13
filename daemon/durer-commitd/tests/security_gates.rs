@@ -6,7 +6,7 @@ use durer::{
     CommitRequest, DaemonRequest, DaemonResponse, DurerError, Keyring, MAX_FRAME_BYTES,
     PersistentLedger, SyncPayload, Timescale, WitnessAttestation, WitnessRole,
     canonical_commit_message, enforce_keyfile_permissions, generate_ed25519_signing_key,
-    read_frame, sign_hex, write_frame,
+    read_frame, sign_hex, verify_hex, write_frame,
 };
 use durer_commitd::mock_vllm::spawn_mock_vllm;
 use durer_commitd::peercred::{PeerAuthPolicy, PeerIdentity};
@@ -260,4 +260,40 @@ async fn socket_rejects_oversized_frames_unknown_fields_and_unauthorized_uid() {
     let resp3: DaemonResponse =
         serde_json::from_slice(&read_frame(&mut s2).await.unwrap()).unwrap();
     assert!(matches!(resp3, DaemonResponse::Error { ref code, .. } if code == "VERSION_CONFLICT"));
+}
+
+#[test]
+fn verify_hex_rejects_small_order_and_non_canonical_ed25519() {
+    use ed25519_dalek::{Signature, Signer, Verifier, VerifyingKey};
+
+    let msg = b"DURER-STRICT-CHECK";
+    // Identity point E = [1, 0, ..., 0] (small order 1): R=E, S=0 satisfies [S]B = R + [k]A.
+    let mut id_point = [0u8; 32];
+    id_point[0] = 1;
+    let vk_small = VerifyingKey::from_bytes(&id_point).unwrap();
+
+    let mut small_sig_bytes = [0u8; 64];
+    small_sig_bytes[..32].copy_from_slice(&id_point);
+    let small_sig = Signature::from_bytes(&small_sig_bytes);
+
+    // Non-strict `verify` accepts the small-order identity key + signature; `verify_hex` rejects it.
+    assert!(vk_small.verify(msg, &small_sig).is_ok());
+    assert!(matches!(
+        verify_hex(&vk_small, msg, &hex::encode(small_sig_bytes)),
+        Err(DurerError::InvalidSignature(_))
+    ));
+
+    // Non-canonical scalar S (>= group order L) is rejected by `verify_strict`.
+    let sk = generate_ed25519_signing_key().unwrap();
+    let vk = sk.verifying_key();
+    let sig = sk.sign(msg);
+    let valid_hex = sign_hex(&sk, msg);
+    assert!(verify_hex(&vk, msg, &valid_hex).is_ok());
+
+    let mut non_canon_bytes = sig.to_bytes();
+    non_canon_bytes[32..].fill(0xff);
+    assert!(matches!(
+        verify_hex(&vk, msg, &hex::encode(non_canon_bytes)),
+        Err(DurerError::InvalidSignature(_))
+    ));
 }
