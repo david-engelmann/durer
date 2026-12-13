@@ -5,6 +5,7 @@ from __future__ import annotations
 from durer.tasks.arithmetic import SyntheticArithmeticTask
 from durer.tasks.base import JsonlTask, Task, apply_chat_prompt, count_generated_tokens
 from durer.tasks.gsm8k import GSM8KTask
+from durer.tasks.text2sql import Text2SQLTask
 
 TASK_REGISTRY: dict[str, Task] = {}
 
@@ -30,6 +31,7 @@ def list_tasks() -> list[str]:
 
 register_task(GSM8KTask())
 register_task(SyntheticArithmeticTask())
+register_task(Text2SQLTask())
 
 __all__ = [
     "GSM8KTask",
@@ -37,6 +39,7 @@ __all__ = [
     "SyntheticArithmeticTask",
     "TASK_REGISTRY",
     "Task",
+    "Text2SQLTask",
     "apply_chat_prompt",
     "count_generated_tokens",
     "get_task",

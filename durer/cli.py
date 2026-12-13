@@ -80,6 +80,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Certificate mode for promoted adapters (default from config or 'none')",
     )
+    loop_parser.add_argument(
+        "--all-seeds",
+        action="store_true",
+        help="Execute across every seed in `seeds` and write `multiseed_summary.json`",
+    )
     return parser
 
 
@@ -156,12 +161,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "loop":
-        from durer.loop import run_loop
+        from durer.loop import run_loop, run_multiseed_loop
 
         if not args.config.is_file():
             print(f"config not found: {args.config}", file=sys.stderr)
             return 2
-        summary = run_loop(
+        runner = run_multiseed_loop if args.all_seeds else run_loop
+        summary = runner(
             args.config,
             resume=args.resume,
             dry_run=args.dry_run,

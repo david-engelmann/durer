@@ -1,0 +1,38 @@
+# D1 + D2 GPU configuration: Qwen3-1.7B PEFT LoRA r=8 on Apache-2.0 executable SQLite `text2sql`
+# Pre-registered promotion rule: z >= 2.0 on held-out test split, consistent across
+# seeds 0..2, with anchor KL measured inside the gate (<= 0.003362 nats) and Lean certificate.
+run_id: d1_qwen3_1_7b_text2sql_lora_r8
+out_root: runs/loop
+model: Qwen/Qwen3-1.7B
+task: text2sql
+adapter_type: lora
+rounds: 1
+seed: 0
+seeds: [0, 1, 2]
+dev_limit: 200
+test_limit: 1000
+anchor_size: 32
+eval_batch_size: 32
+eval_max_new_tokens: 256
+max_wall_min: 150.0
+certificate: lean
+eval_test_on_non_improvement: false
+
+train:
+  u: 13
+  rank: 8
+  lr: 0.0001
+  steps: 60
+  prompts_per_step: 8
+  group_size: 8
+  max_new_tokens: 256
+  micro_batch: 8
+  kl_every: 10
+  kl_beta: 0.1
+  lr_decay: cosine
+  save_every: 10
+
+gate:
+  z_threshold: 2.0
+  kl_budget: 0.003362
+  min_n: 500
