@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from durer.loop.state import LoopLedger
+from durer.sync_plugins.adapter_attestation import (
+    build_adapter_attestation,
+    commit_adapter_to_commitd,
+)
 from durer.tasks import SyntheticArithmeticTask, get_task
 from durer.train.eval_gsm8k import evaluate_task
 from durer.train.gate import DEFAULT_KL_BUDGET, promotion_decision
@@ -130,6 +135,7 @@ def run_loop(
     resume: bool = False,
     dry_run: bool = False,
     fail_after_stage: str | None = None,
+    witness_provider: Callable[[dict[str, Any]], list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """Execute bounded RSI loop with ledger persistence, `--resume`, and test-split isolation."""
     cfg_path = Path(config_path)
@@ -555,10 +561,10 @@ def run_loop(
 
         promoted = bool(gate_res.get("promote", False))
 
-        # 9. certificate & 10. promote_base (only when promoted)
+        # 9. certificate -> 9b. receipt (commitd) -> 10. promote_base
         if promoted:
+            cert_path = round_dir / "certificate.json"
             if (round_idx, "certificate") not in completed:
-                cert_path = round_dir / "certificate.json"
                 cert_payload = {
                     "mode": certificate_mode,
                     "status": "none" if certificate_mode == "none" else "pending_lean_build",
@@ -573,6 +579,66 @@ def run_loop(
                     artifacts={"certificate_json": str(cert_path)},
                 )
             _maybe_crash("certificate")
+
+            receipt_cfg = cfg.get("receipt", {})
+            commitd_socket = receipt_cfg.get("commitd_socket")
+            if (round_idx, "receipt") not in completed:
+                if commitd_socket and witness_provider is not None:
+                    adapter_id = f"{run_id}_r{round_idx:02d}"
+                    att_path, digest_hex, _att_payload = build_adapter_attestation(
+                        cand_adapter_path,
+                        adapter_id=adapter_id,
+                        adapter_type=adapter_type,
+                        base_model_id=model_id,
+                        base_model_revision=str(cfg.get("model_revision", "unspecified")),
+                        task_id=effective_task_name,
+                        eval_manifest_sha256=manifest_sha,
+                        promotion_path=promotion_path,
+                        certificate_path=cert_path,
+                        certificate_mode=certificate_mode,
+                    )
+                    witnesses = witness_provider(
+                        {
+                            "round": round_idx,
+                            "adapter_id": adapter_id,
+                            "target_model": model_id,
+                            "timescale": str(receipt_cfg.get("timescale", "Tau1")),
+                            "artifact_digest_hex": digest_hex,
+                            "attestation_path": str(att_path),
+                        }
+                    )
+                    receipt_rec, receipt_file = commit_adapter_to_commitd(
+                        commitd_socket,
+                        request_id=f"{run_id}-r{round_idx:02d}",
+                        adapter_id=adapter_id,
+                        attestation_path=att_path,
+                        artifact_digest_hex=digest_hex,
+                        target_model=model_id,
+                        witnesses=witnesses,
+                        timescale=str(receipt_cfg.get("timescale", "Tau1")),
+                        ring0_pubkey_hex=receipt_cfg.get("ring0_pubkey_hex"),
+                    )
+                    ledger.record(
+                        round_idx,
+                        "receipt",
+                        metrics={
+                            "committed_version": receipt_rec["committed_version"],
+                            "leaf_index": receipt_rec["leaf_index"],
+                            "artifact_digest_hex": digest_hex,
+                        },
+                        artifacts={
+                            "attestation_json": str(att_path),
+                            "receipt_sig": str(receipt_file),
+                        },
+                    )
+                else:
+                    ledger.record(
+                        round_idx,
+                        "receipt",
+                        status="skipped_no_commitd",
+                        metrics={"reason": "commitd_socket or witness_provider not configured"},
+                    )
+            _maybe_crash("receipt")
 
             if (round_idx, "promote_base") not in completed:
                 active_adapter_path = cand_adapter_path

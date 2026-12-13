@@ -60,6 +60,7 @@ def test_loop_dry_run_promotes_and_chains_rounds(tmp_path: Path) -> None:
         "cand_test_eval",
         "gate",
         "certificate",
+        "receipt",
         "promote_base",
     ]
 
@@ -116,6 +117,7 @@ def test_loop_resume_after_crash_skips_completed_stages(tmp_path: Path) -> None:
         "cand_test_eval",
         "gate",
         "certificate",
+        "receipt",
         "promote_base",
     ]
 
