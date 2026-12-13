@@ -22,6 +22,7 @@ from durer.train.eval_gsm8k import evaluate_task
 from durer.train.gate import DEFAULT_KL_BUDGET, promotion_decision
 from durer.train.grpo import run_grpo
 from durer.train.kl import measure_adapter_anchor_kl
+from durer.train.multiseed import combine_multiseed_decisions
 from durer.train.select_checkpoint import final_info, select_checkpoint
 from durer.train.splits import select_split_examples, write_split_manifest
 
@@ -139,13 +140,19 @@ def run_loop(
     certificate: str | None = None,
     fail_after_stage: str | None = None,
     witness_provider: Callable[[dict[str, Any]], list[dict[str, str]]] | None = None,
+    seed_override: int | None = None,
+    out_root_override: str | Path | None = None,
 ) -> dict[str, Any]:
     """Execute bounded RSI loop with ledger persistence, `--resume`, and test-split isolation."""
     cfg_path = Path(config_path)
     cfg: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
 
     run_id = str(cfg.get("run_id") or cfg_path.stem)
-    out_root = Path(cfg.get("out_root", "runs/loop")) / run_id
+    out_root = (
+        Path(out_root_override)
+        if out_root_override is not None
+        else Path(cfg.get("out_root", "runs/loop")) / run_id
+    )
     out_root.mkdir(parents=True, exist_ok=True)
     ledger = LoopLedger(out_root / "ledger.jsonl")
     completed = ledger.completed_map() if resume else {}
@@ -154,7 +161,7 @@ def run_loop(
     task_name = str(cfg.get("task", "gsm8k"))
     adapter_type = str(cfg.get("adapter_type", "tinylora"))
     rounds = int(cfg.get("rounds", 1))
-    seed = int(cfg.get("seed", 0))
+    seed = int(seed_override) if seed_override is not None else int(cfg.get("seed", 0))
     dev_limit = cfg.get("dev_limit")
     test_limit = cfg.get("test_limit")
     anchor_size = int(cfg.get("anchor_size", 32))
@@ -739,3 +746,80 @@ def run_loop(
         json.dumps(final_summary, indent=2) + "\n", encoding="utf-8"
     )
     return final_summary
+
+
+def run_multiseed_loop(
+    config_path: str | Path,
+    *,
+    resume: bool = False,
+    dry_run: bool = False,
+    certificate: str | None = None,
+    witness_provider: Callable[[dict[str, Any]], list[dict[str, str]]] | None = None,
+) -> dict[str, Any]:
+    """Run `run_loop` across every seed in `cfg['seeds']` and aggregate `multiseed_summary.json`."""
+    cfg_path = Path(config_path)
+    cfg: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    run_id = str(cfg.get("run_id") or cfg_path.stem)
+    base_out = Path(cfg.get("out_root", "runs/loop")) / run_id
+    base_out.mkdir(parents=True, exist_ok=True)
+
+    raw_seeds = cfg.get("seeds") or [cfg.get("seed", 0)]
+    seeds = [int(s) for s in raw_seeds]
+    gate_cfg: dict[str, Any] = dict(cfg.get("gate", {}))
+    z_threshold = float(gate_cfg.get("z_threshold", 2.0))
+
+    per_seed_summaries: list[dict[str, Any]] = []
+    seed_promotions: list[dict[str, Any]] = []
+
+    for seed_val in seeds:
+        seed_out = base_out / f"seed_{seed_val}"
+        summary = run_loop(
+            cfg_path,
+            resume=resume,
+            dry_run=dry_run,
+            certificate=certificate,
+            witness_provider=witness_provider,
+            seed_override=seed_val,
+            out_root_override=seed_out,
+        )
+        per_seed_summaries.append({"seed": seed_val, **summary})
+        # Pick the latest evaluated promotion.json from this seed run.
+        promo_candidates = sorted(seed_out.glob("round_*/cand_test/promotion.json"))
+        if promo_candidates:
+            promo = json.loads(promo_candidates[-1].read_text(encoding="utf-8"))
+            promo["seed"] = seed_val
+            promo["adapter_dir"] = summary.get("active_adapter_path")
+            seed_promotions.append(promo)
+
+    if seed_promotions:
+        combined = combine_multiseed_decisions(
+            seed_promotions,
+            min_seeds=len(seeds),
+            z_threshold=z_threshold,
+        )
+    else:
+        combined = {
+            "n_seeds": 0,
+            "min_seeds": len(seeds),
+            "all_positive_direction": False,
+            "all_kl_pass": False,
+            "z_threshold": z_threshold,
+            "promote": False,
+            "reason": "no_seed_evaluated_test_split",
+            "seeds": [],
+        }
+
+    result = {
+        "run_id": run_id,
+        "out_dir": str(base_out),
+        "model": str(cfg.get("model", "Qwen/Qwen3-0.6B")),
+        "task": str(cfg.get("task", "gsm8k")),
+        "dry_run": dry_run,
+        "seeds_requested": seeds,
+        **combined,
+        "runs": per_seed_summaries,
+    }
+    (base_out / "multiseed_summary.json").write_text(
+        json.dumps(result, indent=2) + "\n", encoding="utf-8"
+    )
+    return result

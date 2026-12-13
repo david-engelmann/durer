@@ -134,3 +134,28 @@ def test_cli_loop_dry_run_command(tmp_path: Path, capsys: pytest.CaptureFixture[
     out = json.loads(capsys.readouterr().out)
     assert out["run_id"] == "cli_loop"
     assert out["rounds"][0]["promoted"] is True
+
+
+def test_cli_loop_all_seeds_aggregates_multiseed_summary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg_path = _write_loop_cfg(
+        tmp_path / "multiseed_loop.yaml",
+        tmp_path,
+        run_id="multiseed_loop",
+        rounds=1,
+        seeds=[0, 1, 2],
+    )
+    rc = cli.main(
+        ["loop", "--config", str(cfg_path), "--dry-run", "--all-seeds", "--certificate", "lean"]
+    )
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["n_seeds"] == 3
+    assert out["all_positive_direction"] is True
+    assert out["all_kl_pass"] is True
+    assert out["promote"] is True
+    summary_file = tmp_path / "loop_runs" / "multiseed_loop" / "multiseed_summary.json"
+    assert summary_file.is_file()
+    sol = tmp_path / "loop_runs" / "multiseed_loop" / "seed_2" / "round_01" / "Solution.lean"
+    assert sol.is_file()

@@ -15,7 +15,7 @@ anchor_size: 32
 eval_batch_size: 32
 eval_max_new_tokens: 384
 max_wall_min: 150.0
-certificate: none
+certificate: lean
 eval_test_on_non_improvement: false
 
 train:

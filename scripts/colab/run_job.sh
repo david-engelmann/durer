@@ -119,7 +119,21 @@ case "$JOB" in
     ;;
   loop)
     python -m durer.cli loop \
-      --config "${LOOP_CONFIG:-configs/loop_gsm8k_lora.yaml}" \
+      --config "${LOOP_CONFIG:-configs/loop_text2sql_lora.yaml}" \
+      --resume \
+      "$@"
+    ;;
+  loop-text2sql)
+    python -m durer.cli loop \
+      --config configs/loop_text2sql_lora.yaml \
+      --all-seeds \
+      --resume \
+      "$@"
+    ;;
+  loop-gsm8k)
+    python -m durer.cli loop \
+      --config configs/loop_gsm8k_lora.yaml \
+      --all-seeds \
       --resume \
       "$@"
     ;;
