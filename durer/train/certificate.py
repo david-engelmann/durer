@@ -188,9 +188,10 @@ theorem candidate_commit_safe :
 
 theorem candidate_rejects_bad_canary :
     ¬ SafeWeightCommit candidateEnvelope badCanaryMetrics := by
-  unfold SafeWeightCommit candidateEnvelope badCanaryMetrics
   intro h
-  exact absurd h.2.1.2 (by norm_num)
+  have hbad : badCanaryMetrics.nullResidual ≤ candidateEnvelope.epsNullFp32Max := h.2.1.2
+  dsimp [badCanaryMetrics, candidateEnvelope] at hbad
+  norm_num at hbad
 
 end DurerVerify.Solution
 """
