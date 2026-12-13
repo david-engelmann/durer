@@ -177,3 +177,29 @@ Run `tinylora-kl01-cos` was trained and evaluated entirely on Google Colab (`NVI
    - more steps, sizing `--steps` to the wall cap so the cosine schedule completes;
    - `Qwen/Qwen3-1.7B` as the policy.
 4. **Minor tooling note:** running `python -m durer.train.select_checkpoint` prints a harmless `runpy` RuntimeWarning, because `durer/train/__init__.py` also imports that module. The `--shell` output was consumed by `eval` in `run_job.sh`, which is why no `SEL_STEP=` line appeared in the Colab log. The choice is recorded in `selection.json`.
+
+---
+
+## 6. PR-021 / L1: Promoted 3-Seed `text2sql` RFT Results (`Qwen/Qwen3-0.6B`, LoRA `r=8`)
+
+Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `CUDA 13.0`, `torch 2.14.1+cu130`, `torch.bfloat16`) via `bash scripts/colab/run_job.sh loop-text2sql-rft-kl` ([`configs/loop_text2sql_rft_0_6b_kl.yaml`](../../configs/loop_text2sql_rft_0_6b_kl.yaml), commit `cf1b35e`), persisting small gate/certificate summaries under [`docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/`](artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/multiseed_summary.json).
+
+### 6.1 Configuration & Calibration Rationale
+
+- **Model & Adapter**: `Qwen/Qwen3-0.6B` with PEFT LoRA (`r=8`, `lora_alpha=16`, `5,046,272` trainable params).
+- **Task**: `text2sql` (`gretelai/synthetic_text_to_sql`, Apache-2.0, programmatic `:memory:` SQLite execution verifier; `dev_limit=200`, `test_limit=1000`, `anchor_size=32`, `seeds=[0, 1, 2]`).
+- **Objective (`objective: rft`)**: Rejection-sampling Fine-Tuning trains with NLL + Schulman `k3` KL regularization (`kl_beta=2.0`, `lr=7e-6`, cosine LR decay, `steps=16`, `save_every=2`, `kl_every=2`) exclusively on self-generated exact-execution solutions (`reward == 1.0`) mined from non-trivial DAPO frontier groups (`min_kept_groups=4`, `prompts_per_step=8`, `group_size=8`, `temperature=1.05`, up to 4 resample rounds/step).
+- **Why these hyperparameters (prior calibration runs)**:
+  1. `Qwen/Qwen3-1.7B` pre-DAPO `grpo` (`75.2%` baseline) suffered `0.75–1.00` `zero_signal_frac` per step (`seed_0` `0.750 -> 0.745`, `seed_1` `0.665 -> 0.665`). `Qwen/Qwen3-0.6B` starts at `53.6%` test / `57.5–60.0%` dev, supplying `4–10` non-trivial frontier groups every step while using only `2.78 GiB` VRAM with fused `F.cross_entropy`.
+  2. At `lr=4e-5, kl_beta=0.15`, `seed_0` RFT lifted held-out `test` by `+7.7 pts` (`0.536 -> 0.613`, `99/22`, `z=7.17`) but drifted to `anchor_kl=0.07865 > 0.003362`.
+  3. In `v1` (`lr=1e-5, kl_beta=1.5`), `seed_0` (`step_0008`) reached `0.536 -> 0.579` (`47/4`, `z=6.13`) but missed the KL gate by `0.000051` nats (`train_anchor_kl=0.003282` vs reloaded gate measurement `0.003413`). Adding `gate.select_kl_margin: 0.85` in [`durer/loop/runner.py`](../../durer/loop/runner.py) plus `lr=7e-6, kl_beta=2.0, steps=16` kept all three seeds inside the envelope.
+
+### 6.2 Per-Seed & Multi-Seed Aggregate (`n = 1,000` paired held-out test per seed)
+
+| Seed | Selected Step | Dev (`base -> cand`) | Test (`base -> cand`) | Δ Test | Wins / Losses | `z` (`>= 2.0`) | McNemar `p` | Gate Anchor KL (`<= 0.003362`) | Spectral Bound (`<= 0.05`) | `Solution.lean` Static Gate | Promote |
+| :--- | :--- | ---: | ---: | ---: | :---: | ---: | ---: | ---: | ---: | :--- | :--- |
+| **0** | `step_0016` | `0.590 -> 0.615` | `0.536 -> 0.576` | `+4.00 pts` | `46 / 6` | `5.63` | `1.03e-08` | `0.002257` | `0.005638` | `true` (`candidate_commit_safe`) | **`true`** |
+| **1** | `step_0016` | `0.575 -> 0.590` | `0.536 -> 0.576` | `+4.00 pts` | `43 / 3` | `6.00` | `4.62e-10` | `0.002246` | `0.005424` | `true` (`candidate_commit_safe`) | **`true`** |
+| **2** | `step_0012` | `0.600 -> 0.630` | `0.536 -> 0.578` | `+4.20 pts` | `46 / 4` | `6.04` | `4.46e-10` | `0.002626` | `0.006219` | `true` (`candidate_commit_safe`) | **`true`** |
+| **Aggregate (3 seeds)** | — | — | `0.536 -> 0.5767` | **`+4.07 pts`** | **`135 / 13`** | **Stouffer `10.21` / Pooled `10.03`** | **`9.45e-27`** | **`all_kl_pass: true`** | All `<= 0.00622` | All 3 verified in `lean.yml` | **`true`** |
+

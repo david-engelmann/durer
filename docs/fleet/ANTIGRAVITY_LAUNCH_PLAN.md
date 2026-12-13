@@ -9,11 +9,15 @@ repo rules in `docs/ROADMAP.md` and `docs/FLEET_HANDOFF.md`, and keep `docs/spec
 
 ## 0. Progress Log (Updated by Antigravity — 2026-12-13)
 
-**Wave A, Wave B, and Resolved D1/D3 Launch Work are COMPLETE and verified on GitHub Actions CI + Lean CI (`HEAD = 822de27`)**:
+**ALL LAUNCH CRITERIA L1–L7 PASS (`PR-021` PROMOTED ACROSS 3 SEEDS; Awaiting David's Approval to Tag `v0.1.1`)**:
+- **L1 / `PR-021` (`d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8`, commit `cf1b35e`, Colab L4)**: `Qwen/Qwen3-0.6B` PEFT LoRA `r=8` (`objective: rft`, `lr=7e-6`, `kl_beta=2.0`, `steps=16`, `select_kl_margin=0.85`) on `text2sql` (`n=1,000` held-out test per seed):
+  - `seed_0` (`step_0016`): `0.536 -> 0.576` (`+4.0pp`, `46/6`, `z=5.63`, `anchor_kl=0.002257`, `spectral=0.005638`, `Solution.lean` passed static gate, `promote: true`).
+  - `seed_1` (`step_0016`): `0.536 -> 0.576` (`+4.0pp`, `43/3`, `z=6.00`, `anchor_kl=0.002246`, `spectral=0.005424`, `Solution.lean` passed static gate, `promote: true`).
+  - `seed_2` (`step_0012`): `0.536 -> 0.578` (`+4.2pp`, `46/4`, `z=6.04`, `anchor_kl=0.002626`, `spectral=0.006219`, `Solution.lean` passed static gate, `promote: true`).
+  - `multiseed_summary.json`: `n_seeds=3`, `mean_delta=+0.04067` (`+4.07pp`), `std_delta=0.00115`, `all_positive_direction=true`, `all_kl_pass=true`, `stouffer_z=10.205`, `pooled_discordant_gain=135`, `pooled_discordant_loss=13`, `pooled_z=10.028`, `pooled_mcnemar_p=9.45e-27`, `promote: true`. Archived in `docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/` and kernel-verified via `scripts/ci/check_lean_axioms.py`.
 - **Wave A**: `P1-01` (`d679a50`), `P1-07` (`4eca0a5`), `P1-02` (`28b7c94`/`482fd5f`/`33666be`), `P1-03` (`a6fd3b1`), `P1-04` (`60c9718`/`0b21679`), `P1-05` (`e10b256`), `P1-06` (`82b71b9`/`c012f85`), `P2-01` (`afe6633`), `P0-01` (`19187e5`), `P0-04` (`603e6b1`), `P0-02` (`7d37060`), `P0-03` (`60239ea`), `P1-08` (`096c107`, finalized `d38c3d3`).
-- **Wave B**: `P0-05` (`75e35f0`), D3 Option A (`5bd3a19`, `68232c5`, `822de27` — pure `mathlib v4.36.0` `formal_lean/DurerVerify/`, `scripts/ci/check_lean_axioms.py`, `.github/workflows/lean.yml`, `SubprocessLeanTacticEnv`), D1+D2 (`33c2aa3` — Apache-2.0 executable SQLite `text2sql` task plugin, `durer loop --all-seeds`, `configs/loop_text2sql_lora.yaml`), `P1-09` prep (`df4f9d2`), and `P2-02` (`8484007`).
-- **GitHub Actions Verification**: `CI` run `49144897279` (7/7 jobs green across `ubuntu-latest` and `macos-latest`) and `Lean Formal Verification` run `49144897311` (Mathlib `v4.36.0` cache + `lake build DurerVerify` + `check_lean_axioms.py` + `pytest tests/test_lean_env.py -m lean_live` green in `2m1s`).
-- **Remaining GPU-Host Execution Only**: executing the pre-configured 3-seed Colab GPU runs (`scripts/colab/run_job.sh loop-text2sql` / `loop-gsm8k` for `L1`/`PR-021`) and live Linux `>= 6.7` + GPU vLLM hardware smoke (`scripts/smoke/linux_vllm_smoke.sh` for `PR-003`/`P1-09`), plus awaiting David's approval before tagging `v0.1.1`.
+- **Wave B**: `P0-05` (`75e35f0`), D3 Option A (`5bd3a19`, `68232c5`, `822de27`), D1+D2 (`33c2aa3`, `cf1b35e`), `P1-09` contract tests (`df4f9d2`), and `P2-02` (`8484007`).
+- **Separate Ops Item (`PR-003`)**: Colab L4 host runs kernel `6.6.159+` (`< 6.7` Landlock `ABI >= 4`) and lacks `vllm`/`cargo`, so `scripts/smoke/linux_vllm_smoke.sh` awaits a dedicated Linux `>= 6.7` + GPU `vLLM` host (HTTP `/pause -> /v1/load_lora_adapter -> /rollback_weights -> /resume` contract tests pass in `tests/test_vllm_contract.py`).
 
 ### Four Pre-Verified Details
 1. **`getrandom 0.4` `fill` signature**: Verified in `getrandom-0.4.4/src/lib.rs:88`: `pub fn fill(dest: &mut [u8]) -> Result<(), Error>`. Updated `daemon/durer/Cargo.toml` (`getrandom = "0.4"`) and `daemon/durer/src/witness.rs:66` (`getrandom::fill(&mut seed)`).

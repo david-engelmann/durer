@@ -70,6 +70,44 @@ def _assert_axioms_allowed(
             raise RuntimeError(f"Theorem {thm} uses disallowed axiom(s): {bad}")
 
 
+def _check_solution_lean(
+    sol_src: str,
+    *,
+    label: str,
+    permitted: set[str],
+    forbidden: set[str],
+) -> dict[str, list[str]]:
+    sol_audit = audit_solution_source(sol_src)
+    if not sol_audit.passed:
+        raise SystemExit(f"{label} failed static gate: {sol_audit.violations}")
+
+    sol_check = sol_src + "\n" + "\n".join(f"#print axioms {thm}" for thm in SOLUTION_THEOREMS)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        suffix=".lean",
+        dir=FORMAL_DIR,
+        encoding="utf-8",
+        delete=True,
+    ) as tmp_sol:
+        tmp_sol.write(sol_check + "\n")
+        tmp_sol.flush()
+        sol_proc = subprocess.run(
+            ["lake", "env", "lean", tmp_sol.name],
+            cwd=FORMAL_DIR,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    if sol_proc.returncode != 0 or "sorry" in sol_proc.stdout or "sorry" in sol_proc.stderr:
+        print(sol_proc.stdout)
+        print(sol_proc.stderr, file=sys.stderr)
+        raise SystemExit(f"{label} failed Lean check (rc={sol_proc.returncode})")
+
+    sol_parsed = _parse_axioms_output(sol_proc.stdout, SOLUTION_THEOREMS)
+    _assert_axioms_allowed(sol_parsed, permitted, forbidden)
+    return sol_parsed
+
+
 def main() -> int:
     comp_path = FORMAL_DIR / "comparator.json"
     comp_audit = audit_comparator_config(comp_path)
@@ -122,34 +160,27 @@ def main() -> int:
             "eps_null_max": 1e-5,
         }
     )
-    sol_audit = audit_solution_source(sol_src)
-    if not sol_audit.passed:
-        raise SystemExit(f"Generated Solution.lean failed static gate: {sol_audit.violations}")
+    sol_parsed = _check_solution_lean(
+        sol_src,
+        label="synthetic Solution.lean",
+        permitted=permitted,
+        forbidden=forbidden,
+    )
 
-    sol_check = sol_src + "\n" + "\n".join(f"#print axioms {thm}" for thm in SOLUTION_THEOREMS)
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        suffix=".lean",
-        dir=FORMAL_DIR,
-        encoding="utf-8",
-        delete=True,
-    ) as tmp_sol:
-        tmp_sol.write(sol_check + "\n")
-        tmp_sol.flush()
-        sol_proc = subprocess.run(
-            ["lake", "env", "lean", tmp_sol.name],
-            cwd=FORMAL_DIR,
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-    if sol_proc.returncode != 0 or "sorry" in sol_proc.stdout or "sorry" in sol_proc.stderr:
-        print(sol_proc.stdout)
-        print(sol_proc.stderr, file=sys.stderr)
-        raise SystemExit(f"Generated Solution.lean failed Lean check (rc={sol_proc.returncode})")
-
-    sol_parsed = _parse_axioms_output(sol_proc.stdout, SOLUTION_THEOREMS)
-    _assert_axioms_allowed(sol_parsed, permitted, forbidden)
+    artifacts_dir = REPO_ROOT / "docs" / "fleet" / "artifacts"
+    artifact_solutions: dict[str, dict[str, list[str]]] = {}
+    if artifacts_dir.is_dir():
+        for sol_path in sorted(artifacts_dir.rglob("Solution.lean")):
+            rel = sol_path.relative_to(REPO_ROOT).as_posix()
+            artifact_solutions[rel] = _check_solution_lean(
+                sol_path.read_text(encoding="utf-8"),
+                label=rel,
+                permitted=permitted,
+                forbidden=forbidden,
+            )
+    if len(artifact_solutions) < 3:
+        msg = f"Expected >= 3 archived Solution.lean certificates, got {len(artifact_solutions)}"
+        raise SystemExit(msg)
 
     print(
         json.dumps(
@@ -158,6 +189,7 @@ def main() -> int:
                 "permitted_axioms": sorted(permitted),
                 "theorems": parsed,
                 "solution_theorems": sol_parsed,
+                "artifact_solutions": artifact_solutions,
             },
             indent=2,
         )

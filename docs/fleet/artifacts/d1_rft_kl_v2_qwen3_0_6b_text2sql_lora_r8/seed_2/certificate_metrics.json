@@ -1,0 +1,21 @@
+{
+  "adapter_dir": "/content/drive/MyDrive/durer-runs/loop/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/seed_2/round_01/train/step_0012",
+  "adapter_files_blake3": {
+    "README.md": "4aa6031f7cd1b30f6431ae6f8c5a99f9aa4bfc0f94e035dbc309932f57e2c00a",
+    "adapter_config.json": "ed7394cccffbe56efc440852545843c1a176c0ba2c331a0db1d58eb1862d1671",
+    "adapter_model.safetensors": "1967e3743d1745fb5606896511545529e0e3319fd6dc0fc53e9640031e86e3d3"
+  },
+  "envelope_pass": true,
+  "eps_null_max": 1e-05,
+  "eta_spectral_max": 0.05,
+  "kl_budget": 0.003362,
+  "kl_pass": true,
+  "kl_upper_from_logit_shift": 2.7833252,
+  "max_logit_shift": 2.359375,
+  "measured_anchor_kl": 0.00262632,
+  "measured_spectral_bound": 0.0062186,
+  "null_space_pass": true,
+  "null_space_residual": 0.0,
+  "schema": "durer-certificate-metrics-v1",
+  "spectral_pass": true
+}

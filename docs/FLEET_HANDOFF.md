@@ -1,11 +1,11 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-13T17:00:00Z"
+updated_utc: "2026-12-13T22:15:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "D1/D3 Resolved + Lean CI Active: Pure-Mathlib Certificates, SQLite text2sql, Multi-Seed Loop, Ed25519 Receipts"
+current_phase: "L1–L7 Launch-Ready Candidate: Promoted 3-Seed text2sql RFT + Lean CI + Ed25519 Receipts (Awaiting v0.1.1 Tag Approval)"
 completed_prs:
   - PR-001
   - PR-002
@@ -26,10 +26,10 @@ completed_prs:
   - PR-018
   - PR-019
   - PR-020
+  - PR-021
   - PR-022
 remaining_ops_prs:
-  - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh)
-  - PR-021 (3-seed Colab/GPU PEFT LoRA Qwen3-1.7B runs via configs/loop_text2sql_lora.yaml & configs/loop_gsm8k_lora.yaml)
+  - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh; Colab L4 host is kernel 6.6.159+ without vllm)
 ci_status: "green on main"
 published_versions:
   crates_io: "0.1.0 (durer, durer-commitd, durer-sandbox) published 2026-12-12"
@@ -47,7 +47,7 @@ This file is the canonical cold-start state record for any autonomous coding age
 
 1. Read `docs/FLEET_HANDOFF.md` (this file), `docs/ROADMAP.md`, and `docs/specs/README.md`.
 2. Inspect `git status -s` and `git log -n 5 --oneline`.
-3. `v0.1.0` (alpha) is published to PyPI and crates.io. Remaining work: `PR-003` (live Linux `>= 6.7` + GPU cluster verification), `PR-018` (τ₁ adapter receipts + API judge), `PR-019` (Lean proofs), and `PR-021` (an adapter that clears the promotion gate). See `docs/ROADMAP.md`.
+3. `v0.1.0` (alpha) is published to PyPI and crates.io; `v0.1.1` awaits David's tag approval. Remaining hardware ops item: `PR-003` (live Linux `>= 6.7` + GPU vLLM cluster verification via `scripts/smoke/linux_vllm_smoke.sh`). See `docs/ROADMAP.md`.
 4. Verify `make lint && make test` before making any release tag or cluster deployment.
 
 ---
