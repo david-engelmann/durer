@@ -10,10 +10,11 @@ from typing import Any
 
 import numpy as np
 
-from durer.harness.micro_harness import paired_z_score
+from durer.harness.micro_harness import ZeroVarianceError, exact_mcnemar_pvalue, paired_z_score
 
 KL_BUDGET_SOURCE = "Challenge.lean FastPathKL spec 0.5*0.082^2"
 DEFAULT_KL_BUDGET = 0.003362
+DEFAULT_MIN_N = 30
 
 
 def _load_eval_rows(path: Path) -> dict[int, bool]:
@@ -35,8 +36,9 @@ def promotion_decision(
     anchor_kl: float | None,
     z_threshold: float = 2.0,
     kl_budget: float = DEFAULT_KL_BUDGET,
+    min_n: int = DEFAULT_MIN_N,
 ) -> dict[str, Any]:
-    """Evaluate paired 2-sigma accuracy gain and Challenge.lean anchor KL budget."""
+    """Evaluate paired 2-sigma accuracy gain, min-n guard, McNemar test, and anchor KL budget."""
     base_rows = _load_eval_rows(Path(base_jsonl))
     cand_rows = _load_eval_rows(Path(cand_jsonl))
     if set(base_rows.keys()) != set(cand_rows.keys()):
@@ -46,28 +48,45 @@ def promotion_decision(
         )
     if len(base_rows) < 2:
         raise ValueError("Need at least 2 paired eval examples for promotion gate")
+    if min_n < 2:
+        raise ValueError("min_n must be >= 2")
 
     ordered = sorted(base_rows.keys())
     base_arr = np.array([1.0 if base_rows[i] else 0.0 for i in ordered], dtype=np.float64)
     cand_arr = np.array([1.0 if cand_rows[i] else 0.0 for i in ordered], dtype=np.float64)
     diffs = cand_arr - base_arr
 
-    z_val = float(paired_z_score(diffs))
+    b = int(np.sum((base_arr == 0.0) & (cand_arr == 1.0)))
+    c = int(np.sum((base_arr == 1.0) & (cand_arr == 0.0)))
+    mcnemar_p = exact_mcnemar_pvalue(b, c)
+
+    try:
+        z_val = float(paired_z_score(diffs))
+    except ZeroVarianceError:
+        z_val = math.copysign(math.sqrt(float(b + c)), float(np.mean(diffs)))
+
     base_acc = float(np.mean(base_arr))
     cand_acc = float(np.mean(cand_arr))
-    z_pass = bool(z_val >= z_threshold)
+    n_obs = len(ordered)
+    n_pass = bool(n_obs >= min_n)
+    z_pass = bool(n_pass and math.isfinite(z_val) and z_val >= z_threshold)
     kl_pass = bool(anchor_kl is not None and math.isfinite(anchor_kl) and anchor_kl <= kl_budget)
 
     return {
         "base_acc": base_acc,
         "cand_acc": cand_acc,
         "delta": cand_acc - base_acc,
-        "n": len(ordered),
+        "n": n_obs,
+        "min_n": min_n,
+        "n_pass": n_pass,
+        "discordant_gain": b,
+        "discordant_loss": c,
+        "mcnemar_p": mcnemar_p,
         "z": z_val,
         "z_pass": z_pass,
         "anchor_kl": anchor_kl,
         "kl_pass": kl_pass,
-        "promote": bool(z_pass and kl_pass),
+        "promote": bool(n_pass and z_pass and kl_pass),
         "kl_budget_source": KL_BUDGET_SOURCE,
     }
 
@@ -79,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--anchor-kl", type=float, default=None, help="Measured anchor KL (nats)")
     parser.add_argument("--z-threshold", type=float, default=2.0)
     parser.add_argument("--kl-budget", type=float, default=DEFAULT_KL_BUDGET)
+    parser.add_argument("--min-n", type=int, default=DEFAULT_MIN_N)
     args = parser.parse_args(argv)
 
     result = promotion_decision(
@@ -87,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         anchor_kl=args.anchor_kl,
         z_threshold=args.z_threshold,
         kl_budget=args.kl_budget,
+        min_n=args.min_n,
     )
     cand_path = Path(args.cand)
     out_path = cand_path.parent / "promotion.json"

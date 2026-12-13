@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -107,6 +108,34 @@ def test_promotion_gate_requires_significance_kl_and_matching_ids(tmp_path: Path
     _write_eval_jsonl(bad_cand, [(i + 1, i < 22) for i in range(n)])
     with pytest.raises(ValueError, match="mismatched idx"):
         promotion_decision(base_path, bad_cand, anchor_kl=0.001)
+
+
+def test_promotion_gate_rejects_small_n_and_avoids_inf_on_equal_diffs(tmp_path: Path) -> None:
+    for n in (2, 10):
+        b_path = tmp_path / f"base_{n}.jsonl"
+        c_path = tmp_path / f"cand_{n}.jsonl"
+        _write_eval_jsonl(b_path, [(i, False) for i in range(n)])
+        _write_eval_jsonl(c_path, [(i, True) for i in range(n)])
+        res = promotion_decision(b_path, c_path, anchor_kl=0.0)
+        assert math.isfinite(res["z"])
+        assert res["n_pass"] is False
+        assert res["z_pass"] is False
+        assert res["promote"] is False
+        assert res["discordant_gain"] == n
+        assert res["discordant_loss"] == 0
+        assert res["mcnemar_p"] == pytest.approx(min(1.0, 2.0 * (0.5**n)))
+
+    # Even when n=40 and all diffs are +1, z must stay finite and mcnemar_p must be exact.
+    b40 = tmp_path / "base_40_all.jsonl"
+    c40 = tmp_path / "cand_40_all.jsonl"
+    _write_eval_jsonl(b40, [(i, False) for i in range(40)])
+    _write_eval_jsonl(c40, [(i, True) for i in range(40)])
+    res40 = promotion_decision(b40, c40, anchor_kl=0.0)
+    assert math.isfinite(res40["z"])
+    assert res40["z"] == pytest.approx(math.sqrt(40.0))
+    assert res40["n_pass"] is True
+    assert res40["z_pass"] is True
+    assert res40["promote"] is True
 
 
 def test_k3_kl_properties() -> None:
