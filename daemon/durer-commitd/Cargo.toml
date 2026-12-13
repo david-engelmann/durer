@@ -18,7 +18,7 @@ durer = { version = "0.1.0", path = "../durer" }
 ed25519-dalek = "3.0"
 hex = "0.4"
 libc = "0.2"
-reqwest = { version = "0.12", default-features = false, features = ["json", "http2"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "http2"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.54", features = ["full"] }
