@@ -10,7 +10,12 @@ from pathlib import Path
 
 from durer import __version__
 from durer.arch_registry import ARCH_REGISTRY, get_model_spec
-from durer.sync_plugins import DurerLoRAReceiptResolver, ReceiptVerificationError, blake3_hex
+from durer.sync_plugins import (
+    DurerLoRAReceiptResolver,
+    ReceiptVerificationError,
+    blake3_hex,
+    verify_adapter_directory_receipt,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,12 +38,30 @@ def build_parser() -> argparse.ArgumentParser:
 
     verify_parser = sub.add_parser(
         "verify-receipt",
-        help="Verify a Ring-0 Ed25519 LoRA receipt and staged adapter digest",
+        help="Verify a Ring-0 Ed25519 receipt for CAS LoRA or trained adapter directory",
     )
     verify_parser.add_argument("--pubkey", required=True, help="Ring-0 32-byte Ed25519 pubkey hex")
-    verify_parser.add_argument("--cas-dir", type=Path, required=True, help="CAS directory path")
-    verify_parser.add_argument("--lora-name", required=True, help="Adapter identifier")
+    verify_parser.add_argument("--cas-dir", type=Path, default=None, help="CAS directory path")
+    verify_parser.add_argument("--lora-name", default=None, help="Adapter identifier in CAS")
     verify_parser.add_argument("--model", default="Qwen/Qwen3-8B", help="Target model identifier")
+    verify_parser.add_argument(
+        "--adapter-dir",
+        type=Path,
+        default=None,
+        help="Trained adapter directory containing attestation.json and durer.receipt.sig",
+    )
+    verify_parser.add_argument(
+        "--promotion",
+        type=Path,
+        default=None,
+        help="Path to promotion.json when validating --adapter-dir",
+    )
+    verify_parser.add_argument(
+        "--certificate",
+        type=Path,
+        default=None,
+        help="Path to certificate.json when validating --adapter-dir",
+    )
 
     loop_parser = sub.add_parser(
         "loop",
@@ -84,6 +107,27 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "verify-receipt":
+        if args.adapter_dir is not None:
+            try:
+                verified = verify_adapter_directory_receipt(
+                    args.pubkey,
+                    args.adapter_dir,
+                    promotion_path=args.promotion,
+                    certificate_path=args.certificate,
+                )
+            except (ReceiptVerificationError, OSError, ValueError) as exc:
+                print(f"verification failed: {exc}", file=sys.stderr)
+                return 1
+            print(json.dumps({"status": "verified", **verified}, indent=2))
+            return 0
+
+        if args.cas_dir is None or args.lora_name is None:
+            print(
+                "verify-receipt requires either --adapter-dir or both --cas-dir and --lora-name",
+                file=sys.stderr,
+            )
+            return 2
+
         resolver = DurerLoRAReceiptResolver(args.pubkey, args.cas_dir)
         try:
             resolved = resolver.resolve_lora(args.lora_name, args.model)
