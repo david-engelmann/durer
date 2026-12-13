@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed / Fixed
+- Removed the broken `durer[lean]` optional extra from `pyproject.toml` (`pantograph` on PyPI is an unrelated HTML5 canvas package) and documented manual PyPantograph installation at pinned commit `a098035e29f7910a627b8440145b51246ec38484` (fixes metadata in next `0.1.1` release).
+
 ## [0.1.0] - 2026-12-11
 
 First public **alpha** release. See the README "Project Status" section for what is verified versus reference-only.
