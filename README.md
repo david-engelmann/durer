@@ -5,15 +5,19 @@
 [![PyPI](https://img.shields.io/pypi/v/durer.svg)](https://pypi.org/project/durer/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Proof-carrying, four-ring isolated recursive self-improvement (RSI) engine for Apache-2.0 open-weight models.**
+**Four-ring isolated recursive self-improvement (RSI) engine for Apache-2.0 open-weight models.**
 
-Named after Albrecht Dürer — uniting copperplate surgical precision, formal geometric invariants, and disciplined self-portraiture. Dürer decouples heuristic weight/harness discovery (Rings 2–3) from formally verified safety admission and cryptographic commit execution (Rings 0–1).
+Named after Albrecht Dürer — uniting copperplate surgical precision, geometric invariants, and disciplined self-portraiture. Dürer decouples heuristic weight/harness discovery (Rings 2–3) from safety admission and cryptographic commit execution (Rings 0–1).
 
-## Project Status (v0.1.0 alpha)
+## Project Status (v0.1.0 alpha — main)
 
-- **Verified & working today**: Ring-0 Rust control plane (`durer`, `durer-commitd`, `durer-sandbox`) tested against `mock_vllm.rs` (1,000 fault-injected sync cycles, peer credentials, RFC-6962 `BLAKE3` Merkle ledger, Python↔Rust E2E), Docker/K8s isolation manifests, real PyTorch GSM8K GRPO + `TinyLoRA` (`u=13`, 26 B) training on `Qwen/Qwen3-0.6B`, and paired NVIDIA L4 Google Colab evaluations.
-- **Reference / NumPy-only**: Phase 2–6 algorithmic modules (`durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/`) are NumPy reference implementations validated on synthetic matrices; real PyTorch transformer training lives in `durer/train/`.
-- **Not yet completed**: `formal_lean/DurerVerify/Challenge.lean` still contains `sorry` (`PR-019`, though `Lean v4.36.0` and `lake-manifest.json` are pinned), live multi-GPU `vLLM` weight synchronization (`PR-003`), Linux kernel `>= 6.7` Landlock hardware smoke (`PR-003`), and Ring-0 `durer-commitd` receipt routing for `τ₁` TinyLoRA adapters (`PR-018`).
+- **Safety gate status**: **statistical gate active, Lean certificate experimental (pending D3)**. Promotion requires `n >= min_n` (`30` default), paired `z >= 2.0`, exact McNemar `p`, and live-measured anchor KL `<= 0.003362` nats directly inside [`durer/train/gate.py`](durer/train/gate.py).
+- **Verified & integrated today**:
+  - Ring-0 Rust control plane (`durer`, `durer-commitd`, `durer-sandbox`) using strict Ed25519 (`verify_strict`), `SO_PEERCRED` / SPIFFE checks, RFC-6962 `BLAKE3` Merkle ledger, transactional `mock_vllm.rs` sync/rollback tests, and Docker/K8s isolation manifests.
+  - Pluggable [`Task` protocol & registry](durer/tasks/__init__.py) (`gsm8k`, offline `arithmetic`, `JsonlTask`), deterministic split manifests carving `dev` + `anchor` strictly from `train` ([`durer/train/splits.py`](durer/train/splits.py)), McNemar sample-size calculator ([`durer/train/power.py`](durer/train/power.py)), multi-seed aggregation ([`durer/train/multiseed.py`](durer/train/multiseed.py)), PyTorch GRPO/LoRA/TinyLoRA trainer, and unattended crash-resumable orchestrator (`durer loop`).
+  - Hardened CI across `ubuntu-latest` and `macos-latest` (`cargo-deny` with advisories, `pip-audit`, CPU-torch training tests with zero skips, and Docker image scan blocking `.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `GROK.md`).
+- **Reference / NumPy-only modules**: Phase 2–6 algorithmic modules (`durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/`) are NumPy reference implementations validated on synthetic matrices; real PyTorch transformer training lives in `durer/train/`.
+- **Not yet completed**: Lean formal certificate builds in CI (`PR-019` / D3; `formal_lean/DurerVerify/Challenge.lean` contains `sorry`), live multi-GPU `vLLM` + Linux kernel `>= 6.7` hardware smoke (`PR-003`), Ring-0 Ed25519 commit receipts for trained TinyLoRA/LoRA adapters (`PR-018`), and promoting an adapter on a team task (`PR-021`, D1/D2). See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Four-Ring Zero-Trust Architecture
 
@@ -25,8 +29,8 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, formal g
                                      | bounded proposals
                                      v
 +-------------------------------------------------------------------------+
-| Ring 1 (Formal + Mech Verifiers) [networkless | 0 swap | RO Challenge]  |
-|   -> Lean 4.36.0 5-kernel gate + MechEval -> dual Ed25519 witnesses     |
+| Ring 1 (Statistical + Audit Gate)[networkless | 0 swap | isolated eval] |
+|   -> live anchor-KL + paired 2-sigma gate (+ experimental Lean certs)   |
 +------------------------------------+------------------------------------+
                                      | AF_UNIX SO_PEERCRED / SPIFFE mTLS
                                      v
@@ -45,44 +49,49 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, formal g
 | Ring | Component | Privileges & Isolation |
 | :--- | :--- | :--- |
 | **Ring 0** | `durer-commitd`, `durer-sandbox`, `Challenge.lean` | Immutable supervisor (`UID 10000`). Owns Ring-0 Ed25519 keys, RFC-6962 `BLAKE3` Merkle ledger, and transactional `vLLM` `/pause` → sync / rollback → `/resume` control. |
-| **Ring 1** | Formal Lean 4 gate, PVG & Mechanistic Eval | Networkless (`UID 10010`), zero swap, read-only access to `Challenge.lean`. Produces independent `LeanParanoid` and `MechEval` Ed25519 witness attestations. |
-| **Ring 2** | GPU trainer (`verl` FSDP2) & `vLLM` runtime | `UID 10020/10021`. Cannot mutate live serving weights without a Ring-0 signed `.receipt.sig` or `durer-commitd` transactional sync. |
-| **Ring 3** | Self-modifiable micro-harness (`GSME` / `Self-HPO`) | Networkless ephemeral sandbox (`UID 10030+`), Landlock ABI ≥4 + allowlist `seccomp-bpf` blocking `AF_UNIX`/`ptrace`/`bpf`/`io_uring` (or `kata-fc` Firecracker microVM in Kubernetes). |
+| **Ring 1** | Statistical gate, experimental Lean 4 specs & `meta_eval` | Networkless (`UID 10010`), zero swap, read-only specs. Statistical promotion gate + NumPy `LeanParanoid` / `MechEval` witness signers. |
+| **Ring 2** | GPU trainer (`durer/train`, `verl` FSDP2) & `vLLM` runtime | `UID 10020/10021`. Cannot mutate live serving weights without a Ring-0 signed `.receipt.sig` or `durer-commitd` transactional sync. |
+| **Ring 3** | Micro-harness (`GSME` / `Self-HPO`) | Networkless ephemeral sandbox (`UID 10030+`), Landlock ABI ≥4 + allowlist `seccomp-bpf` blocking `AF_UNIX`/`ptrace`/`bpf`/`io_uring` (or `kata-fc` Firecracker microVM in Kubernetes). |
 | **Edge** | `durer/adapters/` (MCP Streamable HTTP / OpenAI proxy) | Unprivileged consumer rail bound to `127.0.0.1` pinned to committed `weight_version`. |
 
-Dürer has **zero dependency** on external IDE assistants (`.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md` are prohibited from runtime images and checked by CI).
+Dürer has **zero dependency** on external IDE assistants (`.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `GROK.md` are stripped from `Dockerfile.python` and scanned by CI).
 
 ## Install
 
 ```bash
 pip install durer              # core package + `durer` CLI
-pip install "durer[train]"     # PyTorch GRPO / TinyLoRA training extras
+pip install "durer[train]"     # PyTorch GRPO / TinyLoRA / LoRA training extras
 cargo install durer-commitd durer-sandbox   # Ring-0 daemons
 
 # Optional Lean 4 REPL (installed directly from git; PyPI's `pantograph` is an unrelated canvas package)
 pip install "pantograph @ git+https://github.com/lenianiva/PyPantograph@a098035e29f7910a627b8440145b51246ec38484"
 ```
 
+*(Note: PyPI `0.1.0` metadata still lists the broken `[lean]` extra; removed on `main` and scheduled for `0.1.1`. Darwin < 24 (`macOS 14`) automatically caps `torch < 2.15` via `platform_version` markers.)*
+
 ## Quickstart
 
-### Training Quickstart
+### Closed-Loop & Training Quickstart
 
 ```bash
 # 1. Local Apple Silicon / Linux Python 3.12 env (Darwin < 24 automatically caps torch < 2.15)
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -e ".[dev,train,mlx]"
 
-# 2. Evaluate baseline on GSM8K (n=500 paired split excluding 32-item anchor tail)
-.venv/bin/python -m durer.train.eval_gsm8k --model Qwen/Qwen3-0.6B --limit 500 --seed 0 --out runs/eval/qwen3-0.6b-base
+# 2. Check statistical power before selecting test split size
+.venv/bin/python -m durer.train.power --p0 0.60 --n 500
 
-# 3. Train TinyLoRA (u=13, 26 B) with GRPO + k3 KL penalty + cosine LR decay
-.venv/bin/python -m durer.train.grpo --model Qwen/Qwen3-0.6B --adapter-type tinylora --u 13 --kl-beta 0.1 --lr-decay cosine --out runs/grpo/qwen3-0.6b-kl01
+# 3. Run unattended closed loop (offline dry-run, or real M3 Max smoke < 10 min)
+.venv/bin/durer loop --config configs/loop_smoke.yaml --dry-run
+.venv/bin/durer loop --config configs/loop_smoke.yaml [--resume]
 
-# 4. Run paired 2-sigma + Challenge.lean KL promotion gate
-.venv/bin/python -m durer.train.gate --base runs/eval/qwen3-0.6b-base/eval.jsonl --cand runs/eval/qwen3-0.6b-cand/eval.jsonl --anchor-kl 0.0024
+# Or run individual stages explicitly:
+.venv/bin/python -m durer.train.eval_gsm8k --task gsm8k --model Qwen/Qwen3-0.6B --split dev --limit 200 --out runs/eval/base_dev
+.venv/bin/python -m durer.train.grpo --task gsm8k --model Qwen/Qwen3-0.6B --adapter-type tinylora --u 13 --kl-beta 0.1 --lr-decay cosine --out runs/grpo/run1
+.venv/bin/python -m durer.train.gate --task gsm8k --model Qwen/Qwen3-0.6B --base runs/eval/base_test/eval.jsonl --cand runs/eval/cand_test/eval.jsonl --adapter runs/grpo/run1/final
 
-# Or offload heavy evals / GRPO training to Google Colab GPU (NVIDIA L4 / T4)
-bash scripts/colab/run_job.sh grpo-0.6b
+# Or offload heavy PR-021 GPU runs to Google Colab
+bash scripts/colab/run_job.sh loop
 ```
 
 ## Results So Far (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
@@ -104,14 +113,16 @@ Full metrics, reward trajectories, and methodology are in [`docs/fleet/TRAINING_
 # Rust Ring-0 workspace (includes 1,000 fault-injected sync cycles & confinement tests)
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
+cargo deny check advisories bans licenses sources
 
 # Python package & cross-language E2E tests
-pip install -e ".[dev]"
-pytest -v
+pip install -e ".[dev,train]"
+pytest -v -rs
 
 # Python CLI
 durer arch list
 durer hash README.md
+durer loop --config configs/loop_smoke.yaml --dry-run
 durer verify-receipt --pubkey <ring0_pubkey_hex> --cas-dir /var/lib/durer/cas --lora-name <adapter>
 ```
 
@@ -127,17 +138,18 @@ kubectl apply -k deploy/k8s/
 
 ## Documentation & Specifications
 
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone overview, reality check, and atomic PR queue (`PR-001`–`PR-021`).
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, honest reality check, and atomic PR queue (`PR-001`–`PR-022`).
 - [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Real-model GSM8K baselines, GRPO runs, and gate JSONs.
-- [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, and `ADR-0001`..`ADR-0008` enforcing single-direction `REQ -> CTR -> TST` traceability.
+- [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md) — Team task JSONL & verifier onboarding guide (`D1`).
+- [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `BDD-002`, and `ADR-0001`..`ADR-0008` enforcing single-direction `REQ -> CTR -> TST` traceability across tests.
 - [`SECURITY.md`](SECURITY.md) — Four-ring threat model and non-negotiable invariants.
 - [`CHANGELOG.md`](CHANGELOG.md) — Release history.
 
-## Milestone Roadmap
+## Architecture Roadmap
 
-1. **Phase 1 (Current — M1):** Ring-0 `durer` / `durer-commitd` / `durer-sandbox`, RFC-6962 `BLAKE3` Merkle ledger, Ed25519 dual-witness gate, transactional `vLLM` sync + mock server, `verl_delta_sharded`, `vllm_lora_receipt_resolver`, Docker & K8s isolation manifests, and traceable `docs/specs/`.
-2. **Phase 2:** Lean v4.36.0 five-kernel `lake comparator --paranoid` gate (`TorchLean`, `FloatLib`, `LeanCert`, `SymLean`) + `Goedel-Prover-V2` via `Pantograph`.
-3. **Phase 3:** Multi-timescale substrates (`τ₀–τ₅`: `T2L`/`D2L`, `TinyLoRA`/`SVF`, FP32 `EvoEdit`, `CoDe-LoRA` + `Arrow`, sleep `SCoL`/`Cartridges`, `MTP`/`EAGLE-3.1`) & `Muon-OGD` / Stiefel landing / `SOAP`.
-4. **Phase 4:** Stackelberg PVG, `AZR` + `STP` self-play, anchored `Meta-Rewarding`, and white-box `Delta-Crosscoder` / `CLT` / `EAP-IG` audits.
-5. **Phase 5:** Symmetry-equivariant `GMT-Hybrid`, `BiMuon`, `PES` + `ELO` learned optimizers, and speculative co-evolution.
-6. **Phase 6:** Closed-loop `Self-HPO` + `GSME` `(where × why)` paired `2σ` harness evolution & universal `MCP` / OpenAI adapters.
+1. **Phase 1 (Integrated — M1):** Ring-0 `durer` / `durer-commitd` / `durer-sandbox`, RFC-6962 `BLAKE3` Merkle ledger, strict Ed25519 dual-witness gate, transactional `mock-vllm` sync, `verl_delta_sharded`, `vllm_lora_receipt_resolver`, Docker & K8s isolation manifests, and CI container forbidden-path scan.
+2. **Phase 2 (Experimental Lean + Active Statistical Gate):** Statistical paired 2σ + exact McNemar + live-KL gate active; `formal_lean` 5-kernel specs (`ModularLipschitz`, `NullSpaceFP32`, `FastPathKL`) + 50-vector adversarial static gate (experimental `Challenge.lean` pending D3).
+3. **Phase 3 (PyTorch Trainer + NumPy Substrates):** PyTorch `TinyLoRAModel` & PEFT `LoRA` GRPO/DAPO in `durer/train/`, plus NumPy reference substrates (`T2L`/`D2L`, `TinyLoRA`/`SVF`, FP32 `EvoEdit`, `CoDe-LoRA`, `SCoL`/`Cartridges`) & `Muon-OGD` / Stiefel / `SOAP`.
+4. **Phase 4 (Reference Meta-Eval):** NumPy reference Stackelberg PVG, `AZR` + `STP` self-play, anchored `Meta-Rewarding`, and white-box `Delta-Crosscoder` / `CLT` / `EAP-IG` audits.
+5. **Phase 5 (Reference Equivariant Meta-Learning):** NumPy reference `GMT-Hybrid`, `BiMuon`, `PES` + `ELO`, and speculative batch-32 shutoff.
+6. **Phase 6 (Integrated Loop/Adapters + Reference Micro-Harness):** Pluggable `durer/tasks/`, isolated `durer/train/splits.py`, `durer loop` unattended orchestrator, Edge `MCP 2026-07-28` / OpenAI proxy, plus NumPy reference `Self-HPO` + `GSME`.

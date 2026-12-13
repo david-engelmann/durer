@@ -98,6 +98,30 @@ def test_single_direction_traceability_req_ctr_tst() -> None:
     assert not uncovered, f"Uncovered CTRs: {uncovered}"
 
 
+def test_every_tst_id_referenced_in_tests() -> None:
+    declared_tsts: set[str] = set()
+    for path in sorted(SPECS_DIR.glob("*.md")):
+        for m in TST_RE.finditer(path.read_text(encoding="utf-8")):
+            declared_tsts.add(m.group(1))
+    assert len(declared_tsts) >= 18
+
+    referenced_tsts: set[str] = set()
+    tst_ref_re = re.compile(r"\bTST-\d{3}\b")
+    candidate_files = [
+        *(REPO_ROOT / "tests").rglob("*.py"),
+        *(REPO_ROOT / "daemon").glob("*/tests/**/*.rs"),
+        *(REPO_ROOT / "daemon").glob("*/src/**/*.rs"),
+    ]
+    for path in sorted(candidate_files):
+        if path.name == "test_spec_traceability.py":
+            continue
+        for m in tst_ref_re.finditer(path.read_text(encoding="utf-8")):
+            referenced_tsts.add(m.group(0))
+
+    missing = sorted(declared_tsts - referenced_tsts)
+    assert not missing, f"TST ID(s) not referenced by any test file: {missing}"
+
+
 def test_zero_external_ide_files_in_repo() -> None:
     forbidden = frozenset(FORBIDDEN_IDE_PATHS)
     matches: list[Path] = []

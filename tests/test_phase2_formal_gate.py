@@ -66,6 +66,7 @@ def _build_50_adversarial_vectors() -> list[tuple[str, str]]:
     return vectors
 
 
+# TST-015: 50-vector adversarial proof rejection & mandatory negative canary
 def test_fifty_vector_adversarial_proof_suite_100pct_rejected() -> None:
     vectors = _build_50_adversarial_vectors()
     for name, src in vectors:
@@ -76,6 +77,7 @@ def test_fifty_vector_adversarial_proof_suite_100pct_rejected() -> None:
         assert len(res.violations) >= 1
 
 
+# TST-014: Strict three-axiom comparator gate & 5-kernel config audit
 def test_comparator_config_and_lean_specs_valid() -> None:
     comp_res = audit_comparator_config(FORMAL_DIR / "comparator.json")
     assert comp_res.passed, comp_res.violations
@@ -87,6 +89,7 @@ def test_comparator_config_and_lean_specs_valid() -> None:
         assert res.passed, err_msg
 
 
+# TST-013: Four commit invariants & Lyapunov ceiling certified in Binary32
 def test_four_commit_invariants_and_negative_canary() -> None:
     rng = np.random.default_rng(7)
     d_out, d_in, n_anchor = 16, 32, 8

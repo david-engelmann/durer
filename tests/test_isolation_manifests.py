@@ -12,6 +12,7 @@ DOCKER_DIR = REPO_ROOT / "deploy" / "docker"
 K8S_DIR = REPO_ROOT / "deploy" / "k8s"
 
 
+# TST-009: Docker Compose & Seccomp manifest hardening
 def test_docker_compose_four_ring_hardening() -> None:
     compose = yaml.safe_load((DOCKER_DIR / "docker-compose.yml").read_text(encoding="utf-8"))
     assert compose["networks"]["sync-net"]["internal"] is True
@@ -60,6 +61,7 @@ def test_docker_ring3_seccomp_blocks_af_unix_and_kernel_surfaces() -> None:
         assert critical in blocked_names, f"{critical} must be blocked in seccomp-ring3.json"
 
 
+# TST-010: Kubernetes restricted PSS, default-deny NetworkPolicy, and Kata Firecracker
 def test_k8s_restricted_pss_network_policies_and_kata_fc() -> None:
     ns_docs = list(yaml.safe_load_all((K8S_DIR / "namespaces.yaml").read_text(encoding="utf-8")))
     assert len(ns_docs) == 5

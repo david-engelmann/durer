@@ -7,6 +7,7 @@ import pytest
 from durer.arch_registry import ARCH_REGISTRY, get_model_spec, validate_apache2_license
 
 
+# TST-011: Architecture registry & zero external IDE artifacts
 def test_all_registered_checkpoints_are_apache2_and_exact() -> None:
     expected_ids = {
         "Qwen/Qwen3-0.6B",

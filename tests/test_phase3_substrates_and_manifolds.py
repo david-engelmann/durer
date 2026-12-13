@@ -16,6 +16,7 @@ from durer.substrates import (
 )
 
 
+# TST-016: TinyLoRA payload scaling & verifiable-RL routing guard
 def test_tinylora_payload_and_rl_only_routing_guard() -> None:
     rng = np.random.default_rng(11)
     w = rng.standard_normal((32, 32)).astype(np.float32)
@@ -44,6 +45,7 @@ def test_tinylora_payload_and_rl_only_routing_guard() -> None:
     assert np.allclose((w + svf_delta), w * 1.1, atol=1e-4)
 
 
+# TST-017: FP32 side-branch null-space non-interference vs BF16 leakage
 def test_evoedit_fp32_side_branch_beats_bf16_inplace_merge() -> None:
     rng = np.random.default_rng(2026)
     d_out, d_in = 32, 96
@@ -79,6 +81,7 @@ def test_evoedit_fp32_side_branch_beats_bf16_inplace_merge() -> None:
     assert stats.needs_sleep_consolidation is True
 
 
+# TST-018: Muon-OGD orthogonal spectral descent & Stiefel landing convergence
 def test_ns5_muon_ogd_and_stiefel_landing_convergence() -> None:
     rng = np.random.default_rng(99)
     m = rng.standard_normal((24, 16)).astype(np.float32)

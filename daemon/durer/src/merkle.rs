@@ -324,6 +324,7 @@ impl PersistentLedger {
 mod tests {
     use super::*;
 
+    // TST-004: RFC-6962 BLAKE3 Merkle inclusion & tamper detection
     #[test]
     fn merkle_inclusion_and_tamper_detection() {
         let mut tree = MerkleTree::new();

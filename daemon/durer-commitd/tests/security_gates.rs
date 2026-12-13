@@ -32,6 +32,7 @@ fn make_test_keyring() -> (
     (Keyring::new(lean_map, mech_map, ring0_sk), lean_sk, mech_sk)
 }
 
+// TST-001: Unauthorized Unix peer rejected by SO_PEERCRED / SPIFFE policy
 #[test]
 fn peer_auth_policy_rejects_unauthorized_uids_and_spiffe_ids() {
     let policy = PeerAuthPolicy::with_uids([10010, 10020])
@@ -65,6 +66,7 @@ fn peer_auth_policy_rejects_unauthorized_uids_and_spiffe_ids() {
     ));
 }
 
+// TST-003: Single, duplicate, or forged witnesses rejected & key permissions checked
 #[test]
 fn rejects_single_duplicate_and_forged_witnesses() {
     let (keyring, lean_sk, mech_sk) = make_test_keyring();
@@ -152,6 +154,7 @@ fn rejects_insecure_keyfile_permissions() {
 }
 
 #[tokio::test]
+// TST-002: Oversized & unknown-field wire frames rejected over socket
 async fn socket_rejects_oversized_frames_unknown_fields_and_unauthorized_uid() {
     let tmp = tempfile::tempdir().unwrap();
     let (keyring, lean_sk, mech_sk) = make_test_keyring();

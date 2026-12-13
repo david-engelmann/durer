@@ -9,6 +9,7 @@ use durer_sandbox::seccomp::{
     SeccompData, TargetArch, build_ring3_seccomp_filter, evaluate_filter,
 };
 
+// TST-006: Refusal of --best-effort, low Landlock ABI, and writable canary escape
 #[test]
 fn cli_rejects_best_effort_with_exit_code_2() {
     let bin = env!("CARGO_BIN_EXE_durer-sandbox");
@@ -67,6 +68,7 @@ fn preflight_eacces_canary_detects_writable_escape_and_accepts_readonly() {
     }
 }
 
+// TST-007: Seccomp-BPF blocks AF_UNIX and dangerous kernel syscalls
 #[test]
 fn seccomp_bpf_blocks_af_unix_sockets_and_dangerous_syscalls_on_both_arches() {
     let eperm_ret = SECCOMP_RET_ERRNO | (libc::EPERM as u32);
@@ -147,6 +149,7 @@ fn seccomp_bpf_blocks_af_unix_sockets_and_dangerous_syscalls_on_both_arches() {
     }
 }
 
+// TST-008: Bubblewrap namespace flags and zero-swap cgroups v2
 #[test]
 fn bwrap_flags_and_zero_swap_cgroups_enforced() {
     let spec = BwrapCommandSpec {
