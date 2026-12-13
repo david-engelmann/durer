@@ -68,9 +68,9 @@ pip install "pantograph @ git+https://github.com/lenianiva/PyPantograph@a098035e
 ### Training Quickstart
 
 ```bash
-# 1. Local Apple Silicon / Linux Python 3.12 env (pin torch==2.7.1 on macOS 14)
+# 1. Local Apple Silicon / Linux Python 3.12 env (Darwin < 24 automatically caps torch < 2.15)
 uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -e ".[dev,train,mlx]" -c scripts/devenv/constraints-macos14.txt
+uv pip install --python .venv/bin/python -e ".[dev,train,mlx]"
 
 # 2. Evaluate baseline on GSM8K (n=500 paired split excluding 32-item anchor tail)
 .venv/bin/python -m durer.train.eval_gsm8k --model Qwen/Qwen3-0.6B --limit 500 --seed 0 --out runs/eval/qwen3-0.6b-base

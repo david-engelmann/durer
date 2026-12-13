@@ -1,4 +1,5 @@
-# Constraint for macOS 14 (Sonoma) hosts: torch 2.15.0 crashes on MPS there with
-# NSInvalidArgumentException -[MPSNDArray arrayViewWithShape:strides:] (a macOS 15 only API).
-# Usage: uv pip install --python .venv/bin/python -e ".[dev,train,mlx]" -c scripts/devenv/constraints-macos14.txt
-torch==2.7.1
+# Fallback constraint for macOS 14 (Sonoma, Darwin 23.x) hosts:
+# Bisected 2.7.1..2.15.0 on macOS 14.6: torch 2.7.1..2.14.1 pass MPS bfloat16 forward+backward;
+# torch 2.15.0 crashes on MPS with NSInvalidArgumentException -[MPSNDArray arrayViewWithShape:strides:]
+# (a macOS 15+ API). pyproject.toml now enforces this automatically via Darwin platform_release < '24'.
+torch>=2.5,<2.15
