@@ -109,3 +109,36 @@ def test_cli_loop_certificate_flag_none_vs_lean(tmp_path: Path) -> None:
             assert cert["static_gate_passed"] is True
         else:
             assert not (rdir / "Solution.lean").exists()
+
+
+def test_archived_promoted_text2sql_artifacts_and_lean_static_gate() -> None:
+    run_dir = (
+        Path(__file__).resolve().parents[1]
+        / "docs"
+        / "fleet"
+        / "artifacts"
+        / "d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8"
+    )
+    summary = json.loads((run_dir / "multiseed_summary.json").read_text(encoding="utf-8"))
+    assert summary["promote"] is True
+    assert summary["n_seeds"] == 3
+    assert summary["all_positive_direction"] is True
+    assert summary["all_kl_pass"] is True
+    assert summary["stouffer_z"] >= 2.0
+    assert summary["pooled_z"] >= 2.0
+
+    for seed in (0, 1, 2):
+        sdir = run_dir / f"seed_{seed}"
+        promo = json.loads((sdir / "promotion.json").read_text(encoding="utf-8"))
+        assert promo["promote"] is True
+        assert promo["n"] >= 500
+        assert promo["z"] >= 2.0
+        assert promo["kl_pass"] is True
+
+        cert_metrics = json.loads((sdir / "certificate_metrics.json").read_text(encoding="utf-8"))
+        assert cert_metrics["envelope_pass"] is True
+
+        sol_src = (sdir / "Solution.lean").read_text(encoding="utf-8")
+        audit = audit_solution_source(sol_src)
+        assert audit.passed, audit.violations
+        assert sol_src == generate_solution_lean(cert_metrics)

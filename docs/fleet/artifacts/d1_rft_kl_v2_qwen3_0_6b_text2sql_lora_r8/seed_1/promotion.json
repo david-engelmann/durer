@@ -1,0 +1,22 @@
+{
+  "base_acc": 0.536,
+  "cand_acc": 0.576,
+  "delta": 0.039999999999999925,
+  "n": 1000,
+  "min_n": 500,
+  "n_pass": true,
+  "discordant_gain": 43,
+  "discordant_loss": 3,
+  "mcnemar_p": 4.6219383875722997e-10,
+  "z": 5.999999999999999,
+  "z_pass": true,
+  "anchor_kl": 0.0022455888143573625,
+  "anchor_kl_source": "measured",
+  "max_logit_shift": 1.4375,
+  "kl_upper_from_logit_shift": 1.033203125,
+  "kl_pass": true,
+  "promote": true,
+  "kl_budget_source": "empirical anchor-KL threshold (0.003362 nats; derived from 0.5*0.082^2 logit-shift envelope; Lean gate not executed)",
+  "task": "text2sql",
+  "manifest_sha256": "dec1797999cafe37524ff059dc5a50ffbc0627ae62d95dbabc938e3ff22e2958"
+}

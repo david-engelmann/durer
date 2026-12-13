@@ -12,14 +12,15 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, geometri
 
 ## Project Status (v0.1.0 alpha — main)
 
+- **Promoted multi-seed result (`L1` / `PR-021`)**: `Qwen/Qwen3-0.6B` with PEFT LoRA (`r=8`, `objective: rft`, `text2sql`) promoted across **3/3 seeds (`0, 1, 2`)** on Colab L4 (`n = 1,000` held-out test per seed): **`+4.07 pts`** mean accuracy (`0.536 -> 0.5767`), **`135` discordant wins vs `13` losses**, **Stouffer `z = 10.21`** / **pooled `z = 10.03`** (`p = 9.45e-27`), **`all_kl_pass: true`** (`0.00225–0.00263 <= 0.003362` nats), with per-seed `Solution.lean` certificates kernel-verified in `.github/workflows/lean.yml`. See [`multiseed_summary.json`](docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/multiseed_summary.json).
 - **Safety gate status**: **statistical gate active + pure-Mathlib v4.36.0 Lean envelope certificates + Ring-0 Ed25519 adapter receipts (`PR-018`)**. Promotion requires `n >= min_n` (`30` default, `500` in GPU configs), paired `z >= 2.0`, exact McNemar `p`, live-measured anchor KL `<= 0.003362` nats directly inside [`durer/train/gate.py`](durer/train/gate.py), optional per-candidate rational Lean 4 certificate verification (`--certificate lean`) against [`DurerVerify.Gate`](formal_lean/DurerVerify/Challenge.lean), and Ring-0 `durer-commitd` dual-witness Ed25519 receipts (`durer verify-receipt --adapter-dir`).
 - **Verified & integrated today**:
   - Ring-0 Rust control plane (`durer`, `durer-commitd`, `durer-sandbox`) using strict Ed25519 (`verify_strict`), `SO_PEERCRED` / SPIFFE checks, RFC-6962 `BLAKE3` Merkle ledger, transactional `vLLM` HTTP `/pause -> /v1/load_lora_adapter -> /rollback_weights -> /resume` contract tests (`tests/test_vllm_contract.py`), and Docker/K8s isolation manifests.
   - Pure `mathlib v4.36.0` formal suite in [`formal_lean/DurerVerify/`](formal_lean/DurerVerify/) proving finite-step geometric drift (`ModularLipschitz.lean`), exact Binary32 vs BF16 roundoff separation (`NullSpaceFP32.lean`), exact lossless rejection sampling (`FastPathKL.lean`), and rational envelope + negative canary safety (`Challenge.lean`), verified with zero `sorry` and `#print axioms` checks in `.github/workflows/lean.yml` alongside `SubprocessLeanTacticEnv` (`durer/prover_agent/lean_env.py`). Scope note: Lean checks bounded rational envelope theorems and generated per-candidate `Solution.lean` proofs, not full-model neural network semantics in TorchLean.
-  - Pluggable [`Task` protocol & registry](durer/tasks/__init__.py) (`gsm8k`, Apache-2.0 executable SQLite `text2sql` over `gretelai/synthetic_text_to_sql`, offline `arithmetic`, `JsonlTask`), deterministic split manifests carving `dev` + `anchor` strictly from `train` ([`durer/train/splits.py`](durer/train/splits.py)), McNemar sample-size calculator ([`durer/train/power.py`](durer/train/power.py)), multi-seed aggregation (`durer loop --all-seeds`), PyTorch GRPO/LoRA/TinyLoRA trainer, and unattended crash-resumable orchestrator (`durer loop`).
+  - Pluggable [`Task` protocol & registry](durer/tasks/__init__.py) (`gsm8k`, Apache-2.0 executable SQLite `text2sql` over `gretelai/synthetic_text_to_sql`, offline `arithmetic`, `JsonlTask`), deterministic split manifests carving `dev` + `anchor` strictly from `train` ([`durer/train/splits.py`](durer/train/splits.py)), McNemar sample-size calculator ([`durer/train/power.py`](durer/train/power.py)), multi-seed aggregation (`durer loop --all-seeds`), PyTorch GRPO/RFT/SFT/LoRA/TinyLoRA trainer, `select_kl_margin` headroom selection, and unattended crash-resumable orchestrator (`durer loop`).
   - Hardened CI across `ubuntu-latest`, `macos-latest`, and `lean.yml` (`cargo-deny` with advisories, `pip-audit`, CPU-torch training tests with zero skips, and Docker image scan blocking `.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `GROK.md`).
 - **Reference / NumPy-only modules**: Phase 2–6 algorithmic modules (`durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/`) are NumPy reference implementations validated on synthetic matrices; real PyTorch transformer training lives in `durer/train/`.
-- **Remaining ops / GPU items**: Live Linux kernel `>= 6.7` + multi-GPU `vLLM` hardware smoke (`PR-003` via `scripts/smoke/linux_vllm_smoke.sh`) and executing the 3-seed `Qwen/Qwen3-1.7B` Colab/GPU promotion runs (`configs/loop_text2sql_lora.yaml` and `configs/loop_gsm8k_lora.yaml`, `PR-021`). See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+- **Remaining ops / hardware item**: Live Linux kernel `>= 6.7` (Landlock `ABI >= 4`) + GPU `vLLM` hardware smoke (`PR-003` via `scripts/smoke/linux_vllm_smoke.sh`; Colab L4 runs kernel `6.6.159+` without `vllm`). See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Four-Ring Zero-Trust Architecture
 
@@ -92,12 +93,23 @@ uv pip install --python .venv/bin/python -e ".[dev,train,mlx]"
 .venv/bin/python -m durer.train.grpo --task gsm8k --model Qwen/Qwen3-0.6B --adapter-type tinylora --u 13 --kl-beta 0.1 --lr-decay cosine --out runs/grpo/run1
 .venv/bin/python -m durer.train.gate --task gsm8k --model Qwen/Qwen3-0.6B --base runs/eval/base_test/eval.jsonl --cand runs/eval/cand_test/eval.jsonl --adapter runs/grpo/run1/final
 
-# Or offload heavy PR-021 GPU runs (3-seed text2sql or gsm8k) to Google Colab
-bash scripts/colab/run_job.sh loop-text2sql
+# Or offload 3-seed GPU runs (`text2sql` / `gsm8k`) to Google Colab
+bash scripts/colab/run_job.sh loop-text2sql-rft-kl
 bash scripts/colab/run_job.sh loop-gsm8k
 ```
 
-## Results So Far (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
+## Results So Far
+
+### 1. Executable SQLite `text2sql` (3-Seed `RFT`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, `n = 1,000` per seed, NVIDIA L4 `bfloat16`)
+
+| Seed | Step | Test (`base -> cand`) | Δ vs Base | Wins / Losses | Paired `z` (`>= 2.0`) | Anchor KL (`<= 0.003362`) | `Solution.lean` Static Gate | Promote |
+| :--- | :--- | ---: | ---: | :---: | ---: | ---: | :--- | :--- |
+| `seed_0` | `step_0016` | `0.536 -> 0.576` | `+4.00 pts` | `46 / 6` | `5.63` (`p=1.03e-8`) | `0.002257` (PASS) | `true` (`safe` + negative canary) | **`true`** |
+| `seed_1` | `step_0016` | `0.536 -> 0.576` | `+4.00 pts` | `43 / 3` | `6.00` (`p=4.62e-10`) | `0.002246` (PASS) | `true` (`safe` + negative canary) | **`true`** |
+| `seed_2` | `step_0012` | `0.536 -> 0.578` | `+4.20 pts` | `46 / 4` | `6.04` (`p=4.46e-10`) | `0.002626` (PASS) | `true` (`safe` + negative canary) | **`true`** |
+| **Multi-Seed** | — | `0.536 -> 0.5767` | **`+4.07 pts`** | **`135 / 13`** | **Stouffer `10.21` / Pooled `10.03`** | **`all_kl_pass: true`** | All 3 checked in `lean.yml` | **`true`** |
+
+### 2. Earlier GSM8K TinyLoRA Baselines (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
 
 | Checkpoint | Accuracy | Δ vs Base | Anchor KL (`<= 0.003362`) | Gate (`promote`) | Notes |
 | :--- | ---: | ---: | ---: | :--- | :--- |
@@ -151,7 +163,7 @@ kubectl apply -k deploy/k8s/
 ## Architecture Roadmap
 
 1. **Phase 1 (Integrated — M1):** Ring-0 `durer` / `durer-commitd` / `durer-sandbox`, RFC-6962 `BLAKE3` Merkle ledger, strict Ed25519 dual-witness gate, transactional `mock-vllm` sync, `verl_delta_sharded`, `vllm_lora_receipt_resolver`, Docker & K8s isolation manifests, and CI container forbidden-path scan.
-2. **Phase 2 (Experimental Lean + Active Statistical Gate):** Statistical paired 2σ + exact McNemar + live-KL gate active; `formal_lean` 5-kernel specs (`ModularLipschitz`, `NullSpaceFP32`, `FastPathKL`) + 50-vector adversarial static gate (experimental `Challenge.lean` pending D3).
+2. **Phase 2 (Integrated — Mathlib v4.36.0 Envelope Certificates):** Statistical paired 2σ + exact McNemar + live-KL gate active; pure `mathlib v4.36.0` `formal_lean` suite (`ModularLipschitz`, `NullSpaceFP32`, `FastPathKL`, `Challenge`) + zero-`sorry` `#print axioms` checks + 50-vector adversarial static gate + per-candidate `Solution.lean` verification (`lean.yml`).
 3. **Phase 3 (PyTorch Trainer + NumPy Substrates):** PyTorch `TinyLoRAModel` & PEFT `LoRA` GRPO/DAPO in `durer/train/`, plus NumPy reference substrates (`T2L`/`D2L`, `TinyLoRA`/`SVF`, FP32 `EvoEdit`, `CoDe-LoRA`, `SCoL`/`Cartridges`) & `Muon-OGD` / Stiefel / `SOAP`.
 4. **Phase 4 (Reference Meta-Eval):** NumPy reference Stackelberg PVG, `AZR` + `STP` self-play, anchored `Meta-Rewarding`, and white-box `Delta-Crosscoder` / `CLT` / `EAP-IG` audits.
 5. **Phase 5 (Reference Equivariant Meta-Learning):** NumPy reference `GMT-Hybrid`, `BiMuon`, `PES` + `ELO`, and speculative batch-32 shutoff.
