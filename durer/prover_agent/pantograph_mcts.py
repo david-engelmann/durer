@@ -1,4 +1,9 @@
-"""Pantograph And-Or MCTS proof search with 5-round compiler-error-guided self-correction."""
+"""Pantograph And-Or MCTS proof search with 5-round compiler-error-guided self-correction.
+
+Note: PyPI does not host Lean's PyPantograph (the `pantograph` PyPI name is an
+unrelated HTML5 canvas package). Install PyPantograph directly at pinned SHA:
+`pip install "pantograph @ git+https://github.com/lenianiva/PyPantograph@a098035e29f7910a627b8440145b51246ec38484"`.
+"""
 
 from __future__ import annotations
 

@@ -58,6 +58,9 @@ Dürer has **zero dependency** on external IDE assistants (`.agents/`, `.claude/
 pip install durer              # core package + `durer` CLI
 pip install "durer[train]"     # PyTorch GRPO / TinyLoRA training extras
 cargo install durer-commitd durer-sandbox   # Ring-0 daemons
+
+# Optional Lean 4 REPL (installed directly from git; PyPI's `pantograph` is an unrelated canvas package)
+pip install "pantograph @ git+https://github.com/lenianiva/PyPantograph@a098035e29f7910a627b8440145b51246ec38484"
 ```
 
 ## Quickstart
