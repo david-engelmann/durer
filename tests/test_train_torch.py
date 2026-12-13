@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -11,7 +13,10 @@ torch = pytest.importorskip("torch")
 import torch.nn as nn  # noqa: E402
 
 from durer.substrates.tinylora_svf import TinyLoRAAdapter  # noqa: E402
+from durer.tasks import SyntheticArithmeticTask  # noqa: E402
+from durer.train import gate  # noqa: E402
 from durer.train.device import pick_device_and_dtype, sync_and_free  # noqa: E402
+from durer.train.kl import measure_anchor_kl, prepare_anchor_cache  # noqa: E402
 from durer.train.tinylora_torch import TinyLoRAModel  # noqa: E402
 
 
@@ -110,3 +115,161 @@ def test_pick_device_and_sync_and_free() -> None:
     assert isinstance(dtype, torch.dtype)
     assert dev.type in {"cuda", "mps", "cpu"}
     sync_and_free(torch.device("cpu"))
+
+
+class _TinyCausalLM(nn.Module):
+    def __init__(self, vocab: int = 32, hidden: int = 16) -> None:
+        super().__init__()
+        self.emb = nn.Embedding(vocab, hidden)
+        self.layer = nn.Module()
+        self.layer.q_proj = nn.Linear(hidden, hidden, bias=False)
+        self.head = nn.Linear(hidden, vocab, bias=False)
+
+    def forward(
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor | None = None,
+        use_cache: bool = False,
+    ) -> Any:
+        _ = attention_mask, use_cache
+        h = self.layer.q_proj(self.emb(input_ids))
+        return SimpleNamespace(logits=self.head(h))
+
+    def generate(
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor | None = None,
+        max_new_tokens: int = 4,
+        do_sample: bool = False,
+        use_cache: bool = True,
+    ) -> torch.Tensor:
+        _ = attention_mask, do_sample, use_cache
+        bsz = input_ids.shape[0]
+        cont = torch.tensor([[3, 4, 2]] * bsz, dtype=torch.long, device=input_ids.device)
+        return torch.cat([input_ids, cont[:, :max_new_tokens]], dim=1)
+
+
+class _MiniTok:
+    eos_token_id = 2
+    pad_token_id = 0
+
+    def apply_chat_template(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        tokenize: bool = False,
+        add_generation_prompt: bool = True,
+        enable_thinking: bool = False,
+    ) -> str:
+        _ = tokenize, add_generation_prompt, enable_thinking
+        return "|".join(m["content"] for m in messages)
+
+    def __call__(
+        self,
+        prompts: list[str],
+        *,
+        padding: bool = True,
+        return_tensors: str = "pt",
+    ) -> Any:
+        _ = padding, return_tensors
+        seq = torch.tensor([[5 + (i % 7), 8, 9, 10] for i in range(len(prompts))], dtype=torch.long)
+        mask = torch.ones_like(seq)
+
+        class _Enc(dict):
+            def to(self, device: Any) -> Any:
+                return _Enc({k: v.to(device) for k, v in self.items()})
+
+        return _Enc({"input_ids": seq, "attention_mask": mask})
+
+
+def test_gate_measures_anchor_kl_and_rejects_perturbed_adapter(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    torch.manual_seed(0)
+    lm = _TinyCausalLM()
+    tok = _MiniTok()
+    task = SyntheticArithmeticTask(train_size=20, dev_size=10, anchor_size=4, test_size=10)
+    anchor_examples = task.splits(seed=0)["anchor"]
+    adapter = TinyLoRAModel.attach(
+        lm,
+        u=13,
+        rank=4,
+        seed=0,
+        targets=("q_proj",),
+        svd_cache_dir=tmp_path / "svd",
+        model_id="unit/tiny-causal-lm",
+    )
+    batches = prepare_anchor_cache(
+        model=lm,
+        tok=tok,
+        task=task,
+        adapter=adapter,
+        adapter_type="tinylora",
+        device=torch.device("cpu"),
+        anchor_examples=anchor_examples,
+        max_new_tokens=3,
+    )
+    zero_stats = measure_anchor_kl(
+        model=lm,
+        adapter=adapter,
+        adapter_type="tinylora",
+        device=torch.device("cpu"),
+        anchor_batches=batches,
+    )
+    assert zero_stats["anchor_kl"] == pytest.approx(0.0, abs=1e-7)
+    assert zero_stats["max_logit_shift"] == pytest.approx(0.0, abs=1e-6)
+
+    with torch.no_grad():
+        adapter.v.fill_(1.5)
+    perturbed = measure_anchor_kl(
+        model=lm,
+        adapter=adapter,
+        adapter_type="tinylora",
+        device=torch.device("cpu"),
+        anchor_batches=batches,
+    )
+    assert perturbed["anchor_kl"] > gate.DEFAULT_KL_BUDGET
+    assert perturbed["max_logit_shift"] > 0.0
+
+    adapter_dir = tmp_path / "perturbed_adapter"
+    adapter.save(adapter_dir)
+
+    base_jsonl = tmp_path / "base.jsonl"
+    cand_jsonl = tmp_path / "cand.jsonl"
+    n = 40
+    base_jsonl.write_text(
+        "\n".join(json.dumps({"idx": i, "correct": i < 10}) for i in range(n)) + "\n",
+        encoding="utf-8",
+    )
+    cand_jsonl.write_text(
+        "\n".join(json.dumps({"idx": i, "correct": i < 25}) for i in range(n)) + "\n",
+        encoding="utf-8",
+    )
+
+    def _fake_measure(**kwargs: Any) -> dict[str, Any]:
+        assert kwargs["adapter_path"] == str(adapter_dir)
+        return perturbed
+
+    monkeypatch.setattr(gate, "measure_adapter_anchor_kl", _fake_measure)
+    rc = gate.main(
+        [
+            "--base",
+            str(base_jsonl),
+            "--cand",
+            str(cand_jsonl),
+            "--adapter",
+            str(adapter_dir),
+            "--task",
+            "arithmetic",
+        ]
+    )
+    assert rc == 0
+    decision = json.loads((tmp_path / "promotion.json").read_text(encoding="utf-8"))
+    assert decision["anchor_kl_source"] == "measured"
+    assert decision["z_pass"] is True
+    assert decision["kl_pass"] is False
+    assert decision["promote"] is False
+    assert decision["max_logit_shift"] == pytest.approx(perturbed["max_logit_shift"])
