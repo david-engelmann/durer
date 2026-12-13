@@ -1,5 +1,5 @@
 # Fallback constraint for macOS 14 (Sonoma, Darwin 23.x) hosts:
 # Bisected 2.7.1..2.15.0 on macOS 14.6: torch 2.7.1..2.14.1 pass MPS bfloat16 forward+backward;
 # torch 2.15.0 crashes on MPS with NSInvalidArgumentException -[MPSNDArray arrayViewWithShape:strides:]
-# (a macOS 15+ API). pyproject.toml now enforces this automatically via Darwin platform_release < '24'.
+# (a macOS 15+ API). pyproject.toml now enforces this automatically via Darwin platform_version markers.
 torch>=2.5,<2.15
