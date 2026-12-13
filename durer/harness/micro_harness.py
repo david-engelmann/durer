@@ -132,26 +132,61 @@ class GSMECell:
     payload: dict[str, str] = field(default_factory=dict)
 
 
+class ZeroVarianceError(ValueError):
+    """Raised when all paired differences are equal and nonzero (std == 0)."""
+
+
+def exact_mcnemar_pvalue(b: int, c: int) -> float:
+    """Two-sided exact McNemar p-value under Binomial(b + c, 0.5)."""
+    if b < 0 or c < 0:
+        raise ValueError("Discordant counts b and c must be non-negative")
+    n = b + c
+    if n == 0 or b == c:
+        return 1.0
+    k = min(b, c)
+    if n <= 1000:
+        tail = math.ldexp(float(sum(math.comb(n, i) for i in range(k + 1))), -n)
+    else:
+        log_half_n = -float(n) * math.log(2.0)
+        lgamma_n1 = math.lgamma(n + 1)
+        tail = sum(
+            math.exp(lgamma_n1 - math.lgamma(i + 1) - math.lgamma(n - i + 1) + log_half_n)
+            for i in range(k + 1)
+        )
+    return min(1.0, max(0.0, 2.0 * tail))
+
+
 def paired_z_score(diffs: np.ndarray) -> float:
     """Compute paired z-statistic mean(Delta) / (s_Delta / sqrt(T))."""
     d = np.asarray(diffs, dtype=np.float64)
     if d.ndim != 1 or len(d) < 2:
         raise ValueError("diffs must be 1D with at least 2 paired task observations")
     std = float(np.std(d, ddof=1))
+    mean = float(np.mean(d))
     if std < 1e-12:
-        mean = float(np.mean(d))
-        return float("inf") if mean > 0.0 else (-float("inf") if mean < 0.0 else 0.0)
-    return float(np.mean(d)) / (std / math.sqrt(float(len(d))))
+        if abs(mean) < 1e-12:
+            return 0.0
+        raise ZeroVarianceError(
+            "All paired differences are identical and nonzero; standard error is zero"
+        )
+    return mean / (std / math.sqrt(float(len(d))))
 
 
 def ratify_harness_promotion(
     paired_private_diffs: np.ndarray,
     *,
     z_threshold: float = 2.0,
+    min_n: int = 2,
 ) -> tuple[bool, float]:
     """Ratify Ring-1 harness incumbent promotion only when paired z >= 2.0 (2-sigma gate)."""
-    z = paired_z_score(paired_private_diffs)
-    return z >= z_threshold, z
+    d = np.asarray(paired_private_diffs, dtype=np.float64)
+    if d.ndim != 1 or len(d) < min_n:
+        return False, 0.0
+    try:
+        z = paired_z_score(d)
+    except ZeroVarianceError:
+        return False, 0.0
+    return math.isfinite(z) and z >= z_threshold, z
 
 
 def ratify_meta_editor_ignition(

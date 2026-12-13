@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import math
 
 import httpx
 import numpy as np
+import pytest
 
 from durer.adapters import create_edge_app, export_portable_skill_md
 from durer.harness import (
@@ -15,6 +17,9 @@ from durer.harness import (
     FailureMemoryGate,
     GSMEArchive,
     GSMECell,
+    ZeroVarianceError,
+    exact_mcnemar_pvalue,
+    paired_z_score,
     ratify_harness_promotion,
     ratify_meta_editor_ignition,
     validate_evolve_blocks,
@@ -78,6 +83,18 @@ def test_ring3_micro_harness_aide85_failure_gate_and_gsme() -> None:
     assert not ign_no
     ign_ok, z_ign = ratify_meta_editor_ignition(np.array([0.05, 0.06, 0.05, 0.055, 0.05]))
     assert ign_ok and z_ign >= 2.5
+
+    assert paired_z_score(np.array([0.0, 0.0, 0.0])) == 0.0
+    with pytest.raises(ZeroVarianceError):
+        paired_z_score(np.array([1.0, 1.0, 1.0]))
+    prom_eq, z_eq = ratify_harness_promotion(np.array([0.05, 0.05, 0.05]))
+    assert not prom_eq and math.isfinite(z_eq) and z_eq == 0.0
+
+    # Exact McNemar two-sided p-value checks: b=10, c=0 -> 2 * (0.5^10) = 2/1024.
+    assert exact_mcnemar_pvalue(0, 0) == 1.0
+    assert exact_mcnemar_pvalue(5, 5) == 1.0
+    assert exact_mcnemar_pvalue(10, 0) == pytest.approx(2.0 / 1024.0)
+    assert exact_mcnemar_pvalue(1200, 1100) < 0.05
 
 
 def test_edge_adapter_rail_mcp_origin_403_openai_and_shim_exporter() -> None:
