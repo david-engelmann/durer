@@ -5,7 +5,7 @@ repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "Wave A Complete (PR-022): Hardened CI, Task Plugins, Split Isolation, Measured KL, durer loop"
+current_phase: "Wave A + B Non-Blocked Complete: Hardened CI, Task Plugins, Split Isolation, Measured KL, durer loop, Adapter Receipts, Flagged Cert"
 completed_prs:
   - PR-001
   - PR-002
@@ -104,7 +104,8 @@ python3 -m build --no-isolation --outdir /tmp/durer-dist && rm -rf /tmp/durer-di
   - `durer/tasks/`: `Task` protocol & registry (`base.py`, `gsm8k.py`, `arithmetic.py`).
   - `durer/train/`: `device.py`, `splits.py`, `power.py`, `kl.py`, `grpo_math.py`, `tinylora_torch.py`, `eval_gsm8k.py`, `grpo.py`, `select_checkpoint.py`, `gate.py`, `multiseed.py` (with `gsm8k.py` as thin re-export).
   - `durer/loop/`: `LoopLedger` (`state.py`) and `run_loop` (`runner.py`), exposed as `durer loop --config ... [--resume] [--dry-run]`.
-  - **Reference implementations (NumPy)**: `durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/micro_harness.py`.
+  - **Trained adapter receipts & polish**: `durer verify-receipt --pubkey ... --adapter-dir ...` (`durer/sync_plugins/adapter_attestation.py`, `ADR-0009`), `certificate.py` (`--certificate {none,lean}`), `scripts/smoke/linux_vllm_smoke.sh`, and `make launch-check`.
+- **Reference implementations (NumPy)**: `durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/micro_harness.py`.
 - **Deployment Isolation (`deploy/`)**: `deploy/docker/{Dockerfile.ring0,Dockerfile.python,Dockerfile.lean4,seccomp-ring3.json,docker-compose.yml}`, `deploy/k8s/{kustomization,namespaces,runtime-classes,network-policies,workloads}.yaml`.
 
 ---
