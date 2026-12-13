@@ -1,0 +1,43 @@
+# D1 + D2 DAPO-Dynamic-Sampling configuration: Qwen3-1.7B PEFT LoRA r=8 on `text2sql`
+# Fixes sparse gradient updates by resampling non-trivial groups (`min_kept_groups: 4`)
+# and batching rollout generation across `rollout_batch_size: 32`.
+run_id: d1_v2_qwen3_1_7b_text2sql_dapo_lora_r8
+out_root: runs/loop
+model: Qwen/Qwen3-1.7B
+task: text2sql
+adapter_type: lora
+rounds: 1
+seed: 0
+seeds: [0, 1, 2]
+dev_limit: 200
+test_limit: 1000
+anchor_size: 32
+eval_batch_size: 32
+eval_max_new_tokens: 256
+max_wall_min: 75.0
+certificate: lean
+eval_test_on_non_improvement: false
+
+train:
+  u: 13
+  rank: 8
+  lr: 0.00003
+  steps: 35
+  prompts_per_step: 8
+  group_size: 8
+  rollout_batch_size: 32
+  min_kept_groups: 4
+  max_resample_rounds: 4
+  temperature: 1.05
+  grad_clip: 1.0
+  max_new_tokens: 256
+  micro_batch: 8
+  kl_every: 5
+  kl_beta: 0.15
+  lr_decay: cosine
+  save_every: 5
+
+gate:
+  z_threshold: 2.0
+  kl_budget: 0.003362
+  min_n: 500

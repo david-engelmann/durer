@@ -299,3 +299,100 @@ def test_measure_certificate_metrics_reads_safetensors_lora(tmp_path: Path) -> N
     metrics = measure_certificate_metrics(ad_dir, anchor_kl=0.001, max_logit_shift=0.02)
     assert metrics["measured_spectral_bound"] == pytest.approx(0.02, abs=1e-6)
     assert metrics["envelope_pass"] is True
+
+
+def test_run_grpo_dapo_batched_resampling_and_grad_clip(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    from durer.tasks import TASK_REGISTRY, SyntheticArithmeticTask
+    from durer.train.grpo import run_grpo
+
+    class _AlternatingDapoTask(SyntheticArithmeticTask):
+        name = "test_dapo_unit"
+
+        def reward(
+            self, example: dict[str, Any], completion: str, *, truncated: bool = False
+        ) -> float:
+            _ = example, truncated
+            return 1.0 if "GOOD" in completion else 0.0
+
+    class _DapoTok(_MiniTok):
+        pad_token = "<pad>"
+
+        def decode(self, ids: list[int], skip_special_tokens: bool = True) -> str:
+            _ = skip_special_tokens
+            return "GOOD" if 4 in ids else "BAD"
+
+    class _DapoLM(_TinyCausalLM):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = SimpleNamespace(pad_token_id=0)
+            self.generation_config = SimpleNamespace(pad_token_id=0)
+            self._toggle = 0
+
+        def generate(
+            self,
+            input_ids: torch.Tensor,
+            attention_mask: torch.Tensor | None = None,
+            max_new_tokens: int = 4,
+            do_sample: bool = False,
+            temperature: float = 1.0,
+            use_cache: bool = True,
+            **kwargs: Any,
+        ) -> torch.Tensor:
+            _ = attention_mask, do_sample, temperature, use_cache, kwargs
+            bsz = input_ids.shape[0]
+            rows = []
+            for idx in range(bsz):
+                tok_id = 4 if (idx + self._toggle) % 2 == 0 else 3
+                rows.append([tok_id, 2])
+            self._toggle += 1
+            cont = torch.tensor(rows, dtype=torch.long, device=input_ids.device)
+            return torch.cat([input_ids, cont[:, :max_new_tokens]], dim=1)
+
+    dapo_task = _AlternatingDapoTask(train_size=12, dev_size=4, anchor_size=4, test_size=4)
+    monkeypatch.setitem(TASK_REGISTRY, "test_dapo_unit", dapo_task)
+    monkeypatch.setattr("transformers.AutoTokenizer.from_pretrained", lambda *a, **kw: _DapoTok())
+    monkeypatch.setattr(
+        "transformers.AutoModelForCausalLM.from_pretrained", lambda *a, **kw: _DapoLM()
+    )
+    monkeypatch.setattr(
+        "durer.train.grpo.pick_device_and_dtype", lambda: (torch.device("cpu"), torch.float32)
+    )
+
+    out_dir = tmp_path / "grpo_dapo"
+    summary = run_grpo(
+        model_id="unit/dapo-tiny",
+        task_name="test_dapo_unit",
+        adapter_type="tinylora",
+        u=4,
+        rank=2,
+        lr=1e-2,
+        steps=1,
+        prompts_per_step=1,
+        group_size=2,
+        max_new_tokens=2,
+        temperature=1.05,
+        micro_batch=2,
+        rollout_batch_size=4,
+        min_kept_groups=2,
+        max_resample_rounds=3,
+        grad_clip=0.5,
+        kl_every=1,
+        kl_beta=0.1,
+        save_every=1,
+        seed=0,
+        out_dir=out_dir,
+    )
+    assert summary["steps_completed"] == 1
+    rows = [
+        json.loads(line)
+        for line in (out_dir / "metrics.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(rows) == 1
+    assert rows[0]["n_groups_used"] == 2
+    assert rows[0]["resample_rounds"] == 2
+    assert rows[0]["zero_signal_frac"] == 0.0
