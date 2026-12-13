@@ -74,6 +74,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run offline synthetic dry-run without GPU/HF downloads",
     )
+    loop_parser.add_argument(
+        "--certificate",
+        choices=("none", "lean"),
+        default=None,
+        help="Certificate mode for promoted adapters (default from config or 'none')",
+    )
     return parser
 
 
@@ -155,7 +161,12 @@ def main(argv: list[str] | None = None) -> int:
         if not args.config.is_file():
             print(f"config not found: {args.config}", file=sys.stderr)
             return 2
-        summary = run_loop(args.config, resume=args.resume, dry_run=args.dry_run)
+        summary = run_loop(
+            args.config,
+            resume=args.resume,
+            dry_run=args.dry_run,
+            certificate=args.certificate,
+        )
         print(json.dumps(summary, indent=2))
         return 0
 
