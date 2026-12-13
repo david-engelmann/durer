@@ -1,7 +1,7 @@
 -- formal_lean/DurerVerify/ModularLipschitz.lean
 -- Geometric step-budget decay bounds certifying finite-step drift <= asymptotic ceiling.
 
-import Mathlib.Data.Real.Basic
+import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Linarith

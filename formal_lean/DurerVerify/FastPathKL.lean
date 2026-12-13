@@ -1,8 +1,8 @@
 -- formal_lean/DurerVerify/FastPathKL.lean
 -- Fast-path softmax log-partition KL bounds and exact lossless rejection sampling identity.
 
-import Mathlib.Data.Real.Basic
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Linarith
 
@@ -64,7 +64,9 @@ theorem lossless_rejection_sampling_exact {V : Type*} [Fintype V]
       rw [mul_min_one_div (q v) (p v) (hq v)]
       linarith [min_add_max_sub (q v) (p v)]
     simp_rw [hsplit, Finset.sum_sub_distrib, hp_sum]
+    rfl
   dsimp [r]
-  rw [← Finset.sum_div, hsum, div_self hZ]
+  simp_rw [div_eq_mul_inv]
+  rw [← Finset.sum_mul, hsum, mul_inv_cancel₀ hZ]
 
 end DurerVerify.FastPathKL
