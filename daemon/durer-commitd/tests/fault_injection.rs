@@ -48,6 +48,7 @@ async fn send_rpc(stream: &mut UnixStream, req: &DaemonRequest) -> DaemonRespons
     serde_json::from_slice(&resp_bytes).unwrap()
 }
 
+// TST-005: 1,000 fault-injected sync cycles with zero corrupted serving events
 #[tokio::test]
 async fn thousand_fault_injected_sync_cycles_zero_corruption() {
     let tmp = tempfile::tempdir().unwrap();

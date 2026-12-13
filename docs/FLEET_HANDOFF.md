@@ -1,13 +1,14 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-12T01:50:00Z"
+updated_utc: "2026-12-13T17:00:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "Phases 1-6 + Real PyTorch Training/Colab Eval (`PR-017`, `PR-020`)"
+current_phase: "Wave A Complete (PR-022): Hardened CI, Task Plugins, Split Isolation, Measured KL, durer loop"
 completed_prs:
   - PR-001
+  - PR-002
   - PR-004
   - PR-005
   - PR-006
@@ -23,12 +24,12 @@ completed_prs:
   - PR-016
   - PR-017
   - PR-020
-  - PR-002
+  - PR-022
 remaining_ops_prs:
   - PR-003 (live Linux kernel >=6.7 Docker/GPU cluster smoke run)
-  - PR-018 (commitd receipt routing for tau1 adapters + API LLM judge meta-eval)
-  - PR-019 (prove Challenge.lean obligations)
-  - PR-021 (TinyLoRA vs LoRA r=8, larger u, 1.7B policy on Colab)
+  - PR-018 (P0-05 adapter receipt signing + API LLM judge meta-eval)
+  - PR-019 (D3 Lean gate redesign or claim removal + P0-06 CI job)
+  - PR-021 (D1/D2 team task + 3-seed LoRA/Qwen3-1.7B Colab/GPU run via configs/loop_gsm8k_lora.yaml)
 ci_status: "green on main"
 published_versions:
   crates_io: "0.1.0 (durer, durer-commitd, durer-sandbox) published 2026-12-12"
@@ -99,7 +100,11 @@ python3 -m build --no-isolation --outdir /tmp/durer-dist && rm -rf /tmp/durer-di
 - **Phase 4 Meta-Eval & MechDiff**: `durer/meta_eval/{pvg_stackelberg,azr_stp_selfplay,meta_rewarding}.py`, `durer/meta_eval/mech_diff/auditor.py` (`MechEvalWitnessSigner`).
 - **Phase 5 Equivariance, Sleep & Speculative**: `durer/meta_learn/{gmt_hybrid,pylo_elo}.py`, `durer/substrates/{sleep_consolidate,spec_coeval}.py`.
 - **Phase 6 Ring-3 Harness & Edge Rail**: `durer/harness/micro_harness.py`, `durer/adapters/edge_rail.py`.
-- **Real Training & Eval (`durer/train/`)**: `device.py`, `gsm8k.py`, `grpo_math.py`, `tinylora_torch.py`, `eval_gsm8k.py`, `grpo.py`, `gate.py`.
+- **Real Training, Tasks, Splits & Orchestration (`durer/tasks/`, `durer/train/`, `durer/loop/`)**:
+  - `durer/tasks/`: `Task` protocol & registry (`base.py`, `gsm8k.py`, `arithmetic.py`).
+  - `durer/train/`: `device.py`, `splits.py`, `power.py`, `kl.py`, `grpo_math.py`, `tinylora_torch.py`, `eval_gsm8k.py`, `grpo.py`, `select_checkpoint.py`, `gate.py`, `multiseed.py` (with `gsm8k.py` as thin re-export).
+  - `durer/loop/`: `LoopLedger` (`state.py`) and `run_loop` (`runner.py`), exposed as `durer loop --config ... [--resume] [--dry-run]`.
+  - **Reference implementations (NumPy)**: `durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/micro_harness.py`.
 - **Deployment Isolation (`deploy/`)**: `deploy/docker/{Dockerfile.ring0,Dockerfile.python,Dockerfile.lean4,seccomp-ring3.json,docker-compose.yml}`, `deploy/k8s/{kustomization,namespaces,runtime-classes,network-policies,workloads}.yaml`.
 
 ---
@@ -108,6 +113,6 @@ python3 -m build --no-isolation --outdir /tmp/durer-dist && rm -rf /tmp/durer-di
 
 - **Offload Heavy GPU Work**: Do NOT run heavy model training or 500-item evaluations on the local Mac laptop without explicit user permission. Offload heavy training/evals to **Google Colab** on the user's personal Google account using `scripts/colab/run_job.sh` (fetch the repo via tarball `https://github.com/david-engelmann/durer/archive/refs/heads/main.tar.gz`, NOT `git clone`, due to SHA-256 Git format).
 - **No Work `gcloud` / Paid Cloud**: Never run jobs against the local `gcloud` CLI config (authenticated to `david@beatgig.com` / project `beatgigtest`) or spin up paid cloud resources.
-- **macOS 14 MPS Pin**: When rebuilding `.venv`, always pass `-c scripts/devenv/constraints-macos14.txt` (`torch==2.7.1`, as `torch 2.15.0` crashes on macOS 14 MPS).
+- **macOS 14 MPS Guard**: `pyproject.toml` automatically caps `torch<2.15` on Darwin Kernel 22/23 via `platform_version` markers (`2.7.1..2.14.1` pass MPS bfloat16 forward+backward; `2.15.0` crashes on macOS 14.6). `scripts/devenv/constraints-macos14.txt` remains as a fallback.
 - **Judge Backend Preference**: For `PR-018` meta-evaluation, prefer free Gemini API calls from the user's AI account when available, or OpenAI/Claude APIs.
 - **Environment & Experiment Logs**: See [`docs/fleet/DEVENV_REPORT.md`](fleet/DEVENV_REPORT.md) and [`docs/fleet/TRAINING_RESULTS.md`](fleet/TRAINING_RESULTS.md).

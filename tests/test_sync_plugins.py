@@ -32,6 +32,7 @@ def test_pure_python_blake3_official_vectors() -> None:
     )
 
 
+# TST-012: Bit-exact sparse FSDP2 diff & Ed25519 LoRA receipt resolver
 def test_verl_delta_sharded_bit_exact_and_tamper_rejected() -> None:
     rng = np.random.default_rng(42)
     base_f32 = rng.standard_normal((64, 64), dtype=np.float32)
