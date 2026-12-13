@@ -71,6 +71,7 @@ def run_grpo(
     seed: int = 0,
     max_wall_min: float | None = None,
     out_dir: str | Path = "runs/grpo/default",
+    init_adapter: str | Path | None = None,
     resume: bool = False,
 ) -> dict[str, Any]:
     """Run on-policy GRPO/DAPO over a registered Task train split with anchor KL tracking."""
@@ -109,19 +110,24 @@ def run_grpo(
             targets=DEFAULT_TINYLORA_TARGETS,
             model_id=model_id,
         )
-        if ckpt is not None:
-            saved_data = json.loads((ckpt[1] / "tinylora.json").read_text(encoding="utf-8"))
+        load_src = ckpt[1] if ckpt is not None else (Path(init_adapter) if init_adapter else None)
+        if load_src is not None:
+            saved_data = json.loads((load_src / "tinylora.json").read_text(encoding="utf-8"))
             adapter.v.data.copy_(
                 torch.tensor(saved_data["v"], dtype=adapter.v.dtype, device=adapter.v.device)
             )
-            print(f"[grpo] resumed TinyLoRA from {ckpt[1]} (next step={start_step})", flush=True)
+            print(
+                f"[grpo] loaded TinyLoRA init from {load_src} (next step={start_step})",
+                flush=True,
+            )
         trainable_params = adapter.parameters()
     elif adapter_type == "lora":
         from peft import LoraConfig, PeftModel, get_peft_model
 
-        if ckpt is not None:
-            model = PeftModel.from_pretrained(model, str(ckpt[1]), is_trainable=True).to(device)
-            print(f"[grpo] resumed LoRA from {ckpt[1]} (next step={start_step})", flush=True)
+        load_src = ckpt[1] if ckpt is not None else (Path(init_adapter) if init_adapter else None)
+        if load_src is not None:
+            model = PeftModel.from_pretrained(model, str(load_src), is_trainable=True).to(device)
+            print(f"[grpo] loaded LoRA init from {load_src} (next step={start_step})", flush=True)
         else:
             lora_cfg = LoraConfig(
                 r=rank,
@@ -168,7 +174,7 @@ def run_grpo(
         adapter_type=adapter_type,
         device=device,
         anchor_examples=anchor_examples,
-        max_new_tokens=128,
+        max_new_tokens=64,
     )
 
     run_t0 = time.time()

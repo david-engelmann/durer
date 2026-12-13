@@ -117,6 +117,12 @@ case "$JOB" in
     echo "=== PROMOTION (${RUN_NAME}-final) ==="
     cat "$FINAL_OUT/promotion.json"
     ;;
+  loop)
+    python -m durer.cli loop \
+      --config "${LOOP_CONFIG:-configs/loop_gsm8k_lora.yaml}" \
+      --resume \
+      "$@"
+    ;;
   bundle)
     (
       cd "$OUT_ROOT"

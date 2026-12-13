@@ -1,0 +1,38 @@
+# D2 / PR-021 GPU configuration: Qwen3-1.7B PEFT LoRA r=8 on full isolated GSM8K splits
+# Pre-registered promotion rule: z >= 2.0 on full held-out test split, consistent across
+# seeds 0..2, with anchor KL measured directly inside the gate (<= 0.003362 nats).
+run_id: pr021_qwen3_1_7b_lora_r8
+out_root: runs/loop
+model: Qwen/Qwen3-1.7B
+task: gsm8k
+adapter_type: lora
+rounds: 1
+seed: 0
+seeds: [0, 1, 2]
+dev_limit: 200
+test_limit: null
+anchor_size: 32
+eval_batch_size: 32
+eval_max_new_tokens: 384
+max_wall_min: 150.0
+certificate: none
+eval_test_on_non_improvement: false
+
+train:
+  u: 13
+  rank: 8
+  lr: 0.0001
+  steps: 80
+  prompts_per_step: 8
+  group_size: 8
+  max_new_tokens: 320
+  micro_batch: 8
+  kl_every: 10
+  kl_beta: 0.1
+  lr_decay: cosine
+  save_every: 10
+
+gate:
+  z_threshold: 2.0
+  kl_budget: 0.003362
+  min_n: 500
