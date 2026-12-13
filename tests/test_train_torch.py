@@ -273,3 +273,29 @@ def test_gate_measures_anchor_kl_and_rejects_perturbed_adapter(
     assert decision["kl_pass"] is False
     assert decision["promote"] is False
     assert decision["max_logit_shift"] == pytest.approx(perturbed["max_logit_shift"])
+
+
+def test_measure_certificate_metrics_reads_safetensors_lora(tmp_path: Path) -> None:
+    import json
+
+    from safetensors.numpy import save_file
+
+    from durer.train.certificate import measure_certificate_metrics
+
+    ad_dir = tmp_path / "lora_adapter"
+    ad_dir.mkdir()
+    (ad_dir / "adapter_config.json").write_text(
+        json.dumps({"r": 4, "lora_alpha": 8}), encoding="utf-8"
+    )
+    b = np.zeros((8, 4), dtype=np.float32)
+    b[0, 0] = 0.01
+    save_file(
+        {
+            "base_model.model.layers.0.q_proj.lora_A.weight": np.eye(4, 8, dtype=np.float32),
+            "base_model.model.layers.0.q_proj.lora_B.weight": b,
+        },
+        str(ad_dir / "adapter_model.safetensors"),
+    )
+    metrics = measure_certificate_metrics(ad_dir, anchor_kl=0.001, max_logit_shift=0.02)
+    assert metrics["measured_spectral_bound"] == pytest.approx(0.02, abs=1e-6)
+    assert metrics["envelope_pass"] is True

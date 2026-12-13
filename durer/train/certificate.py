@@ -33,6 +33,38 @@ def _lora_scale(adapter_dir: Path) -> float:
     return 1.0
 
 
+def paired_lora_spectral_norm(tensors: dict[str, np.ndarray], scale: float = 1.0) -> float:
+    """Compute max spectral norm across paired `lora_A`/`lora_B` deltas `(scale * B @ A)`."""
+    lora_a: dict[str, np.ndarray] = {}
+    lora_b: dict[str, np.ndarray] = {}
+    unpaired: list[np.ndarray] = []
+
+    for key, arr in tensors.items():
+        if ".lora_A." in key:
+            lora_a[key.replace(".lora_A.", ".")] = np.asarray(arr, dtype=np.float64)
+        elif ".lora_B." in key:
+            lora_b[key.replace(".lora_B.", ".")] = np.asarray(arr, dtype=np.float64)
+        else:
+            unpaired.append(np.asarray(arr, dtype=np.float64))
+
+    max_op = 0.0
+    for prefix in sorted(set(lora_a) & set(lora_b)):
+        delta = (lora_b[prefix] @ lora_a[prefix]) * scale
+        max_op = max(max_op, float(np.linalg.norm(delta, ord=2)))
+
+    for prefix in sorted(set(lora_a) ^ set(lora_b)):
+        arr = lora_a.get(prefix, lora_b.get(prefix))
+        if arr is not None:
+            unpaired.append(arr)
+
+    for arr in unpaired:
+        if arr.ndim == 2:
+            max_op = max(max_op, float(np.linalg.norm(arr, ord=2)))
+        elif arr.size > 0:
+            max_op = max(max_op, float(np.linalg.norm(arr)))
+    return max_op
+
+
 def _inspect_adapter_weights(adapter_dir: Path) -> tuple[float, dict[str, str]]:
     file_hashes: dict[str, str] = {}
     for p in sorted(adapter_dir.rglob("*")):
@@ -51,35 +83,7 @@ def _inspect_adapter_weights(adapter_dir: Path) -> tuple[float, dict[str, str]]:
         from safetensors.numpy import load_file
 
         tensors = load_file(str(safetensors_path))
-        scale = _lora_scale(adapter_dir)
-        lora_a: dict[str, np.ndarray] = {}
-        lora_b: dict[str, np.ndarray] = {}
-        unpaired: list[np.ndarray] = []
-
-        for key, arr in tensors.items():
-            if ".lora_A." in key:
-                lora_a[key.replace(".lora_A.", ".")] = arr.astype(np.float64)
-            elif ".lora_B." in key:
-                lora_b[key.replace(".lora_B.", ".")] = arr.astype(np.float64)
-            else:
-                unpaired.append(arr.astype(np.float64))
-
-        max_op = 0.0
-        for prefix in sorted(set(lora_a) & set(lora_b)):
-            delta = (lora_b[prefix] @ lora_a[prefix]) * scale
-            max_op = max(max_op, float(np.linalg.norm(delta, ord=2)))
-
-        for prefix in sorted(set(lora_a) ^ set(lora_b)):
-            arr = lora_a.get(prefix, lora_b.get(prefix))
-            if arr is not None:
-                unpaired.append(arr)
-
-        for arr in unpaired:
-            if arr.ndim == 2:
-                max_op = max(max_op, float(np.linalg.norm(arr, ord=2)))
-            elif arr.size > 0:
-                max_op = max(max_op, float(np.linalg.norm(arr)))
-        return max_op, file_hashes
+        return paired_lora_spectral_norm(tensors, scale=_lora_scale(adapter_dir)), file_hashes
 
     return 0.0, file_hashes
 
