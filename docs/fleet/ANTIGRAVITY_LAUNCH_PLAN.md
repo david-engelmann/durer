@@ -9,10 +9,11 @@ repo rules in `docs/ROADMAP.md` and `docs/FLEET_HANDOFF.md`, and keep `docs/spec
 
 ## 0. Progress Log (Updated by Antigravity — 2026-12-13)
 
-**Wave A and Wave B non-blocked items are COMPLETE and verified**:
-- **Wave A**: `P1-01` (`d679a50`), `P1-07` (`4eca0a5`), `P1-02` (`28b7c94`/`482fd5f`/`33666be`), `P1-03` (`a6fd3b1`), `P1-04` (`60c9718`/`0b21679`), `P1-05` (`e10b256`), `P1-06` (`82b71b9`/`c012f85`), `P2-01` (`afe6633`), `P0-01` (`19187e5`), `P0-04` (`603e6b1`), `P0-02` (`7d37060`), `P0-03` (`60239ea`), `P1-08` (`096c107`), plus D1 interim (`docs/fleet/TASK_ONBOARDING.md`) and D2 interim (`configs/loop_gsm8k_lora.yaml`).
-- **Wave B**: `P0-05` (`75e35f0`), D3 flagged interim (`32acfef` — `durer/train/certificate.py` + `--certificate {none,lean}`), `P1-09` prep (`df4f9d2` — `tests/test_vllm_contract.py` + `scripts/smoke/linux_vllm_smoke.sh`), and `P2-02` (`8484007` — pinned `scripts/colab/requirements-colab.txt`, `runtime_versions()`, `make launch-check`).
-- **Still waiting on Decisions D1, D2, D3** (no guessing): live team task training + promotion (`L1`, `PR-021`), live Linux `>= 6.7` + GPU host `vLLM` smoke run (`P1-09` execution), and Lean CI decision (`P0-06` / `P1-10` / final `P1-08` wording).
+**Wave A, Wave B, and Resolved D1/D3 Launch Work are COMPLETE and verified on GitHub Actions CI + Lean CI (`HEAD = 822de27`)**:
+- **Wave A**: `P1-01` (`d679a50`), `P1-07` (`4eca0a5`), `P1-02` (`28b7c94`/`482fd5f`/`33666be`), `P1-03` (`a6fd3b1`), `P1-04` (`60c9718`/`0b21679`), `P1-05` (`e10b256`), `P1-06` (`82b71b9`/`c012f85`), `P2-01` (`afe6633`), `P0-01` (`19187e5`), `P0-04` (`603e6b1`), `P0-02` (`7d37060`), `P0-03` (`60239ea`), `P1-08` (`096c107`, finalized `d38c3d3`).
+- **Wave B**: `P0-05` (`75e35f0`), D3 Option A (`5bd3a19`, `68232c5`, `822de27` — pure `mathlib v4.36.0` `formal_lean/DurerVerify/`, `scripts/ci/check_lean_axioms.py`, `.github/workflows/lean.yml`, `SubprocessLeanTacticEnv`), D1+D2 (`33c2aa3` — Apache-2.0 executable SQLite `text2sql` task plugin, `durer loop --all-seeds`, `configs/loop_text2sql_lora.yaml`), `P1-09` prep (`df4f9d2`), and `P2-02` (`8484007`).
+- **GitHub Actions Verification**: `CI` run `49144897279` (7/7 jobs green across `ubuntu-latest` and `macos-latest`) and `Lean Formal Verification` run `49144897311` (Mathlib `v4.36.0` cache + `lake build DurerVerify` + `check_lean_axioms.py` + `pytest tests/test_lean_env.py -m lean_live` green in `2m1s`).
+- **Remaining GPU-Host Execution Only**: executing the pre-configured 3-seed Colab GPU runs (`scripts/colab/run_job.sh loop-text2sql` / `loop-gsm8k` for `L1`/`PR-021`) and live Linux `>= 6.7` + GPU vLLM hardware smoke (`scripts/smoke/linux_vllm_smoke.sh` for `PR-003`/`P1-09`), plus awaiting David's approval before tagging `v0.1.1`.
 
 ### Four Pre-Verified Details
 1. **`getrandom 0.4` `fill` signature**: Verified in `getrandom-0.4.4/src/lib.rs:88`: `pub fn fill(dest: &mut [u8]) -> Result<(), Error>`. Updated `daemon/durer/Cargo.toml` (`getrandom = "0.4"`) and `daemon/durer/src/witness.rs:66` (`getrandom::fill(&mut seed)`).
@@ -128,9 +129,9 @@ small commit per item, update `docs/ROADMAP.md` status only when the acceptance 
 - Depends on: P0-01.
 
 #### P1-08: roadmap and README honesty
-- **Status: DONE** (`096c107`, pending final D3 pass)
+- **Status: DONE** (`096c107`, finalized `d38c3d3`)
 - Files: `docs/ROADMAP.md`, `README.md`, `docs/FLEET_HANDOFF.md`, `CHANGELOG.md`, `tests/test_spec_traceability.py`, plus `TST-001`..`TST-018` annotations in `daemon/` and `tests/`.
-- Acceptance output: `rg -n "COMPLETE" docs/ROADMAP.md` -> empty (NumPy reference phases labeled honestly, status `"statistical gate active, Lean certificate experimental (pending D3)"`); `pytest -q -rs` -> `49 passed, 0 skipped` including `test_every_tst_id_referenced_in_tests`; `cargo fmt/clippy/test/deny` all green (`15 passed`, `advisories ok, bans ok, licenses ok, sources ok`).
+- Acceptance output: `rg -n "COMPLETE" docs/ROADMAP.md` -> empty (NumPy reference phases labeled honestly; Option A pure-Mathlib envelope verification scope stated accurately alongside remaining GPU runs `PR-003`/`PR-021`); `pytest -q -rs` -> `65 passed, 1 deselected` (`lean_live`) with `0 skipped`; `cargo fmt/clippy/test/deny` all green (`14` Rust tests + `1` doctest, `advisories ok, bans ok, licenses ok, sources ok`).
 - Depends on: none to start, final pass after D3.
 
 ### Wave B: after Wave A, still no decisions needed
@@ -149,41 +150,33 @@ small commit per item, update `docs/ROADMAP.md` status only when the acceptance 
 - Depends on: P0-05; needs a Linux GPU host (D2 budget).
 
 #### P1-10: prover agent backend
-- **Status: BLOCKED ON D3 / P0-06**
-- Steps: only do this after D3 says the formal path stays. Implement a real `LeanTacticEnv` around the chosen Lean REPL or Pantograph, behind an optional extra, with an integration test that skips cleanly when Lean is absent.
-- Depends on: D3, P0-06.
+- **Status: DONE** (`5bd3a19`, verified in CI `49144897311`)
+- Files: `durer/prover_agent/lean_env.py` (`SubprocessLeanTacticEnv`, `SubprocessComparatorRunner`, optional `PantographLeanTacticEnv`), `durer/prover_agent/__init__.py`, `tests/test_lean_env.py`, `pyproject.toml` (`lean_live` marker).
+- Acceptance output: offline mocked/static tests pass in default `pytest -q -rs`; live `@pytest.mark.lean_live` test `test_subprocess_lean_env_verifies_real_theorem_and_rejects_bad_proof` PASSED on `ubuntu-latest` in `.github/workflows/lean.yml` run `49144897311`.
 
 #### P2-02: misc polish
 - **Status: DONE** (`8484007`)
 - Files: `scripts/colab/requirements-colab.txt` (`transformers==5.27.0`, `accelerate==1.16.0`, `peft==0.22.0`, `datasets==5.2.0`, `safetensors==0.8.0`), `scripts/colab/run_job.sh`, `durer/train/device.py` (`runtime_versions()`), `durer/train/eval_gsm8k.py`, `durer/train/grpo.py`, `Makefile` (`launch-check`), `tests/test_train_pure.py`.
 - Acceptance output: `make launch-check` exited `0` (`cargo fmt`, `clippy -D warnings`, `15` Rust tests + `1` doctest, `cargo deny check advisories bans licenses sources`, `ruff check/format` 78 files, `pytest -q -rs` `54 passed`, `durer.train.power --p0 0.60 --n 500`, `durer loop --config configs/loop_smoke.yaml --dry-run`). Note: `scripts/devenv/check_lmstudio.py` left untouched pending D1 judge decision.
 
-## 5. Blocked on decisions (sent to DaveDogg and the Maintainer, pending as of 2026-12-13 09:10 EST)
+## 5. Resolved Decisions & Execution Notes (2026-12-13)
 
-None of these have an answer yet. Do not guess; build what is safe behind flags and record which branch you took.
+### D1 (Resolved): Target Tasks — Executable SQLite `text2sql` (`Apache-2.0`) + `gsm8k`
+- Choice: Added `text2sql` (`durer/tasks/text2sql.py` over `gretelai/synthetic_text_to_sql`, `apache-2.0`, 100k train / 5,851 test rows) using a read-only `sqlite3` `:memory:` authorizer and VM progress guard for zero-judge programmatic execution scoring (`1.0` normalized match, `0.1` valid schema query), alongside `gsm8k` and `JsonlTask` for private internal data (`docs/fleet/TASK_ONBOARDING.md`).
+- Verification: `tests/test_text2sql.py` (all passed), `.venv/bin/durer loop --config configs/loop_text2sql_lora.yaml --dry-run --all-seeds --certificate lean` (`n_seeds: 3`, `promote: true`).
+- Next to satisfy L1: run `bash scripts/colab/run_job.sh loop-text2sql` (or `loop-gsm8k`) on Colab L4/A100 GPU.
 
-### D1: which team tasks should Durer target?
-- Need: 1 to 3 real team tasks with an automatic scorer, plus data licensing and privacy clearance, plus a private test split.
-- Meanwhile: finish P0-01 with GSM8K as plugin one and the synthetic task as plugin two. Write `docs/fleet/TASK_ONBOARDING.md` (new file, allowed under `docs/fleet/`) explaining exactly what David's team must provide: prompt format, verifier, train/dev/test counts (aim for at least 1000 test items for a 3 point effect), and any data that must stay off Colab. If a task needs a model judge, keep the judge behind the `meta_rewarding` interface and note LM Studio is the local option (server currently off).
-- Unblocks: L1, and P0-03 config for the real task.
+### D2 (Resolved): GPU Budget — Google Colab L4 / A100 Multi-Seed Configs
+- Choice: Use David's active Google Colab runtime (`L4`/`A100` up to 150-min cap) for `configs/loop_text2sql_lora.yaml` and `configs/loop_gsm8k_lora.yaml` (`Qwen/Qwen3-1.7B`, PEFT LoRA `r=8`, `seeds: [0, 1, 2]`, `certificate: lean`, `min_n: 500`, `test_limit: 1000`), and run `scripts/smoke/linux_vllm_smoke.sh` (`P1-09` / `PR-003`) once on the Colab/Linux GPU host.
+- Implemented tooling: `durer loop --all-seeds` (`run_multiseed_loop` + `multiseed_summary.json`) and `scripts/colab/run_job.sh` targets `loop-text2sql` and `loop-gsm8k`.
 
-### D2: GPU budget for PR-021 (real LoRA on a larger model)
-- Need: a go or no-go and a cap (hours and platform: Colab L4/A100, rented GPU, or none).
-- Meanwhile: implement PR-021 as a config so it is one command once approved: PEFT LoRA r=8 and r=16 (lr 2e-5 to 2e-4), TinyLoRA with larger `u` and untied `v`, steps sized to the wall cap so the cosine schedule finishes, `Qwen/Qwen3-1.7B` policy, 3 seeds. Run only CPU or MPS smoke versions locally (tiny limits). Pre-register the promotion rule: z >= 2.0 on the held-out test split from P0-04, KL budget as measured by the gate.
-- Unblocks: L1, P1-09.
+### D3 (Resolved): Option A — Pure `mathlib v4.36.0` Per-Candidate Certificates + Lean CI
+- Choice: Rebuilt `formal_lean/` purely on pinned `mathlib4 v4.36.0` (removing non-compiling/case-colliding `TorchLean`/`FloatLib`/`LeanCert`/`SymLean`), removed all placeholder axioms and `sorry`, proved finite-step geometric decay (`ModularLipschitz.lean`), exact Binary32-vs-BF16 roundoff separation (`NullSpaceFP32.lean`), exact lossless rejection sampling (`FastPathKL.lean`), and rational `SafeWeightCommit` + negative canary theorems (`Challenge.lean`). Updated `comparator.json` to `kernels: ["lean4_official"]`, fixed `paired_lora_spectral_norm` (`B @ A`), and wired `generate_solution_lean` to emit `DurerVerify.Solution` proofs checked against `DurerVerify.Gate`.
 
-### D3: Lean gate redesign, or drop the formal claim for adapters
-- Facts (all from `formal_lean/DurerVerify/`, checked against the pinned sources in `formal_lean/.lake/packages`, nothing compiled): `Challenge.lean` has two `sorry` theorems; it declares `axiom CurrentEnvelope : CommitEnvelope 1 1 1` and 1x1 candidate matrices, so a proof would say nothing about real weights; `import TorchLean.Verify` has no such module in the pinned TorchLean (41562cf), `TorchLean.frobeniusDiffIEEE32` and `TorchLean.addMat32` match nothing in any pinned package, and `Matrix.spectralNorm` is not a Mathlib v4.36.0 matrix norm (only a field-extension `spectralNorm` exists); `formal_lean/comparator.json` points at `DurerVerify.Solution`, which does not exist, and lists kernels (`con-leche`, `con-ron`) I could not confirm exist; the Python gate never calls Lean.
-- Option A (keep the claim): per-candidate certificate. Prove general lemmas in Lean once (spectral cap, logit-shift to KL bound, null-space bound using real Mathlib names such as the matrix L2 operator norm), then for each candidate generate a `Solution.lean` containing the concrete measured numbers (rational bounds from the measured max logit shift, KL, spectral norm) and a small decidable check against the envelope. CI builds it with the Mathlib cache and fails on `sorryAx` or custom axioms.
-- Option B (drop the claim): remove `Challenge.lean` obligations that cannot be proven, delete "proof-carrying" and "Lean gate" claims for adapters from README, roadmap, PyPI description and CHANGELOG, keep the statistical gate plus signed receipts, and keep the pure-math lemma files that do compile (`ModularLipschitz.lean`) as a documented side result.
-- Meanwhile (implemented in `32acfef`): flagged `--certificate {none,lean}` (default `none`) backed by `durer/train/certificate.py` (`measure_certificate_metrics` -> `certificate_metrics.json`, `generate_solution_lean` -> static-gate-passing `Solution.lean` over `ℚ` verified by `tests/test_certificate.py`), README/ROADMAP status `"statistical gate active, Lean certificate experimental (pending D3)"`. Lean CI job (`P0-06`) waits for D3 decision.
-- Unblocks: L3, L4 wording, P1-10.
-
-### P0-06: Lean certificate in CI (starts as flagged work, finishes after D3)
-- Files: `formal_lean/DurerVerify/*.lean`, `formal_lean/lakefile.toml`, `formal_lean/comparator.json`, `.github/workflows/lean.yml` (new), `durer/prover_agent/witness_signer.py`.
-- Steps: on a Linux runner, install elan, `lake exe cache get` for Mathlib (multi-GB, never on a laptop), `lake build`, then print axioms (`#print axioms`) for each theorem and fail on `sorryAx`, `Lean.ofReduceBool` or any custom axiom. Fix imports and names first (see D3 facts); the `permitted_axioms` list in `comparator.json` must match what CI checks.
-- Acceptance: CI job "lean" is green with zero `sorry` in `formal_lean/` (`rg -n "sorry" formal_lean/DurerVerify` empty), or the files are removed under option B.
-- Depends on: D3.
+### P0-06: Lean certificate in CI
+- **Status: DONE** (`5bd3a19`, `68232c5`, `822de27`, verified in run `49144897311`)
+- Files: `formal_lean/DurerVerify.lean`, `formal_lean/DurerVerify/*.lean`, `formal_lean/lakefile.toml`, `formal_lean/lake-manifest.json`, `formal_lean/comparator.json`, `scripts/ci/check_lean_axioms.py`, `.github/workflows/lean.yml`.
+- Acceptance output: `(! rg -n "sorry" formal_lean/DurerVerify)` exits 0 (empty); GitHub Actions `Lean Formal Verification` run `49144897311` passed in `2m1s` (`lake exe cache get`, `lake build DurerVerify`, `python scripts/ci/check_lean_axioms.py` verifying 12 `DurerVerify.*` theorems + generated `Solution.lean` `candidate_commit_safe` & `candidate_rejects_bad_canary` depend strictly on `[propext, Classical.choice, Quot.sound]`, and `pytest tests/test_lean_env.py -m lean_live`). Also `CI` run `49144897279` passed 7/7 jobs.
 
 ## 6. Final launch checklist (run all, expect all green)
 
