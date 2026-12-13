@@ -197,3 +197,95 @@ def test_cli_loop_out_root_override_single_and_multiseed(
     assert Path(out_multi["out_dir"]) == custom_multi / "override_run"
     assert (custom_multi / "override_run" / "multiseed_summary.json").is_file()
     assert (custom_multi / "override_run" / "seed_1" / "loop_summary.json").is_file()
+
+
+def _seed_pretrain_ledger(
+    run_dir: Path,
+    *,
+    steps_with_kl: list[tuple[int, float]],
+) -> Path:
+    round_dir = run_dir / "round_01"
+    round_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = round_dir / "split_manifest.json"
+    manifest_path.write_text('{"task": "arithmetic", "manifest_sha256": null}\n', encoding="utf-8")
+    base_dev_eval = round_dir / "base_dev" / "eval.jsonl"
+    base_dev_eval.parent.mkdir(parents=True, exist_ok=True)
+    base_dev_eval.write_text("", encoding="utf-8")
+
+    train_dir = round_dir / "train"
+    train_dir.mkdir(parents=True, exist_ok=True)
+    metrics_rows = []
+    for step, kl_val in steps_with_kl:
+        step_dir = train_dir / f"step_{step:04d}"
+        step_dir.mkdir(parents=True, exist_ok=True)
+        (step_dir / "tinylora.json").write_text(
+            json.dumps({"u": 4, "rank": 2, "v": [0.01, -0.01, 0.0, 0.02]}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        metrics_rows.append({"step": step, "anchor_kl": kl_val, "max_logit_shift": 0.01})
+    (train_dir / "metrics.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in metrics_rows) + "\n",
+        encoding="utf-8",
+    )
+
+    ledger = LoopLedger(run_dir / "ledger.jsonl")
+    ledger.record(
+        1,
+        "split_manifest",
+        metrics={"manifest_sha256": None},
+        artifacts={"manifest_path": str(manifest_path)},
+    )
+    ledger.record(
+        1,
+        "base_dev_eval",
+        metrics={"accuracy": 0.4, "n": 30},
+        artifacts={"eval_jsonl": str(base_dev_eval)},
+    )
+    ledger.record(
+        1,
+        "train",
+        metrics={
+            "steps_completed": steps_with_kl[-1][0],
+            "last_anchor_kl": steps_with_kl[-1][1],
+        },
+        artifacts={"train_dir": str(train_dir)},
+    )
+    return train_dir
+
+
+def test_loop_select_kl_margin_prefers_headroom_and_falls_back(tmp_path: Path) -> None:
+    run_id_a = "margin_prefers_headroom"
+    run_dir_a = tmp_path / "loop_runs" / run_id_a
+    _seed_pretrain_ledger(run_dir_a, steps_with_kl=[(2, 0.0025), (4, 0.0033)])
+    cfg_a = _write_loop_cfg(
+        tmp_path / "cfg_a.yaml",
+        tmp_path,
+        run_id=run_id_a,
+        rounds=1,
+        gate={
+            "z_threshold": 2.0,
+            "kl_budget": 0.003362,
+            "select_kl_margin": 0.85,
+            "min_n": 30,
+        },
+    )
+    summary_a = run_loop(cfg_a, resume=True, dry_run=True)
+    assert summary_a["rounds"][0]["adapter_dir"].endswith("step_0002")
+
+    run_id_b = "margin_falls_back"
+    run_dir_b = tmp_path / "loop_runs" / run_id_b
+    _seed_pretrain_ledger(run_dir_b, steps_with_kl=[(4, 0.0033)])
+    cfg_b = _write_loop_cfg(
+        tmp_path / "cfg_b.yaml",
+        tmp_path,
+        run_id=run_id_b,
+        rounds=1,
+        gate={
+            "z_threshold": 2.0,
+            "kl_budget": 0.003362,
+            "select_kl_margin": 0.85,
+            "min_n": 30,
+        },
+    )
+    summary_b = run_loop(cfg_b, resume=True, dry_run=True)
+    assert summary_b["rounds"][0]["adapter_dir"].endswith("step_0004")
