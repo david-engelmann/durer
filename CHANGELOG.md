@@ -8,19 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Pluggable `Task` protocol and registry (`durer/tasks/{base,gsm8k,arithmetic,__init__}.py`) decoupling training, eval, and gating from hardcoded `openai/gsm8k`, plus [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md).
-- Deterministic split manifests (`durer/train/splits.py`), McNemar power/MDE calculator (`durer/train/power.py`), multi-seed aggregation (`durer/train/multiseed.py`), shared live anchor-KL + max-logit-shift measurement (`durer/train/kl.py`), and `durer loop` unattended orchestrator (`durer/loop/`) with `configs/loop_smoke.yaml` and `configs/loop_gsm8k_lora.yaml`.
+- Executable SQLite `text2sql` task plugin (`durer/tasks/text2sql.py` on Apache-2.0 `gretelai/synthetic_text_to_sql`) with read-only SQLite authorizer + VM step-cap sandboxing, `configs/loop_text2sql_lora.yaml`, and `durer loop --all-seeds` multi-seed orchestration.
+- Real `LeanTacticEnv` backends (`SubprocessLeanTacticEnv`, `SubprocessComparatorRunner`, optional `PantographLeanTacticEnv` in `durer/prover_agent/lean_env.py`), `scripts/ci/check_lean_axioms.py`, and `.github/workflows/lean.yml` building `formal_lean/` with Mathlib cache, zero `sorry`, and `#print axioms` checks.
+- Pluggable `Task` protocol and registry (`durer/tasks/{base,gsm8k,text2sql,arithmetic,__init__}.py`) decoupling training, eval, and gating from hardcoded `openai/gsm8k`, plus [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md).
+- Deterministic split manifests (`durer/train/splits.py`), McNemar power/MDE calculator (`durer/train/power.py`), multi-seed aggregation (`durer/train/multiseed.py`), shared live anchor-KL + max-logit-shift measurement (`durer/train/kl.py`), and `durer loop` unattended orchestrator (`durer/loop/`) with `configs/loop_smoke.yaml`, `configs/loop_gsm8k_lora.yaml`, and `configs/loop_text2sql_lora.yaml`.
 - Container forbidden-path scanner (`scripts/ci/scan_image_forbidden.py`) enforced in CI alongside SHA-pinned actions, `macos-latest` + `ubuntu-latest` matrix, CPU-torch zero-skip tests, `cargo deny check advisories bans licenses sources`, and `pip-audit`.
 - Direct `TST-001`..`TST-018` traceability assertion across Rust & Python tests in `tests/test_spec_traceability.py`.
 - Trained adapter directory attestation & Ring-0 commit receipts (`ADR-0009`, `durer/sync_plugins/adapter_attestation.py`, `durer verify-receipt --adapter-dir`).
-- Flagged D3 interim `--certificate {none,lean}` metrics extractor and rational `Solution.lean` generator (`durer/train/certificate.py`), `durer-commitd` vLLM HTTP contract tests (`tests/test_vllm_contract.py`), Linux GPU smoke script (`scripts/smoke/linux_vllm_smoke.sh`), pinned Colab requirements (`scripts/colab/requirements-colab.txt`), `runtime_versions()` telemetry, and `make launch-check`.
+- `--certificate {none,lean}` metrics extractor (`lora_A`/`lora_B` paired spectral norm) and zero-`sorry` `Solution.lean` generator (`durer/train/certificate.py`) verified against `DurerVerify.Gate`, `durer-commitd` vLLM HTTP contract tests (`tests/test_vllm_contract.py`), Linux GPU smoke script (`scripts/smoke/linux_vllm_smoke.sh`), pinned Colab requirements (`scripts/colab/requirements-colab.txt`), `runtime_versions()` telemetry, and `make launch-check`.
 
 ### Changed / Fixed
+- Resolved D3 Option A by rebuilding `formal_lean/` on pure `mathlib v4.36.0` (removing broken/case-colliding `TorchLean`/`FloatLib`/`LeanCert`/`SymLean` deps), replacing all `sorry` and placeholder `axiom`s with proved geometric-decay, FP32-vs-BF16 roundoff separation, lossless rejection sampling, and rational `SafeWeightCommit` + negative canary theorems.
 - Bumped `getrandom` to `0.4` (`getrandom::fill`), upgraded `ed25519-dalek` to `3.0.0` (resolving `RUSTSEC-2026-0620`), switched `verify_hex` to `verify_strict` against small-order / non-canonical signatures, and merged/closed all Dependabot PRs.
 - Added Darwin Kernel `< 24` `platform_version` marker to `pyproject.toml` so macOS 14 automatically installs `torch<2.15` (bisected last-good `2.14.1`, first-bad `2.15.0`) while Linux resolves latest PyTorch cleanly.
 - Eliminated `paired_z_score` `+inf` via `ZeroVarianceError`, added `exact_mcnemar_pvalue`, enforced `min_n=30` in `durer/train/gate.py`, and measured candidate anchor KL directly inside the gate (`anchor_kl_source: "measured"`).
 - Removed the broken `durer[lean]` optional extra from `pyproject.toml` (`pantograph` on PyPI is an unrelated HTML5 canvas package) and documented manual PyPantograph installation at pinned commit `a098035e29f7910a627b8440145b51246ec38484` (fixes metadata in next `0.1.1` release).
-- Updated `docs/ROADMAP.md` and `README.md` status sections honestly (`statistical gate active, Lean certificate experimental (pending D3)` and NumPy reference labels).
+- Updated `docs/ROADMAP.md` and `README.md` status sections honestly (`PR-018` and `PR-019` Option A complete; `PR-003` and `PR-021` GPU runs pending execution).
 
 ## [0.1.0] - 2026-12-11
 

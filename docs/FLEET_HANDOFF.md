@@ -5,7 +5,7 @@ repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "Wave A + B Non-Blocked Complete: Hardened CI, Task Plugins, Split Isolation, Measured KL, durer loop, Adapter Receipts, Flagged Cert"
+current_phase: "D1/D3 Resolved + Lean CI Active: Pure-Mathlib Certificates, SQLite text2sql, Multi-Seed Loop, Ed25519 Receipts"
 completed_prs:
   - PR-001
   - PR-002
@@ -23,13 +23,13 @@ completed_prs:
   - PR-015
   - PR-016
   - PR-017
+  - PR-018
+  - PR-019
   - PR-020
   - PR-022
 remaining_ops_prs:
-  - PR-003 (live Linux kernel >=6.7 Docker/GPU cluster smoke run)
-  - PR-018 (P0-05 adapter receipt signing + API LLM judge meta-eval)
-  - PR-019 (D3 Lean gate redesign or claim removal + P0-06 CI job)
-  - PR-021 (D1/D2 team task + 3-seed LoRA/Qwen3-1.7B Colab/GPU run via configs/loop_gsm8k_lora.yaml)
+  - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh)
+  - PR-021 (3-seed Colab/GPU PEFT LoRA Qwen3-1.7B runs via configs/loop_text2sql_lora.yaml & configs/loop_gsm8k_lora.yaml)
 ci_status: "green on main"
 published_versions:
   crates_io: "0.1.0 (durer, durer-commitd, durer-sandbox) published 2026-12-12"

@@ -1,6 +1,7 @@
 # Dürer (`durer`)
 
 [![CI](https://github.com/david-engelmann/durer/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/durer/actions/workflows/ci.yml)
+[![Lean](https://github.com/david-engelmann/durer/actions/workflows/lean.yml/badge.svg)](https://github.com/david-engelmann/durer/actions/workflows/lean.yml)
 [![crates.io](https://img.shields.io/crates/v/durer.svg)](https://crates.io/crates/durer)
 [![PyPI](https://img.shields.io/pypi/v/durer.svg)](https://pypi.org/project/durer/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -11,13 +12,14 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, geometri
 
 ## Project Status (v0.1.0 alpha — main)
 
-- **Safety gate status**: **statistical gate active, Lean certificate experimental (pending D3)**. Promotion requires `n >= min_n` (`30` default), paired `z >= 2.0`, exact McNemar `p`, and live-measured anchor KL `<= 0.003362` nats directly inside [`durer/train/gate.py`](durer/train/gate.py).
+- **Safety gate status**: **statistical gate active + pure-Mathlib v4.36.0 Lean envelope certificates + Ring-0 Ed25519 adapter receipts (`PR-018`)**. Promotion requires `n >= min_n` (`30` default, `500` in GPU configs), paired `z >= 2.0`, exact McNemar `p`, live-measured anchor KL `<= 0.003362` nats directly inside [`durer/train/gate.py`](durer/train/gate.py), optional per-candidate rational Lean 4 certificate verification (`--certificate lean`) against [`DurerVerify.Gate`](formal_lean/DurerVerify/Challenge.lean), and Ring-0 `durer-commitd` dual-witness Ed25519 receipts (`durer verify-receipt --adapter-dir`).
 - **Verified & integrated today**:
-  - Ring-0 Rust control plane (`durer`, `durer-commitd`, `durer-sandbox`) using strict Ed25519 (`verify_strict`), `SO_PEERCRED` / SPIFFE checks, RFC-6962 `BLAKE3` Merkle ledger, transactional `mock_vllm.rs` sync/rollback tests, and Docker/K8s isolation manifests.
-  - Pluggable [`Task` protocol & registry](durer/tasks/__init__.py) (`gsm8k`, offline `arithmetic`, `JsonlTask`), deterministic split manifests carving `dev` + `anchor` strictly from `train` ([`durer/train/splits.py`](durer/train/splits.py)), McNemar sample-size calculator ([`durer/train/power.py`](durer/train/power.py)), multi-seed aggregation ([`durer/train/multiseed.py`](durer/train/multiseed.py)), PyTorch GRPO/LoRA/TinyLoRA trainer, and unattended crash-resumable orchestrator (`durer loop`).
-  - Hardened CI across `ubuntu-latest` and `macos-latest` (`cargo-deny` with advisories, `pip-audit`, CPU-torch training tests with zero skips, and Docker image scan blocking `.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `GROK.md`).
+  - Ring-0 Rust control plane (`durer`, `durer-commitd`, `durer-sandbox`) using strict Ed25519 (`verify_strict`), `SO_PEERCRED` / SPIFFE checks, RFC-6962 `BLAKE3` Merkle ledger, transactional `vLLM` HTTP `/pause -> /v1/load_lora_adapter -> /rollback_weights -> /resume` contract tests (`tests/test_vllm_contract.py`), and Docker/K8s isolation manifests.
+  - Pure `mathlib v4.36.0` formal suite in [`formal_lean/DurerVerify/`](formal_lean/DurerVerify/) proving finite-step geometric drift (`ModularLipschitz.lean`), exact Binary32 vs BF16 roundoff separation (`NullSpaceFP32.lean`), exact lossless rejection sampling (`FastPathKL.lean`), and rational envelope + negative canary safety (`Challenge.lean`), verified with zero `sorry` and `#print axioms` checks in `.github/workflows/lean.yml` alongside `SubprocessLeanTacticEnv` (`durer/prover_agent/lean_env.py`). Scope note: Lean checks bounded rational envelope theorems and generated per-candidate `Solution.lean` proofs, not full-model neural network semantics in TorchLean.
+  - Pluggable [`Task` protocol & registry](durer/tasks/__init__.py) (`gsm8k`, Apache-2.0 executable SQLite `text2sql` over `gretelai/synthetic_text_to_sql`, offline `arithmetic`, `JsonlTask`), deterministic split manifests carving `dev` + `anchor` strictly from `train` ([`durer/train/splits.py`](durer/train/splits.py)), McNemar sample-size calculator ([`durer/train/power.py`](durer/train/power.py)), multi-seed aggregation (`durer loop --all-seeds`), PyTorch GRPO/LoRA/TinyLoRA trainer, and unattended crash-resumable orchestrator (`durer loop`).
+  - Hardened CI across `ubuntu-latest`, `macos-latest`, and `lean.yml` (`cargo-deny` with advisories, `pip-audit`, CPU-torch training tests with zero skips, and Docker image scan blocking `.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `GROK.md`).
 - **Reference / NumPy-only modules**: Phase 2–6 algorithmic modules (`durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/`) are NumPy reference implementations validated on synthetic matrices; real PyTorch transformer training lives in `durer/train/`.
-- **Not yet completed**: Lean formal certificate builds in CI (`PR-019` / D3; `formal_lean/DurerVerify/Challenge.lean` contains `sorry`), live multi-GPU `vLLM` + Linux kernel `>= 6.7` hardware smoke (`PR-003`), Ring-0 Ed25519 commit receipts for trained TinyLoRA/LoRA adapters (`PR-018`), and promoting an adapter on a team task (`PR-021`, D1/D2). See [`docs/ROADMAP.md`](docs/ROADMAP.md).
+- **Remaining ops / GPU items**: Live Linux kernel `>= 6.7` + multi-GPU `vLLM` hardware smoke (`PR-003` via `scripts/smoke/linux_vllm_smoke.sh`) and executing the 3-seed `Qwen/Qwen3-1.7B` Colab/GPU promotion runs (`configs/loop_text2sql_lora.yaml` and `configs/loop_gsm8k_lora.yaml`, `PR-021`). See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Four-Ring Zero-Trust Architecture
 
@@ -90,8 +92,9 @@ uv pip install --python .venv/bin/python -e ".[dev,train,mlx]"
 .venv/bin/python -m durer.train.grpo --task gsm8k --model Qwen/Qwen3-0.6B --adapter-type tinylora --u 13 --kl-beta 0.1 --lr-decay cosine --out runs/grpo/run1
 .venv/bin/python -m durer.train.gate --task gsm8k --model Qwen/Qwen3-0.6B --base runs/eval/base_test/eval.jsonl --cand runs/eval/cand_test/eval.jsonl --adapter runs/grpo/run1/final
 
-# Or offload heavy PR-021 GPU runs to Google Colab
-bash scripts/colab/run_job.sh loop
+# Or offload heavy PR-021 GPU runs (3-seed text2sql or gsm8k) to Google Colab
+bash scripts/colab/run_job.sh loop-text2sql
+bash scripts/colab/run_job.sh loop-gsm8k
 ```
 
 ## Results So Far (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
