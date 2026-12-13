@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 
 use crate::error::DurerError;
 use crate::protocol::{CommitRequest, Timescale, WitnessRole};
@@ -87,7 +87,7 @@ pub fn verify_hex(
     })?;
     let sig = Signature::from_bytes(&sig_arr);
     verifying_key
-        .verify(msg, &sig)
+        .verify_strict(msg, &sig)
         .map_err(|e| DurerError::InvalidSignature(format!("signature verification failed: {e}")))
 }
 
