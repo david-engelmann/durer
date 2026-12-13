@@ -78,7 +78,10 @@ durer = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra -m 'not lean_live'"
+markers = [
+    "lean_live: tests requiring a built Lean 4 + Mathlib toolchain",
+]
 
 [tool.ruff]
 line-length = 100

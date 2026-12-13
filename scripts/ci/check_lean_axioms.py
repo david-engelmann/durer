@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Verify `formal_lean` zero-sorry status, permitted axioms, and candidate Solution.lean build."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from durer.prover_agent.static_gate import audit_comparator_config, audit_solution_source
+from durer.train.certificate import generate_solution_lean
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+FORMAL_DIR = REPO_ROOT / "formal_lean"
+
+THEOREMS = (
+    "DurerVerify.ModularLipschitz.finite_step_le_asymptotic",
+    "DurerVerify.ModularLipschitz.default_asymptotic_logit_bound",
+    "DurerVerify.ModularLipschitz.default_asymptotic_kl_bound",
+    "DurerVerify.NullSpaceFP32.unitRoundoff32_pos",
+    "DurerVerify.NullSpaceFP32.fp32_within_null_eps",
+    "DurerVerify.NullSpaceFP32.bf16_violates_null_eps",
+    "DurerVerify.NullSpaceFP32.gammaFactor32_pos",
+    "DurerVerify.FastPathKL.softmax_shift_monotone",
+    "DurerVerify.FastPathKL.lossless_rejection_sampling_exact",
+    "DurerVerify.Gate.reference_candidate_safe",
+    "DurerVerify.Gate.reference_candidate_strict",
+    "DurerVerify.Gate.specification_rejects_bad_canary",
+)
+
+SOLUTION_THEOREMS = (
+    "DurerVerify.Solution.candidate_commit_safe",
+    "DurerVerify.Solution.candidate_rejects_bad_canary",
+)
+
+_DEPENDS_RE = re.compile(r"^'([^']+)' depends on axioms: \[([^\]]*)\]\s*$")
+_NO_AXIOMS_RE = re.compile(r"^'([^']+)' does not depend on any axioms\s*$")
+
+
+def _parse_axioms_output(stdout: str, expected: tuple[str, ...]) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for raw_line in stdout.splitlines():
+        line = raw_line.strip()
+        m_no = _NO_AXIOMS_RE.match(line)
+        if m_no:
+            found[m_no.group(1)] = []
+            continue
+        m_dep = _DEPENDS_RE.match(line)
+        if m_dep:
+            axioms = [tok.strip() for tok in m_dep.group(2).split(",") if tok.strip()]
+            found[m_dep.group(1)] = axioms
+
+    missing = [thm for thm in expected if thm not in found]
+    if missing:
+        raise RuntimeError(f"Missing #print axioms output for theorems: {missing}\n{stdout}")
+    return found
+
+
+def _assert_axioms_allowed(
+    axioms_by_thm: dict[str, list[str]],
+    permitted: set[str],
+    forbidden: set[str],
+) -> None:
+    for thm, axioms in axioms_by_thm.items():
+        bad = [ax for ax in axioms if ax in forbidden or ax not in permitted]
+        if bad:
+            raise RuntimeError(f"Theorem {thm} uses disallowed axiom(s): {bad}")
+
+
+def main() -> int:
+    comp_path = FORMAL_DIR / "comparator.json"
+    comp_audit = audit_comparator_config(comp_path)
+    if not comp_audit.passed:
+        raise SystemExit(f"comparator.json failed audit: {comp_audit.violations}")
+
+    comp_cfg = json.loads(comp_path.read_text(encoding="utf-8"))
+    permitted = set(comp_cfg["permitted_axioms"])
+    forbidden = set(comp_cfg["forbidden_axioms"])
+
+    for lean_file in sorted((FORMAL_DIR / "DurerVerify").glob("*.lean")):
+        res = audit_solution_source(lean_file.read_text(encoding="utf-8"))
+        if not res.passed:
+            raise SystemExit(f"{lean_file.name} failed static gate: {res.violations}")
+
+    check_body = "import DurerVerify\n\n" + "\n".join(f"#print axioms {thm}" for thm in THEOREMS)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        suffix=".lean",
+        dir=FORMAL_DIR,
+        encoding="utf-8",
+        delete=True,
+    ) as tmp:
+        tmp.write(check_body + "\n")
+        tmp.flush()
+        proc = subprocess.run(
+            ["lake", "env", "lean", tmp.name],
+            cwd=FORMAL_DIR,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    if proc.returncode != 0 or "sorry" in proc.stdout or "sorry" in proc.stderr:
+        print(proc.stdout)
+        print(proc.stderr, file=sys.stderr)
+        raise SystemExit(f"lake env lean failed on axiom check (rc={proc.returncode})")
+
+    parsed = _parse_axioms_output(proc.stdout, THEOREMS)
+    _assert_axioms_allowed(parsed, permitted, forbidden)
+
+    # Also generate and kernel-check a live per-candidate Solution.lean.
+    sol_src = generate_solution_lean(
+        {
+            "measured_spectral_bound": 0.005,
+            "eta_spectral_max": 0.05,
+            "measured_anchor_kl": 0.0012,
+            "kl_budget": 0.003362,
+            "max_logit_shift": 0.04,
+            "null_space_residual": 0.0,
+            "eps_null_max": 1e-5,
+        }
+    )
+    sol_audit = audit_solution_source(sol_src)
+    if not sol_audit.passed:
+        raise SystemExit(f"Generated Solution.lean failed static gate: {sol_audit.violations}")
+
+    sol_check = sol_src + "\n" + "\n".join(f"#print axioms {thm}" for thm in SOLUTION_THEOREMS)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        suffix=".lean",
+        dir=FORMAL_DIR,
+        encoding="utf-8",
+        delete=True,
+    ) as tmp_sol:
+        tmp_sol.write(sol_check + "\n")
+        tmp_sol.flush()
+        sol_proc = subprocess.run(
+            ["lake", "env", "lean", tmp_sol.name],
+            cwd=FORMAL_DIR,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    if sol_proc.returncode != 0 or "sorry" in sol_proc.stdout or "sorry" in sol_proc.stderr:
+        print(sol_proc.stdout)
+        print(sol_proc.stderr, file=sys.stderr)
+        raise SystemExit(f"Generated Solution.lean failed Lean check (rc={sol_proc.returncode})")
+
+    sol_parsed = _parse_axioms_output(sol_proc.stdout, SOLUTION_THEOREMS)
+    _assert_axioms_allowed(sol_parsed, permitted, forbidden)
+
+    print(
+        json.dumps(
+            {
+                "status": "LEAN_AXIOMS_OK",
+                "permitted_axioms": sorted(permitted),
+                "theorems": parsed,
+                "solution_theorems": sol_parsed,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
