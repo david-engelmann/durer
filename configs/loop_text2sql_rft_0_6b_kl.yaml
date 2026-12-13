@@ -1,0 +1,44 @@
+# D1 + D2 Tight-KL On-Policy Self-Improvement (`RFT`) configuration: Qwen3-0.6B PEFT LoRA r=8 on `text2sql`
+# Mines verified self-generated solutions (reward == 1.0) from non-trivial frontier groups
+# (`min_kept_groups: 4`) while enforcing strict k3 KL anchor control (`kl_budget: 0.003362`).
+run_id: d1_rft_kl_qwen3_0_6b_text2sql_lora_r8
+out_root: runs/loop
+model: Qwen/Qwen3-0.6B
+task: text2sql
+adapter_type: lora
+rounds: 1
+seed: 0
+seeds: [0, 1, 2]
+dev_limit: 200
+test_limit: 1000
+anchor_size: 32
+eval_batch_size: 32
+eval_max_new_tokens: 256
+max_wall_min: 45.0
+certificate: lean
+eval_test_on_non_improvement: false
+
+train:
+  objective: rft
+  u: 13
+  rank: 8
+  lr: 0.00001
+  steps: 24
+  prompts_per_step: 8
+  group_size: 8
+  rollout_batch_size: 32
+  min_kept_groups: 4
+  max_resample_rounds: 4
+  temperature: 1.05
+  grad_clip: 1.0
+  max_new_tokens: 256
+  micro_batch: 4
+  kl_every: 2
+  kl_beta: 1.5
+  lr_decay: cosine
+  save_every: 2
+
+gate:
+  z_threshold: 2.0
+  kl_budget: 0.003362
+  min_n: 500
