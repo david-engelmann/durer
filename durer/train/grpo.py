@@ -13,18 +13,12 @@ from typing import Any
 
 import numpy as np
 
+from durer.tasks import Task, count_generated_tokens, get_task
 from durer.train.device import pick_device_and_dtype, sync_and_free
 from durer.train.grpo_math import (
     filter_zero_signal_groups,
     group_advantages,
     token_level_pg_loss_weights,
-)
-from durer.train.gsm8k import (
-    count_generated_tokens,
-    extract_completion_answer,
-    extract_reference_answer,
-    load_split,
-    render_prompt,
 )
 from durer.train.tinylora_torch import DEFAULT_TINYLORA_TARGETS, TinyLoRAModel
 
@@ -46,6 +40,7 @@ def _prepare_anchor_cache(
     *,
     model: Any,
     tok: Any,
+    task: Task,
     adapter: Any,
     adapter_type: str,
     device: Any,
@@ -61,7 +56,7 @@ def _prepare_anchor_cache(
     with _adapter_disabled(model, adapter, adapter_type), torch.no_grad():
         for start in range(0, len(anchor_examples), batch_size):
             sub = anchor_examples[start : start + batch_size]
-            prompts = [render_prompt(tok, ex["question"]) for ex in sub]
+            prompts = [task.render_prompt(ex, tok) for ex in sub]
             enc = tok(prompts, padding=True, return_tensors="pt").to(device)
             prompt_len = int(enc["input_ids"].shape[1])
             gen = model.generate(
@@ -176,6 +171,7 @@ def _save_adapter(
 def run_grpo(
     *,
     model_id: str = "Qwen/Qwen3-0.6B",
+    task_name: str = "gsm8k",
     adapter_type: str = "tinylora",
     u: int = 13,
     rank: int = 8,
@@ -195,10 +191,11 @@ def run_grpo(
     out_dir: str | Path = Path("runs/grpo/default"),
     resume: bool = False,
 ) -> dict[str, Any]:
-    """Run on-policy GRPO/DAPO over GSM8K train split with anchor KL tracking."""
+    """Run on-policy GRPO/DAPO over a registered Task train split with anchor KL tracking."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
+    task = get_task(task_name)
     out_root = Path(out_dir)
     out_root.mkdir(parents=True, exist_ok=True)
     metrics_path = out_root / "metrics.jsonl"
@@ -273,12 +270,13 @@ def run_grpo(
     elif lr_decay != "none":
         raise ValueError(f"Unsupported lr_decay: {lr_decay!r}")
 
-    train_examples = load_split("train")
-    test_all = load_split("test")
-    anchor_examples = test_all[-32:]
+    all_splits = task.splits(seed=seed)
+    train_examples = all_splits["train"]
+    anchor_examples = all_splits["anchor"][:32]
     anchor_batches = _prepare_anchor_cache(
         model=model,
         tok=tok,
+        task=task,
         adapter=adapter,
         adapter_type=adapter_type,
         device=device,
@@ -311,8 +309,7 @@ def run_grpo(
             rewards_flat: list[float] = []
 
             for ex in prompt_batch:
-                rendered = render_prompt(tok, ex["question"])
-                ref = extract_reference_answer(ex["answer"])
+                rendered = task.render_prompt(ex, tok)
                 one_ids = tok(rendered, return_tensors="pt")["input_ids"]
                 p_list = one_ids[0].tolist()
                 enc_group = {
@@ -343,15 +340,7 @@ def run_grpo(
                     )
                     trimmed_comp = raw_comp[:n_tok]
                     comp_text = tok.decode(trimmed_comp, skip_special_tokens=True)
-                    think_end = comp_text.rfind("</think>")
-                    tail_text = (
-                        comp_text[think_end + len("</think>") :] if think_end != -1 else comp_text
-                    )
-                    if truncated and "####" not in tail_text:
-                        reward = 0.0
-                    else:
-                        pred = extract_completion_answer(comp_text)
-                        reward = 1.0 if (pred is not None and pred == ref) else 0.0
+                    reward = task.reward(ex, comp_text, truncated=truncated)
                     prompt_ids_list.append(p_list)
                     comp_ids_list.append(trimmed_comp)
                     comp_lengths.append(n_tok)
@@ -547,6 +536,7 @@ def run_grpo(
     final_dir = out_root / "final"
     _save_adapter(adapter=adapter, model=model, adapter_type=adapter_type, save_dir=final_dir)
     summary = {
+        "task": task.name,
         "model": model_id,
         "adapter_type": adapter_type,
         "device": str(device),
@@ -562,7 +552,8 @@ def run_grpo(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run GRPO/DAPO RL on GSM8K")
+    parser = argparse.ArgumentParser(description="Run GRPO/DAPO RL on a registered Task plugin")
+    parser.add_argument("--task", default="gsm8k")
     parser.add_argument("--model", default="Qwen/Qwen3-0.6B")
     parser.add_argument("--adapter-type", choices=("tinylora", "lora"), default="tinylora")
     parser.add_argument("--u", type=int, default=13)
@@ -586,6 +577,7 @@ def main(argv: list[str] | None = None) -> int:
 
     run_grpo(
         model_id=args.model,
+        task_name=args.task,
         adapter_type=args.adapter_type,
         u=args.u,
         rank=args.rank,

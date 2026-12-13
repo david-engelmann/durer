@@ -93,6 +93,7 @@ def promotion_decision(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run paired 2-sigma + KL promotion gate")
+    parser.add_argument("--task", default="gsm8k")
     parser.add_argument("--base", required=True, help="Baseline eval.jsonl path")
     parser.add_argument("--cand", required=True, help="Candidate eval.jsonl path")
     parser.add_argument("--anchor-kl", type=float, default=None, help="Measured anchor KL (nats)")
@@ -109,6 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         kl_budget=args.kl_budget,
         min_n=args.min_n,
     )
+    result["task"] = args.task
     cand_path = Path(args.cand)
     out_path = cand_path.parent / "promotion.json"
     out_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

@@ -1,27 +1,23 @@
-"""Batched GSM8K evaluator for Qwen3 checkpoints on Apple Silicon MPS / CPU."""
+"""Batched task evaluator for Qwen3 checkpoints on Apple Silicon MPS / CPU."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import random
 import time
 from pathlib import Path
 from typing import Any
 
+from durer.tasks import count_generated_tokens, get_task
 from durer.train.device import pick_device_and_dtype, sync_and_free
-from durer.train.gsm8k import (
-    count_generated_tokens,
-    extract_completion_answer,
-    extract_reference_answer,
-    load_split,
-    render_prompt,
-)
 from durer.train.tinylora_torch import TinyLoRAModel
 
 
-def evaluate_gsm8k(
+def evaluate_task(
     *,
     model_id: str,
+    task_name: str = "gsm8k",
     adapter_type: str = "none",
     adapter_path: str | None = None,
     adapter_json: str | None = None,
@@ -29,13 +25,18 @@ def evaluate_gsm8k(
     limit: int | None = None,
     seed: int = 0,
     batch_size: int = 32,
-    max_new_tokens: int = 384,
+    max_new_tokens: int | None = None,
     out_dir: str | Path = Path("runs/eval/default"),
     resume: bool = False,
 ) -> dict[str, Any]:
-    """Run batched greedy GSM8K evaluation and write `eval.jsonl` + `summary.json`."""
+    """Run batched greedy task evaluation and write `eval.jsonl` + `summary.json`."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    task = get_task(task_name)
+    resolved_max_new_tokens = (
+        int(max_new_tokens) if max_new_tokens is not None else int(task.max_new_tokens)
+    )
 
     device, dtype = pick_device_and_dtype()
     out_root = Path(out_dir)
@@ -76,8 +77,19 @@ def evaluate_gsm8k(
 
     model.eval()
 
-    exclude_tail = 32 if split == "test" else 0
-    examples = load_split(split, limit=limit, seed=seed, exclude_tail=exclude_tail)
+    all_splits = task.splits(seed=seed)
+    if split not in all_splits:
+        raise ValueError(f"Unknown split {split!r} for task {task.name!r}")
+    split_rows = all_splits[split]
+    if limit is not None:
+        if limit > len(split_rows):
+            raise ValueError(
+                f"limit={limit} exceeds available {split} examples ({len(split_rows)})"
+            )
+        indices = sorted(random.Random(seed).sample(range(len(split_rows)), limit))
+        examples = [split_rows[i] for i in indices]
+    else:
+        examples = list(split_rows)
 
     eval_path = out_root / "eval.jsonl"
     summary_path = out_root / "summary.json"
@@ -116,14 +128,14 @@ def evaluate_gsm8k(
     with eval_path.open(mode, encoding="utf-8") as fh:
         for start in range(0, len(pending), batch_size):
             batch = pending[start : start + batch_size]
-            prompts = [render_prompt(tok, ex["question"]) for ex in batch]
+            prompts = [task.render_prompt(ex, tok) for ex in batch]
             enc = tok(prompts, padding=True, return_tensors="pt").to(device)
             prompt_len = int(enc["input_ids"].shape[1])
 
             with torch.no_grad():
                 gen = model.generate(
                     **enc,
-                    max_new_tokens=max_new_tokens,
+                    max_new_tokens=resolved_max_new_tokens,
                     do_sample=False,
                     use_cache=True,
                 )
@@ -139,9 +151,9 @@ def evaluate_gsm8k(
                     tok.pad_token_id,
                 )
                 comp_text = tok.decode(comp_ids[:n_tok], skip_special_tokens=True)
-                ref = extract_reference_answer(ex["answer"])
-                pred = extract_completion_answer(comp_text)
-                correct = bool(pred is not None and pred == ref)
+                ref = task.extract_reference(ex)
+                pred = task.extract_prediction(comp_text)
+                correct = task.is_correct(ex, comp_text)
 
                 n_correct += int(correct)
                 n_truncated += int(truncated)
@@ -149,6 +161,7 @@ def evaluate_gsm8k(
 
                 row = {
                     "idx": ex["idx"],
+                    "id": ex.get("id", f"{split}:{ex['idx']}"),
                     "question": ex["question"],
                     "reference": ref,
                     "completion": comp_text,
@@ -173,6 +186,7 @@ def evaluate_gsm8k(
     n_total = len(examples)
     new_tokens_final = total_tokens - resumed_tokens
     summary = {
+        "task": task.name,
         "model": model_id,
         "adapter": {"type": adapter_type, "path": resolved_adapter},
         "device": str(device),
@@ -185,15 +199,20 @@ def evaluate_gsm8k(
         "split": split,
         "limit": limit,
         "seed": seed,
-        "exclude_tail": exclude_tail,
     }
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(f"EVAL_OK accuracy={summary['accuracy']:.4f} wall_s={summary['wall_s']}")
+    print(f"EVAL_OK task={task.name} accuracy={summary['accuracy']:.4f} wall_s={summary['wall_s']}")
     return summary
 
 
+def evaluate_gsm8k(**kwargs: Any) -> dict[str, Any]:
+    """Backward-compatible wrapper around `evaluate_task`."""
+    return evaluate_task(**kwargs)
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Evaluate Qwen3 on GSM8K")
+    parser = argparse.ArgumentParser(description="Evaluate Qwen3 on a registered Task plugin")
+    parser.add_argument("--task", default="gsm8k")
     parser.add_argument("--model", default="Qwen/Qwen3-0.6B")
     parser.add_argument("--adapter-type", choices=("none", "tinylora", "lora"), default="none")
     parser.add_argument("--adapter", default=None)
@@ -202,13 +221,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument("--max-new-tokens", type=int, default=384)
+    parser.add_argument("--max-new-tokens", type=int, default=None)
     parser.add_argument("--out", default="runs/eval/default")
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args(argv)
 
-    evaluate_gsm8k(
+    evaluate_task(
         model_id=args.model,
+        task_name=args.task,
         adapter_type=args.adapter_type,
         adapter_path=args.adapter,
         adapter_json=args.adapter_json,
