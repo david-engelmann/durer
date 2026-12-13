@@ -21,6 +21,7 @@ from durer.train import (
     promotion_decision,
     token_level_pg_loss_weights,
 )
+from durer.train.device import runtime_versions
 from durer.train.multiseed import combine_multiseed_decisions
 from durer.train.power import discordant_rate_from_regression, min_detectable_effect, required_n
 from durer.train.select_checkpoint import final_info, select_checkpoint
@@ -258,3 +259,10 @@ def test_power_calculator_and_multiseed_aggregation() -> None:
     )
     assert mixed["all_positive_direction"] is False
     assert mixed["promote"] is False
+
+
+def test_runtime_versions_reports_python_and_training_stack() -> None:
+    versions = runtime_versions()
+    assert isinstance(versions["python"], str) and versions["python"].startswith("3.")
+    for key in ("torch", "transformers", "peft", "datasets", "safetensors"):
+        assert key in versions
