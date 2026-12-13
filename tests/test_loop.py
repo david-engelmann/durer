@@ -159,3 +159,41 @@ def test_cli_loop_all_seeds_aggregates_multiseed_summary(
     assert summary_file.is_file()
     sol = tmp_path / "loop_runs" / "multiseed_loop" / "seed_2" / "round_01" / "Solution.lean"
     assert sol.is_file()
+
+
+def test_cli_loop_out_root_override_single_and_multiseed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg_path = _write_loop_cfg(
+        tmp_path / "override_loop.yaml",
+        tmp_path,
+        run_id="override_run",
+        rounds=1,
+        seeds=[0, 1],
+    )
+    custom_single = tmp_path / "custom_single"
+    rc_single = cli.main(
+        ["loop", "--config", str(cfg_path), "--dry-run", "--out-root", str(custom_single)]
+    )
+    assert rc_single == 0
+    out_single = json.loads(capsys.readouterr().out)
+    assert Path(out_single["out_dir"]) == custom_single / "override_run"
+    assert (custom_single / "override_run" / "loop_summary.json").is_file()
+
+    custom_multi = tmp_path / "custom_multi"
+    rc_multi = cli.main(
+        [
+            "loop",
+            "--config",
+            str(cfg_path),
+            "--dry-run",
+            "--all-seeds",
+            "--out-root",
+            str(custom_multi),
+        ]
+    )
+    assert rc_multi == 0
+    out_multi = json.loads(capsys.readouterr().out)
+    assert Path(out_multi["out_dir"]) == custom_multi / "override_run"
+    assert (custom_multi / "override_run" / "multiseed_summary.json").is_file()
+    assert (custom_multi / "override_run" / "seed_1" / "loop_summary.json").is_file()
