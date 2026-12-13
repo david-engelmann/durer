@@ -141,6 +141,14 @@ case "$JOB" in
       --resume \
       "$@"
     ;;
+  loop-text2sql-sft)
+    python -m durer.cli loop \
+      --config configs/loop_text2sql_sft.yaml \
+      --out-root "$OUT_ROOT/loop" \
+      --all-seeds \
+      --resume \
+      "$@"
+    ;;
   loop-gsm8k)
     python -m durer.cli loop \
       --config configs/loop_gsm8k_lora.yaml \

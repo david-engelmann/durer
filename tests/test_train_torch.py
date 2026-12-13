@@ -396,3 +396,80 @@ def test_run_grpo_dapo_batched_resampling_and_grad_clip(
     assert rows[0]["n_groups_used"] == 2
     assert rows[0]["resample_rounds"] == 2
     assert rows[0]["zero_signal_frac"] == 0.0
+
+
+def test_run_grpo_kl_anchored_sft_objective_updates_and_logs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    from durer.tasks import TASK_REGISTRY, SyntheticArithmeticTask
+    from durer.train.grpo import run_grpo
+
+    class _SftTok(_MiniTok):
+        pad_token = "<pad>"
+        eos_token = "<eos>"
+
+    class _SftLM(_TinyCausalLM):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = SimpleNamespace(pad_token_id=0)
+            self.generation_config = SimpleNamespace(pad_token_id=0)
+
+        def generate(
+            self,
+            input_ids: torch.Tensor,
+            attention_mask: torch.Tensor | None = None,
+            max_new_tokens: int = 4,
+            do_sample: bool = False,
+            use_cache: bool = True,
+            **kwargs: Any,
+        ) -> torch.Tensor:
+            _ = attention_mask, do_sample, use_cache, kwargs
+            bsz = input_ids.shape[0]
+            cont = torch.tensor([[3, 4, 2]] * bsz, dtype=torch.long, device=input_ids.device)
+            return torch.cat([input_ids, cont[:, :max_new_tokens]], dim=1)
+
+    sft_task = SyntheticArithmeticTask(train_size=12, dev_size=4, anchor_size=4, test_size=4)
+    monkeypatch.setitem(TASK_REGISTRY, "test_sft_unit", sft_task)
+    monkeypatch.setattr("transformers.AutoTokenizer.from_pretrained", lambda *a, **kw: _SftTok())
+    monkeypatch.setattr(
+        "transformers.AutoModelForCausalLM.from_pretrained", lambda *a, **kw: _SftLM()
+    )
+    monkeypatch.setattr(
+        "durer.train.grpo.pick_device_and_dtype", lambda: (torch.device("cpu"), torch.float32)
+    )
+
+    out_dir = tmp_path / "grpo_sft"
+    summary = run_grpo(
+        model_id="unit/sft-tiny",
+        task_name="test_sft_unit",
+        adapter_type="tinylora",
+        objective="sft",
+        u=4,
+        rank=2,
+        lr=1e-2,
+        steps=2,
+        prompts_per_step=2,
+        group_size=1,
+        max_new_tokens=4,
+        micro_batch=2,
+        grad_clip=1.0,
+        kl_every=1,
+        kl_beta=0.2,
+        save_every=1,
+        seed=0,
+        out_dir=out_dir,
+    )
+    assert summary["objective"] == "sft"
+    assert summary["steps_completed"] == 2
+    assert (out_dir / "step_0002" / "tinylora.json").is_file()
+    rows = [
+        json.loads(line)
+        for line in (out_dir / "metrics.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(rows) == 2
+    assert all(r["objective"] == "sft" for r in rows)
+    assert all(r["loss"] > 0.0 for r in rows)
+    assert all(r["anchor_kl"] is not None for r in rows)

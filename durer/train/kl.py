@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import gc
 from typing import Any
 
 from durer.tasks import Task, count_generated_tokens, get_task
@@ -136,6 +137,19 @@ def measure_anchor_kl(
                 tok_kl = (p_base * (logp_base - logp_pol)).sum(dim=-1)
                 kl_sum += float((tok_kl * mask_mb).sum().item())
                 tok_count += float(mask_mb.sum().item())
+                del (
+                    ids_mb,
+                    attn_mb,
+                    mask_mb,
+                    logits_base,
+                    logits_pol,
+                    diff,
+                    active_diff,
+                    logp_base,
+                    logp_pol,
+                    p_base,
+                    tok_kl,
+                )
 
     mean_kl = kl_sum / max(tok_count, 1.0)
     return {
@@ -169,47 +183,52 @@ def measure_adapter_anchor_kl(
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
 
-    model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype).to(device)
-    model.config.pad_token_id = tok.pad_token_id
-    if getattr(model, "generation_config", None) is not None:
-        model.generation_config.pad_token_id = tok.pad_token_id
+    model: Any = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype).to(device)
+    adapter: Any = None
+    anchor_batches: list[dict[str, Any]] = []
+    try:
+        model.config.pad_token_id = tok.pad_token_id
+        if getattr(model, "generation_config", None) is not None:
+            model.generation_config.pad_token_id = tok.pad_token_id
 
-    if adapter_type == "tinylora":
-        adapter: Any = TinyLoRAModel.load(model, adapter_path)
-    elif adapter_type == "lora":
-        from peft import PeftModel
+        if adapter_type == "tinylora":
+            adapter = TinyLoRAModel.load(model, adapter_path)
+        elif adapter_type == "lora":
+            from peft import PeftModel
 
-        model = PeftModel.from_pretrained(model, adapter_path).to(device)
-        adapter = model
-    else:
-        raise ValueError(f"Unsupported adapter_type: {adapter_type!r}")
+            model = PeftModel.from_pretrained(model, adapter_path).to(device)
+            adapter = model
+        else:
+            raise ValueError(f"Unsupported adapter_type: {adapter_type!r}")
 
-    anchor_batches = prepare_anchor_cache(
-        model=model,
-        tok=tok,
-        task=task,
-        adapter=adapter,
-        adapter_type=adapter_type,
-        device=device,
-        anchor_examples=anchor_examples,
-        max_new_tokens=max_new_tokens,
-    )
-    stats = measure_anchor_kl(
-        model=model,
-        adapter=adapter,
-        adapter_type=adapter_type,
-        device=device,
-        anchor_batches=anchor_batches,
-        micro_batch=micro_batch,
-    )
-    del model, adapter, anchor_batches
-    sync_and_free(device)
-    return {
-        **stats,
-        "task": task.name,
-        "model": model_id,
-        "adapter_type": adapter_type,
-        "adapter_path": adapter_path,
-        "device": str(device),
-        "dtype": str(dtype),
-    }
+        anchor_batches = prepare_anchor_cache(
+            model=model,
+            tok=tok,
+            task=task,
+            adapter=adapter,
+            adapter_type=adapter_type,
+            device=device,
+            anchor_examples=anchor_examples,
+            max_new_tokens=max_new_tokens,
+        )
+        stats = measure_anchor_kl(
+            model=model,
+            adapter=adapter,
+            adapter_type=adapter_type,
+            device=device,
+            anchor_batches=anchor_batches,
+            micro_batch=micro_batch,
+        )
+        return {
+            **stats,
+            "task": task.name,
+            "model": model_id,
+            "adapter_type": adapter_type,
+            "adapter_path": adapter_path,
+            "device": str(device),
+            "dtype": str(dtype),
+        }
+    finally:
+        del model, adapter, anchor_batches
+        gc.collect()
+        sync_and_free(device)
