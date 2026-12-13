@@ -166,7 +166,7 @@ def run_grpo(
     import torch.nn.functional as F
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    if objective not in {"grpo", "sft"}:
+    if objective not in {"grpo", "sft", "rft"}:
         raise ValueError(f"Unsupported objective: {objective!r}")
 
     task = get_task(task_name)
@@ -370,14 +370,27 @@ def run_grpo(
                         ]
                         kept_local = filter_zero_signal_groups(rewards_by_group)
                         for g_idx in kept_local:
-                            adv = group_advantages(rewards_by_group[g_idx])
                             base_offset = g_idx * group_size
-                            for local_i in range(group_size):
-                                prompt_ids_list.append(b_prompts[base_offset + local_i])
-                                comp_ids_list.append(b_comps[base_offset + local_i])
-                                comp_lengths.append(b_lengths[base_offset + local_i])
-                                kept_advs.append(float(adv[local_i]))
-                            kept_group_count += 1
+                            if objective == "rft":
+                                added_any = False
+                                for local_i in range(group_size):
+                                    seq_i = base_offset + local_i
+                                    if b_rewards[seq_i] >= 1.0 - 1e-6 and b_lengths[seq_i] > 0:
+                                        prompt_ids_list.append(b_prompts[seq_i])
+                                        comp_ids_list.append(b_comps[seq_i])
+                                        comp_lengths.append(b_lengths[seq_i])
+                                        kept_advs.append(1.0)
+                                        added_any = True
+                                if added_any:
+                                    kept_group_count += 1
+                            else:
+                                adv = group_advantages(rewards_by_group[g_idx])
+                                for local_i in range(group_size):
+                                    prompt_ids_list.append(b_prompts[base_offset + local_i])
+                                    comp_ids_list.append(b_comps[base_offset + local_i])
+                                    comp_lengths.append(b_lengths[base_offset + local_i])
+                                    kept_advs.append(float(adv[local_i]))
+                                kept_group_count += 1
 
                         if target_groups <= 0 or kept_group_count >= target_groups:
                             break
@@ -455,7 +468,7 @@ def run_grpo(
                             reduction="none",
                         ).view(mb_n, max_c)
                         tok_lp = -nll_tok
-                        if objective == "sft":
+                        if objective in {"sft", "rft"}:
                             mb_loss = (nll_tok * mb_comp_mask).sum() / float(total_kept_tokens)
                         else:
                             seq_lp = (tok_lp * mb_comp_mask).sum(dim=-1)
@@ -478,14 +491,18 @@ def run_grpo(
                                     reduction="none",
                                 ).view(mb_n, max_c)
                                 del ref_logits
-                            r_kl = (ref_lp - tok_lp).clamp(-10.0, 10.0)
-                            k3_tok = torch.exp(r_kl) - r_kl - 1.0
-                            mb_loss = mb_loss + kl_beta * (k3_tok * mb_comp_mask).sum() / float(
+                            if objective == "sft":
+                                # Bounded penalty prevents exp(r) spikes on SFT.
+                                kl_tok = 0.5 * (tok_lp - ref_lp).pow(2)
+                            else:
+                                r_kl = (ref_lp - tok_lp).clamp(-3.0, 3.0)
+                                kl_tok = torch.exp(r_kl) - r_kl - 1.0
+                            mb_loss = mb_loss + kl_beta * (kl_tok * mb_comp_mask).sum() / float(
                                 total_kept_tokens
                             )
-                            train_kl_sum += float((k3_tok.detach() * mb_comp_mask).sum().item())
+                            train_kl_sum += float((kl_tok.detach() * mb_comp_mask).sum().item())
                             train_kl_toks += float(mb_comp_mask.sum().item())
-                            del ref_lp, r_kl, k3_tok
+                            del ref_lp, kl_tok
 
                         mb_loss.backward()
                         loss_val += float(mb_loss.detach().item())
@@ -616,7 +633,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--task", default="gsm8k")
     parser.add_argument("--model", default="Qwen/Qwen3-0.6B")
     parser.add_argument("--adapter-type", choices=("tinylora", "lora"), default="tinylora")
-    parser.add_argument("--objective", choices=("grpo", "sft"), default="grpo")
+    parser.add_argument("--objective", choices=("grpo", "sft", "rft"), default="grpo")
     parser.add_argument("--u", type=int, default=13)
     parser.add_argument("--rank", type=int, default=8)
     parser.add_argument("--lr", type=float, default=1e-3)

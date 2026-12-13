@@ -1,0 +1,38 @@
+# Fallback KL-anchored SFT (quadratic log-prob KL) for Qwen3-0.6B on `text2sql`.
+run_id: d1_sft_qwen3_0_6b_text2sql_lora_r8
+out_root: runs/loop
+model: Qwen/Qwen3-0.6B
+task: text2sql
+adapter_type: lora
+rounds: 1
+seed: 0
+seeds: [0, 1, 2]
+dev_limit: 200
+test_limit: 1000
+anchor_size: 32
+eval_batch_size: 32
+eval_max_new_tokens: 256
+max_wall_min: 45.0
+certificate: lean
+eval_test_on_non_improvement: false
+
+train:
+  objective: sft
+  u: 13
+  rank: 8
+  lr: 0.000015
+  steps: 60
+  prompts_per_step: 8
+  group_size: 1
+  grad_clip: 1.0
+  max_new_tokens: 256
+  micro_batch: 4
+  kl_every: 5
+  kl_beta: 2.0
+  lr_decay: cosine
+  save_every: 5
+
+gate:
+  z_threshold: 2.0
+  kl_budget: 0.003362
+  min_n: 500

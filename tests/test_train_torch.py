@@ -473,3 +473,98 @@ def test_run_grpo_kl_anchored_sft_objective_updates_and_logs(
     assert all(r["objective"] == "sft" for r in rows)
     assert all(r["loss"] > 0.0 for r in rows)
     assert all(r["anchor_kl"] is not None for r in rows)
+
+
+def test_run_grpo_rft_trains_only_on_verified_self_rollouts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import json
+
+    from durer.tasks import TASK_REGISTRY, SyntheticArithmeticTask
+    from durer.train.grpo import run_grpo
+
+    class _RftTask(SyntheticArithmeticTask):
+        name = "test_rft_unit"
+
+        def reward(
+            self, example: dict[str, Any], completion: str, *, truncated: bool = False
+        ) -> float:
+            _ = example, truncated
+            return 1.0 if "GOOD" in completion else 0.0
+
+    class _RftTok(_MiniTok):
+        pad_token = "<pad>"
+
+        def decode(self, ids: list[int], skip_special_tokens: bool = True) -> str:
+            _ = skip_special_tokens
+            return "GOOD" if 4 in ids else "BAD"
+
+    class _RftLM(_TinyCausalLM):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = SimpleNamespace(pad_token_id=0)
+            self.generation_config = SimpleNamespace(pad_token_id=0)
+
+        def generate(
+            self,
+            input_ids: torch.Tensor,
+            attention_mask: torch.Tensor | None = None,
+            max_new_tokens: int = 4,
+            do_sample: bool = False,
+            temperature: float = 1.0,
+            use_cache: bool = True,
+            **kwargs: Any,
+        ) -> torch.Tensor:
+            _ = attention_mask, do_sample, temperature, use_cache, kwargs
+            bsz = input_ids.shape[0]
+            rows = [[4, 2] if idx % 2 == 0 else [3, 2] for idx in range(bsz)]
+            cont = torch.tensor(rows, dtype=torch.long, device=input_ids.device)
+            return torch.cat([input_ids, cont[:, :max_new_tokens]], dim=1)
+
+    monkeypatch.setitem(
+        TASK_REGISTRY,
+        "test_rft_unit",
+        _RftTask(train_size=12, dev_size=4, anchor_size=4, test_size=4),
+    )
+    monkeypatch.setattr("transformers.AutoTokenizer.from_pretrained", lambda *a, **kw: _RftTok())
+    monkeypatch.setattr(
+        "transformers.AutoModelForCausalLM.from_pretrained", lambda *a, **kw: _RftLM()
+    )
+    monkeypatch.setattr(
+        "durer.train.grpo.pick_device_and_dtype", lambda: (torch.device("cpu"), torch.float32)
+    )
+
+    out_dir = tmp_path / "grpo_rft"
+    summary = run_grpo(
+        model_id="unit/rft-tiny",
+        task_name="test_rft_unit",
+        adapter_type="tinylora",
+        objective="rft",
+        u=4,
+        rank=2,
+        lr=1e-2,
+        steps=1,
+        prompts_per_step=1,
+        group_size=2,
+        max_new_tokens=2,
+        rollout_batch_size=4,
+        min_kept_groups=2,
+        max_resample_rounds=3,
+        kl_every=1,
+        kl_beta=0.1,
+        save_every=1,
+        seed=0,
+        out_dir=out_dir,
+    )
+    assert summary["objective"] == "rft"
+    assert summary["steps_completed"] == 1
+    rows = [
+        json.loads(line)
+        for line in (out_dir / "metrics.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(rows) == 1
+    assert rows[0]["n_groups_used"] == 2
+    assert rows[0]["resample_rounds"] == 2
+    assert rows[0]["loss"] > 0.0
+    assert rows[0]["anchor_kl"] is not None
