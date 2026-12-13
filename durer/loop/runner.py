@@ -182,6 +182,9 @@ def run_loop(
     train_cfg: dict[str, Any] = dict(cfg.get("train", {}))
     gate_cfg: dict[str, Any] = dict(cfg.get("gate", {}))
     kl_budget = float(gate_cfg.get("kl_budget", DEFAULT_KL_BUDGET))
+    select_kl_margin = float(gate_cfg.get("select_kl_margin", 1.0))
+    if not (0.0 < select_kl_margin <= 1.0):
+        raise ValueError(f"gate.select_kl_margin must be in (0, 1], got {select_kl_margin}")
     z_threshold = float(gate_cfg.get("z_threshold", 2.0))
     min_n = int(gate_cfg.get("min_n", 30))
     gate_anchor_max_new_tokens = int(gate_cfg.get("anchor_max_new_tokens", 64))
@@ -358,7 +361,9 @@ def run_loop(
             sel_art = completed[(round_idx, "select_checkpoint")]["artifacts"]
             cand_adapter_path = str(sel_art["adapter_dir"])
         else:
-            sel = select_checkpoint(train_dir, kl_budget=kl_budget)
+            sel = select_checkpoint(train_dir, kl_budget=kl_budget * select_kl_margin)
+            if sel is None and select_kl_margin < 1.0:
+                sel = select_checkpoint(train_dir, kl_budget=kl_budget)
             if sel is not None:
                 cand_adapter_path = str(sel["adapter_dir"])
                 sel_step = sel["step"]
