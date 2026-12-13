@@ -14,23 +14,23 @@ test_limit: 1000
 anchor_size: 32
 eval_batch_size: 32
 eval_max_new_tokens: 256
-max_wall_min: 150.0
+max_wall_min: 75.0
 certificate: lean
 eval_test_on_non_improvement: false
 
 train:
   u: 13
   rank: 8
-  lr: 0.0001
-  steps: 60
+  lr: 0.00005
+  steps: 40
   prompts_per_step: 8
   group_size: 8
   max_new_tokens: 256
   micro_batch: 8
-  kl_every: 10
-  kl_beta: 0.1
+  kl_every: 5
+  kl_beta: 0.15
   lr_decay: cosine
-  save_every: 10
+  save_every: 5
 
 gate:
   z_threshold: 2.0

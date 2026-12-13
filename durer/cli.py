@@ -85,6 +85,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Execute across every seed in `seeds` and write `multiseed_summary.json`",
     )
+    loop_parser.add_argument(
+        "--out-root",
+        type=Path,
+        default=None,
+        help="Override config out_root (e.g. Google Drive persistent dir)",
+    )
     return parser
 
 
@@ -172,6 +178,7 @@ def main(argv: list[str] | None = None) -> int:
             resume=args.resume,
             dry_run=args.dry_run,
             certificate=args.certificate,
+            out_root_base=args.out_root,
         )
         print(json.dumps(summary, indent=2))
         return 0

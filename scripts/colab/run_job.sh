@@ -120,12 +120,14 @@ case "$JOB" in
   loop)
     python -m durer.cli loop \
       --config "${LOOP_CONFIG:-configs/loop_text2sql_lora.yaml}" \
+      --out-root "$OUT_ROOT/loop" \
       --resume \
       "$@"
     ;;
   loop-text2sql)
     python -m durer.cli loop \
       --config configs/loop_text2sql_lora.yaml \
+      --out-root "$OUT_ROOT/loop" \
       --all-seeds \
       --resume \
       "$@"
@@ -133,6 +135,7 @@ case "$JOB" in
   loop-gsm8k)
     python -m durer.cli loop \
       --config configs/loop_gsm8k_lora.yaml \
+      --out-root "$OUT_ROOT/loop" \
       --all-seeds \
       --resume \
       "$@"
@@ -148,6 +151,9 @@ case "$JOB" in
         if [ -d grpo ]; then
           find grpo -type f \
             \( -name 'metrics.jsonl' -o -name 'summary.json' -o -name 'selection.json' -o -path '*/final/*.json' \)
+        fi
+        if [ -d loop ]; then
+          find loop -type f \( -name '*.json' -o -name '*.jsonl' -o -name 'Solution.lean' -o -name 'durer.receipt.sig' \)
         fi
       } | zip -@ /content/durer-results.zip
     )

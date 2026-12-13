@@ -142,6 +142,7 @@ def run_loop(
     witness_provider: Callable[[dict[str, Any]], list[dict[str, str]]] | None = None,
     seed_override: int | None = None,
     out_root_override: str | Path | None = None,
+    out_root_base: str | Path | None = None,
 ) -> dict[str, Any]:
     """Execute bounded RSI loop with ledger persistence, `--resume`, and test-split isolation."""
     cfg_path = Path(config_path)
@@ -151,7 +152,8 @@ def run_loop(
     out_root = (
         Path(out_root_override)
         if out_root_override is not None
-        else Path(cfg.get("out_root", "runs/loop")) / run_id
+        else Path(out_root_base if out_root_base is not None else cfg.get("out_root", "runs/loop"))
+        / run_id
     )
     out_root.mkdir(parents=True, exist_ok=True)
     ledger = LoopLedger(out_root / "ledger.jsonl")
@@ -755,12 +757,16 @@ def run_multiseed_loop(
     dry_run: bool = False,
     certificate: str | None = None,
     witness_provider: Callable[[dict[str, Any]], list[dict[str, str]]] | None = None,
+    out_root_base: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run `run_loop` across every seed in `cfg['seeds']` and aggregate `multiseed_summary.json`."""
     cfg_path = Path(config_path)
     cfg: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     run_id = str(cfg.get("run_id") or cfg_path.stem)
-    base_out = Path(cfg.get("out_root", "runs/loop")) / run_id
+    base_out = (
+        Path(out_root_base if out_root_base is not None else cfg.get("out_root", "runs/loop"))
+        / run_id
+    )
     base_out.mkdir(parents=True, exist_ok=True)
 
     raw_seeds = cfg.get("seeds") or [cfg.get("seed", 0)]
