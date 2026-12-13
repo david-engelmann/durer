@@ -11,11 +11,13 @@ from typing import Any
 import yaml
 
 from durer.loop.state import LoopLedger
+from durer.prover_agent.static_gate import audit_solution_source
 from durer.sync_plugins.adapter_attestation import (
     build_adapter_attestation,
     commit_adapter_to_commitd,
 )
 from durer.tasks import SyntheticArithmeticTask, get_task
+from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
 from durer.train.eval_gsm8k import evaluate_task
 from durer.train.gate import DEFAULT_KL_BUDGET, promotion_decision
 from durer.train.grpo import run_grpo
@@ -134,6 +136,7 @@ def run_loop(
     *,
     resume: bool = False,
     dry_run: bool = False,
+    certificate: str | None = None,
     fail_after_stage: str | None = None,
     witness_provider: Callable[[dict[str, Any]], list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
@@ -161,7 +164,9 @@ def run_loop(
     if max_wall_min is not None:
         max_wall_min = float(max_wall_min)
     eval_test_on_non_improvement = bool(cfg.get("eval_test_on_non_improvement", False))
-    certificate_mode = str(cfg.get("certificate", "none"))
+    certificate_mode = str(
+        certificate if certificate is not None else cfg.get("certificate", "none")
+    )
     if certificate_mode not in {"none", "lean"}:
         raise ValueError(f"Unsupported certificate mode: {certificate_mode!r}")
 
@@ -564,19 +569,59 @@ def run_loop(
         # 9. certificate -> 9b. receipt (commitd) -> 10. promote_base
         if promoted:
             cert_path = round_dir / "certificate.json"
+            cert_metrics_path = round_dir / "certificate_metrics.json"
             if (round_idx, "certificate") not in completed:
+                cert_metrics = measure_certificate_metrics(
+                    cand_adapter_path,
+                    anchor_kl=gate_res["anchor_kl"],
+                    max_logit_shift=gate_res["max_logit_shift"],
+                    kl_budget=kl_budget,
+                )
+                cert_metrics_path.write_text(
+                    json.dumps(cert_metrics, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                )
+                cert_artifacts: dict[str, Any] = {
+                    "certificate_json": str(cert_path),
+                    "certificate_metrics_json": str(cert_metrics_path),
+                }
+                solution_lean_path: str | None = None
+                static_gate_passed: bool | None = None
+                if certificate_mode == "lean":
+                    sol_path = round_dir / "Solution.lean"
+                    sol_src = generate_solution_lean(cert_metrics, out_path=sol_path)
+                    gate_audit = audit_solution_source(sol_src)
+                    if not gate_audit.passed:
+                        raise ValueError(
+                            f"Generated Solution.lean failed static gate: {gate_audit.violations}"
+                        )
+                    solution_lean_path = str(sol_path)
+                    static_gate_passed = True
+                    cert_artifacts["solution_lean"] = solution_lean_path
+                    cert_status = "static_gate_passed_uncompiled"
+                else:
+                    cert_status = "none"
+
                 cert_payload = {
                     "mode": certificate_mode,
-                    "status": "none" if certificate_mode == "none" else "pending_lean_build",
+                    "status": cert_status,
                     "measured_anchor_kl": gate_res["anchor_kl"],
                     "max_logit_shift": gate_res["max_logit_shift"],
+                    "certificate_metrics_json": str(cert_metrics_path),
+                    "solution_lean": solution_lean_path,
+                    "static_gate_passed": static_gate_passed,
                 }
                 cert_path.write_text(json.dumps(cert_payload, indent=2) + "\n", encoding="utf-8")
                 ledger.record(
                     round_idx,
                     "certificate",
-                    metrics={"mode": certificate_mode, "status": cert_payload["status"]},
-                    artifacts={"certificate_json": str(cert_path)},
+                    metrics={
+                        "mode": certificate_mode,
+                        "status": cert_status,
+                        "static_gate_passed": static_gate_passed,
+                        "envelope_pass": cert_metrics["envelope_pass"],
+                    },
+                    artifacts=cert_artifacts,
                 )
             _maybe_crash("certificate")
 
