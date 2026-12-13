@@ -1,0 +1,184 @@
+"""Task protocol and local JSONL task adapter for Dürer training and evaluation."""
+
+from __future__ import annotations
+
+import json
+import random
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Protocol, runtime_checkable
+
+
+@runtime_checkable
+class Task(Protocol):
+    """Protocol implemented by all verifiable evaluation/training task plugins."""
+
+    name: str
+    max_new_tokens: int
+
+    def splits(self, *, seed: int = 0) -> dict[str, list[dict[str, Any]]]:
+        """Return deterministic `train`, `dev`, `test`, and `anchor` example lists."""
+
+    def render_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:
+        """Render a single task example into a prompt string for `tokenizer`."""
+
+    def extract_reference(self, example: dict[str, Any]) -> str:
+        """Return canonical ground-truth reference string for `example`."""
+
+    def extract_prediction(self, completion: str) -> str | None:
+        """Parse normalized prediction from a model completion, or `None`."""
+
+    def is_correct(self, example: dict[str, Any], completion: str) -> bool:
+        """Return whether `completion` solves `example` accurately."""
+
+    def reward(
+        self,
+        example: dict[str, Any],
+        completion: str,
+        *,
+        truncated: bool = False,
+    ) -> float:
+        """Return deterministic scalar RL reward for `completion`."""
+
+
+def apply_chat_prompt(
+    tokenizer: Any,
+    system_instruction: str,
+    user_content: str,
+) -> str:
+    """Format system + user messages via `apply_chat_prompt` with thinking disabled if supported."""
+    msgs = [
+        {"role": "system", "content": system_instruction},
+        {"role": "user", "content": user_content},
+    ]
+    try:
+        return str(
+            tokenizer.apply_chat_template(
+                msgs,
+                tokenize=False,
+                add_generation_prompt=True,
+                enable_thinking=False,
+            )
+        )
+    except TypeError:
+        return str(
+            tokenizer.apply_chat_template(
+                msgs,
+                tokenize=False,
+                add_generation_prompt=True,
+            )
+        )
+
+
+def count_generated_tokens(
+    comp_ids: list[int],
+    eos_id: int | None,
+    pad_id: int | None,
+) -> tuple[int, bool]:
+    """Count generated tokens up to EOS/pad and detect max-new-tokens truncation."""
+    if not comp_ids:
+        return 0, False
+    for idx, tok_id in enumerate(comp_ids):
+        if eos_id is not None and tok_id == eos_id:
+            return idx + 1, False
+        if pad_id is not None and tok_id == pad_id and pad_id != eos_id:
+            return idx, False
+    return len(comp_ids), True
+
+
+def _load_jsonl(path: Path, prompt_key: str, answer_key: str, prefix: str) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    with path.open(encoding="utf-8") as fh:
+        for i, line in enumerate(fh):
+            line = line.strip()
+            if not line:
+                continue
+            raw = json.loads(line)
+            rows.append(
+                {
+                    "idx": i,
+                    "id": f"{prefix}:{i}",
+                    "question": str(raw[prompt_key]),
+                    "answer": str(raw.get(answer_key, "")),
+                    "meta": {k: v for k, v in raw.items() if k not in {prompt_key, answer_key}},
+                }
+            )
+    return rows
+
+
+class JsonlTask:
+    """Reusable Task implementation backed by local JSONL files and a Python verifier."""
+
+    def __init__(
+        self,
+        *,
+        name: str,
+        train_path: str | Path,
+        test_path: str | Path,
+        verifier: Callable[[dict[str, Any], str], bool],
+        extractor: Callable[[str], str | None] | None = None,
+        system_instruction: str = (
+            "Solve the task accurately and concisely. Follow the requested output format."
+        ),
+        prompt_key: str = "question",
+        answer_key: str = "answer",
+        max_new_tokens: int = 256,
+        dev_size: int = 100,
+        anchor_size: int = 32,
+    ) -> None:
+        self.name = name
+        self.train_path = Path(train_path)
+        self.test_path = Path(test_path)
+        self._verifier = verifier
+        self._extractor = extractor
+        self.system_instruction = system_instruction
+        self.prompt_key = prompt_key
+        self.answer_key = answer_key
+        self.max_new_tokens = max_new_tokens
+        self.dev_size = dev_size
+        self.anchor_size = anchor_size
+
+    def splits(self, *, seed: int = 0) -> dict[str, list[dict[str, Any]]]:
+        train_all = _load_jsonl(self.train_path, self.prompt_key, self.answer_key, "train")
+        test_all = _load_jsonl(self.test_path, self.prompt_key, self.answer_key, "test")
+        if len(train_all) < self.dev_size + self.anchor_size + 1:
+            raise ValueError(
+                f"Train file {self.train_path} has {len(train_all)} rows; need > "
+                f"dev_size ({self.dev_size}) + anchor_size ({self.anchor_size})"
+            )
+        indices = list(range(len(train_all)))
+        random.Random(seed).shuffle(indices)
+        anchor_idx = sorted(indices[: self.anchor_size])
+        dev_idx = sorted(indices[self.anchor_size : self.anchor_size + self.dev_size])
+        train_idx = sorted(indices[self.anchor_size + self.dev_size :])
+        return {
+            "train": [train_all[i] for i in train_idx],
+            "dev": [train_all[i] for i in dev_idx],
+            "anchor": [train_all[i] for i in anchor_idx],
+            "test": test_all,
+        }
+
+    def render_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:
+        return apply_chat_prompt(tokenizer, self.system_instruction, str(example["question"]))
+
+    def extract_reference(self, example: dict[str, Any]) -> str:
+        return str(example.get("answer", ""))
+
+    def extract_prediction(self, completion: str) -> str | None:
+        if self._extractor is not None:
+            return self._extractor(completion)
+        stripped = completion.strip()
+        return stripped if stripped else None
+
+    def is_correct(self, example: dict[str, Any], completion: str) -> bool:
+        return bool(self._verifier(example, completion))
+
+    def reward(
+        self,
+        example: dict[str, Any],
+        completion: str,
+        *,
+        truncated: bool = False,
+    ) -> float:
+        _ = truncated
+        return 1.0 if self.is_correct(example, completion) else 0.0
