@@ -2,10 +2,23 @@
 
 from __future__ import annotations
 
+import importlib.metadata
+import sys
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import torch
+
+
+def runtime_versions() -> dict[str, str | None]:
+    """Return installed runtime versions (Python, torch, transformers, peft, datasets)."""
+    versions: dict[str, str | None] = {"python": sys.version.split()[0]}
+    for pkg in ("torch", "transformers", "peft", "datasets", "safetensors"):
+        try:
+            versions[pkg] = importlib.metadata.version(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            versions[pkg] = None
+    return versions
 
 
 def pick_device_and_dtype() -> tuple[torch.device, torch.dtype]:

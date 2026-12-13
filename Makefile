@@ -34,7 +34,7 @@ clean:
 # Dev/training env checks (see docs/fleet/DEVENV_REPORT.md)
 VENV_PY ?= .venv/bin/python
 
-.PHONY: devenv-check train-baseline train-grpo train-test
+.PHONY: devenv-check train-baseline train-grpo train-test launch-check
 devenv-check:
 	$(VENV_PY) scripts/devenv/check_gsm8k.py
 	$(VENV_PY) scripts/devenv/check_lmstudio.py
@@ -49,3 +49,14 @@ train-baseline:
 
 train-grpo:
 	$(VENV_PY) -m durer.train.grpo --model Qwen/Qwen3-0.6B --adapter-type tinylora --u 13 --rank 8 --steps 100 --out runs/grpo/qwen3-0.6b-tinylora
+
+launch-check:
+	$(CARGO) fmt --all -- --check
+	$(CARGO) clippy --workspace --all-targets -- -D warnings
+	$(CARGO) test --workspace
+	$(CARGO) deny check advisories bans licenses sources
+	.venv/bin/ruff check durer tests scripts
+	.venv/bin/ruff format --check durer tests scripts/ci
+	$(VENV_PY) -m pytest -q -rs
+	$(VENV_PY) -m durer.train.power --p0 0.60 --n 500
+	$(VENV_PY) -m durer.cli loop --config configs/loop_smoke.yaml --dry-run

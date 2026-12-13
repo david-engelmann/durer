@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from durer.tasks import count_generated_tokens, get_task
-from durer.train.device import pick_device_and_dtype, sync_and_free
+from durer.train.device import pick_device_and_dtype, runtime_versions, sync_and_free
 from durer.train.grpo_math import (
     filter_zero_signal_groups,
     group_advantages,
@@ -438,6 +438,7 @@ def run_grpo(
         "adapter_type": adapter_type,
         "device": str(device),
         "dtype": str(dtype),
+        "runtime": runtime_versions(),
         "steps_completed": completed_steps,
         "last_anchor_kl": last_anchor_kl,
         "last_max_logit_shift": last_max_logit_shift,

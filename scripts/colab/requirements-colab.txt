@@ -1,0 +1,6 @@
+# Pinned training stack matching verified local `.venv` versions (Colab preserves CUDA torch)
+transformers==5.27.0
+accelerate==1.16.0
+peft==0.22.0
+datasets==5.2.0
+safetensors==0.8.0

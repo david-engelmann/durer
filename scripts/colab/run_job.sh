@@ -9,8 +9,8 @@ fi
 JOB="$1"
 shift
 
-# Preserve Colab's preinstalled CUDA torch while installing training dependencies.
-pip install -q transformers accelerate peft datasets safetensors
+# Preserve Colab's preinstalled CUDA torch while installing pinned training dependencies.
+pip install -q -r scripts/colab/requirements-colab.txt
 pip install -q -e . --no-deps
 
 nvidia-smi || true

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from durer.tasks import count_generated_tokens, get_task
-from durer.train.device import pick_device_and_dtype, sync_and_free
+from durer.train.device import pick_device_and_dtype, runtime_versions, sync_and_free
 from durer.train.splits import select_split_examples, write_split_manifest
 from durer.train.tinylora_torch import TinyLoRAModel
 
@@ -194,6 +194,7 @@ def evaluate_task(
         "adapter": {"type": adapter_type, "path": resolved_adapter},
         "device": str(device),
         "dtype": str(dtype),
+        "runtime": runtime_versions(),
         "n": n_total,
         "accuracy": n_correct / n_total if n_total else 0.0,
         "wall_s": round(wall_s, 3),
