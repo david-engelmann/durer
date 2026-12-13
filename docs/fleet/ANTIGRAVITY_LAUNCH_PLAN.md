@@ -9,7 +9,10 @@ repo rules in `docs/ROADMAP.md` and `docs/FLEET_HANDOFF.md`, and keep `docs/spec
 
 ## 0. Progress Log (Updated by Antigravity — 2026-12-13)
 
-**Wave A is COMPLETE and verified** (`P1-01`, `P1-02`, `P1-03`, `P1-04`, `P1-05`, `P1-06`, `P1-07`, `P2-01`, `P0-01`, `P0-04`, `P0-02`, `P0-03`, `P1-08`), plus D1 interim (`docs/fleet/TASK_ONBOARDING.md`) and D2 interim (`configs/loop_gsm8k_lora.yaml`). Wave B (`P0-05`, `P1-09` prep, `P2-02`, D3 `--certificate {none,lean}` interim) is next.
+**Wave A and Wave B non-blocked items are COMPLETE and verified**:
+- **Wave A**: `P1-01` (`d679a50`), `P1-07` (`4eca0a5`), `P1-02` (`28b7c94`/`482fd5f`/`33666be`), `P1-03` (`a6fd3b1`), `P1-04` (`60c9718`/`0b21679`), `P1-05` (`e10b256`), `P1-06` (`82b71b9`/`c012f85`), `P2-01` (`afe6633`), `P0-01` (`19187e5`), `P0-04` (`603e6b1`), `P0-02` (`7d37060`), `P0-03` (`60239ea`), `P1-08` (`096c107`), plus D1 interim (`docs/fleet/TASK_ONBOARDING.md`) and D2 interim (`configs/loop_gsm8k_lora.yaml`).
+- **Wave B**: `P0-05` (`75e35f0`), D3 flagged interim (`32acfef` — `durer/train/certificate.py` + `--certificate {none,lean}`), `P1-09` prep (`df4f9d2` — `tests/test_vllm_contract.py` + `scripts/smoke/linux_vllm_smoke.sh`), and `P2-02` (`8484007` — pinned `scripts/colab/requirements-colab.txt`, `runtime_versions()`, `make launch-check`).
+- **Still waiting on Decisions D1, D2, D3** (no guessing): live team task training + promotion (`L1`, `PR-021`), live Linux `>= 6.7` + GPU host `vLLM` smoke run (`P1-09` execution), and Lean CI decision (`P0-06` / `P1-10` / final `P1-08` wording).
 
 ### Four Pre-Verified Details
 1. **`getrandom 0.4` `fill` signature**: Verified in `getrandom-0.4.4/src/lib.rs:88`: `pub fn fill(dest: &mut [u8]) -> Result<(), Error>`. Updated `daemon/durer/Cargo.toml` (`getrandom = "0.4"`) and `daemon/durer/src/witness.rs:66` (`getrandom::fill(&mut seed)`).
@@ -133,28 +136,27 @@ small commit per item, update `docs/ROADMAP.md` status only when the acceptance 
 ### Wave B: after Wave A, still no decisions needed
 
 #### P0-05: signed receipts for adapters (design and code)
-- Why: REQ-005 requires attested commits, but PR-018 is open and the Ring-1 signers only cover numeric `CommitEnvelope` deltas for FP32 null-space edits, not the TinyLoRA or LoRA adapters training produces.
-- Files: new `docs/specs/ADR/ADR-0009-adapter-attestation.md` (follow the ADR process), `durer/prover_agent/witness_signer.py`, `durer/sync_plugins/vllm_lora_receipt_resolver.py`, `daemon/durer-commitd/src/*.rs`, `durer/cli.py`, tests in `tests/test_e2e_phase1_commit.py` style.
-- Steps: define what is signed: BLAKE3 of the adapter files, base model id and revision, task id, eval manifest hash, promotion.json hash, measured KL and logit shift, certificate hash. Have the loop send that envelope to `durer-commitd`, which verifies and writes the Merkle ledger entry and `.receipt.sig`; make `durer verify-receipt` accept adapter directories. Keep Ring 2/3 without key access.
-- Acceptance: end-to-end test: train tiny adapter (dry-run fake), promote, receipt written, `durer verify-receipt` passes; flipping one byte in the adapter or in `promotion.json` fails verification; `cargo test --workspace` and `pytest` green.
-- Depends on: P0-03, P1-07. Design of the attested fields may need David's review (see D3).
+- **Status: DONE** (`75e35f0`)
+- Why: REQ-005 requires attested commits, but PR-018 was open and Ring-1 signers only covered numeric `CommitEnvelope` deltas.
+- Files: `docs/specs/ADR/ADR-0009-adapter-attestation.md`, `durer/sync_plugins/adapter_attestation.py`, `durer/sync_plugins/__init__.py`, `durer/cli.py` (`--adapter-dir` + `--promotion` + `--certificate`), `durer/loop/runner.py`, `tests/test_adapter_receipts.py`, `tests/test_loop.py`.
+- Acceptance output: `tests/test_adapter_receipts.py::test_e2e_loop_promotes_commits_and_verifies_adapter_receipt_with_tamper_checks` PASSED — promotes adapter in `durer loop --dry-run`, builds `attestation.json`, submits dual-witnessed commit over AF_UNIX to compiled `durer-commitd` (`committed_version: 1`), `durer verify-receipt --adapter-dir` passes (`"status": "verified"`), flipping 1 byte in `tinylora.json` or `promotion.json` exits `1` (`ReceiptVerificationError`). Ring 2/3 never receives signing keys.
+- Depends on: P0-03, P1-07.
 
 #### P1-09: serving sync against real vLLM
-- Why: `durer-commitd` is only tested against `daemon/durer-commitd/src/mock_vllm.rs`; the real vLLM `/pause`, `/resume` and LoRA load endpoints are unverified. PR-003 (Linux kernel >= 6.7, Landlock ABI >= 4, GPU) is open.
-- Steps: write the Linux smoke script and a contract test that replays recorded real vLLM responses; run on a Linux GPU host when David provides one.
-- Acceptance: a recorded run log committed under `docs/fleet/` showing pause, load, verify, resume against a real vLLM, plus `durer-sandbox self-check` passing on Linux.
+- **Status: PREP DONE (`df4f9d2`); LIVE GPU EXECUTION BLOCKED ON D2 HOST**
+- Files: `tests/test_vllm_contract.py`, `scripts/smoke/linux_vllm_smoke.sh`.
+- Acceptance output so far: `tests/test_vllm_contract.py::test_commitd_vllm_http_contract_clean_commit_and_fail_closed_rollback` PASSED (`1.26 s`) — verifies compiled `durer-commitd` exact HTTP sequence `/pause -> /v1/load_lora_adapter -> /rollback_weights -> /resume` on injected HTTP 500 (`SYNC_FAILED_ROLLED_BACK`, version stays `0`), and `/pause -> /v1/load_lora_adapter -> /resume` on clean cycle (`committed_version: 1`, `DurerLoRAReceiptResolver` resolves staged payload). Ready to run `scripts/smoke/linux_vllm_smoke.sh` once a Linux `>= 6.7` GPU host with vLLM is available.
 - Depends on: P0-05; needs a Linux GPU host (D2 budget).
 
 #### P1-10: prover agent backend
-- Why: `durer/prover_agent/pantograph_mcts.py` defines Protocols only; Loogle premises are a hardcoded tuple in `lsp_mcp_loogle.py`.
+- **Status: BLOCKED ON D3 / P0-06**
 - Steps: only do this after D3 says the formal path stays. Implement a real `LeanTacticEnv` around the chosen Lean REPL or Pantograph, behind an optional extra, with an integration test that skips cleanly when Lean is absent.
 - Depends on: D3, P0-06.
 
 #### P2-02: misc polish
-- `scripts/colab/run_job.sh` installs `transformers accelerate peft datasets safetensors` unpinned; pin them to the versions in a lock file so Colab matches local runs (Colab torch 2.14.1+cu130 vs local 2.7.1 explains part of the MPS/CUDA gap).
-- `durer/train/device.py`: record device, dtype, torch and transformers versions in every `summary.json` and eval output.
-- Add a `make launch-check` target that runs everything in section 6.
-- Remove or fix `scripts/devenv/check_lmstudio.py` assumptions only if the judge backend changes (see D1).
+- **Status: DONE** (`8484007`)
+- Files: `scripts/colab/requirements-colab.txt` (`transformers==5.27.0`, `accelerate==1.16.0`, `peft==0.22.0`, `datasets==5.2.0`, `safetensors==0.8.0`), `scripts/colab/run_job.sh`, `durer/train/device.py` (`runtime_versions()`), `durer/train/eval_gsm8k.py`, `durer/train/grpo.py`, `Makefile` (`launch-check`), `tests/test_train_pure.py`.
+- Acceptance output: `make launch-check` exited `0` (`cargo fmt`, `clippy -D warnings`, `15` Rust tests + `1` doctest, `cargo deny check advisories bans licenses sources`, `ruff check/format` 78 files, `pytest -q -rs` `54 passed`, `durer.train.power --p0 0.60 --n 500`, `durer loop --config configs/loop_smoke.yaml --dry-run`). Note: `scripts/devenv/check_lmstudio.py` left untouched pending D1 judge decision.
 
 ## 5. Blocked on decisions (sent to DaveDogg and the Maintainer, pending as of 2026-12-13 09:10 EST)
 
@@ -174,7 +176,7 @@ None of these have an answer yet. Do not guess; build what is safe behind flags 
 - Facts (all from `formal_lean/DurerVerify/`, checked against the pinned sources in `formal_lean/.lake/packages`, nothing compiled): `Challenge.lean` has two `sorry` theorems; it declares `axiom CurrentEnvelope : CommitEnvelope 1 1 1` and 1x1 candidate matrices, so a proof would say nothing about real weights; `import TorchLean.Verify` has no such module in the pinned TorchLean (41562cf), `TorchLean.frobeniusDiffIEEE32` and `TorchLean.addMat32` match nothing in any pinned package, and `Matrix.spectralNorm` is not a Mathlib v4.36.0 matrix norm (only a field-extension `spectralNorm` exists); `formal_lean/comparator.json` points at `DurerVerify.Solution`, which does not exist, and lists kernels (`con-leche`, `con-ron`) I could not confirm exist; the Python gate never calls Lean.
 - Option A (keep the claim): per-candidate certificate. Prove general lemmas in Lean once (spectral cap, logit-shift to KL bound, null-space bound using real Mathlib names such as the matrix L2 operator norm), then for each candidate generate a `Solution.lean` containing the concrete measured numbers (rational bounds from the measured max logit shift, KL, spectral norm) and a small decidable check against the envelope. CI builds it with the Mathlib cache and fails on `sorryAx` or custom axioms.
 - Option B (drop the claim): remove `Challenge.lean` obligations that cannot be proven, delete "proof-carrying" and "Lean gate" claims for adapters from README, roadmap, PyPI description and CHANGELOG, keep the statistical gate plus signed receipts, and keep the pure-math lemma files that do compile (`ModularLipschitz.lean`) as a documented side result.
-- Meanwhile (build behind a flag, `--certificate {none,lean}`, default `none`): (1) a measurement module that outputs the exact numbers a certificate needs (spectral norm of each delta, max logit shift, KL, null-space residual) as JSON, useful for both options; (2) a `Solution.lean` generator that writes a file from those numbers, with a unit test on the generated text; (3) a Lean CI job (P0-06) that at minimum builds `ModularLipschitz.lean` and the generated file; (4) make the README status line say "statistical gate active, Lean certificate experimental" until D3 is decided.
+- Meanwhile (implemented in `32acfef`): flagged `--certificate {none,lean}` (default `none`) backed by `durer/train/certificate.py` (`measure_certificate_metrics` -> `certificate_metrics.json`, `generate_solution_lean` -> static-gate-passing `Solution.lean` over `ℚ` verified by `tests/test_certificate.py`), README/ROADMAP status `"statistical gate active, Lean certificate experimental (pending D3)"`. Lean CI job (`P0-06`) waits for D3 decision.
 - Unblocks: L3, L4 wording, P1-10.
 
 ### P0-06: Lean certificate in CI (starts as flagged work, finishes after D3)

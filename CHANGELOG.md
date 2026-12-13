@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deterministic split manifests (`durer/train/splits.py`), McNemar power/MDE calculator (`durer/train/power.py`), multi-seed aggregation (`durer/train/multiseed.py`), shared live anchor-KL + max-logit-shift measurement (`durer/train/kl.py`), and `durer loop` unattended orchestrator (`durer/loop/`) with `configs/loop_smoke.yaml` and `configs/loop_gsm8k_lora.yaml`.
 - Container forbidden-path scanner (`scripts/ci/scan_image_forbidden.py`) enforced in CI alongside SHA-pinned actions, `macos-latest` + `ubuntu-latest` matrix, CPU-torch zero-skip tests, `cargo deny check advisories bans licenses sources`, and `pip-audit`.
 - Direct `TST-001`..`TST-018` traceability assertion across Rust & Python tests in `tests/test_spec_traceability.py`.
+- Trained adapter directory attestation & Ring-0 commit receipts (`ADR-0009`, `durer/sync_plugins/adapter_attestation.py`, `durer verify-receipt --adapter-dir`).
+- Flagged D3 interim `--certificate {none,lean}` metrics extractor and rational `Solution.lean` generator (`durer/train/certificate.py`), `durer-commitd` vLLM HTTP contract tests (`tests/test_vllm_contract.py`), Linux GPU smoke script (`scripts/smoke/linux_vllm_smoke.sh`), pinned Colab requirements (`scripts/colab/requirements-colab.txt`), `runtime_versions()` telemetry, and `make launch-check`.
 
 ### Changed / Fixed
 - Bumped `getrandom` to `0.4` (`getrandom::fill`), upgraded `ed25519-dalek` to `3.0.0` (resolving `RUSTSEC-2026-0620`), switched `verify_hex` to `verify_strict` against small-order / non-canonical signatures, and merged/closed all Dependabot PRs.
