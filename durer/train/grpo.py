@@ -20,6 +20,7 @@ from durer.train.grpo_math import (
     group_advantages,
     token_level_pg_loss_weights,
 )
+from durer.train.splits import write_split_manifest
 from durer.train.tinylora_torch import DEFAULT_TINYLORA_TARGETS, TinyLoRAModel
 
 
@@ -270,7 +271,12 @@ def run_grpo(
     elif lr_decay != "none":
         raise ValueError(f"Unsupported lr_decay: {lr_decay!r}")
 
-    all_splits = task.splits(seed=seed)
+    manifest: dict[str, Any] | None = None
+    if hasattr(task, "split_manifest_and_splits"):
+        manifest, all_splits = task.split_manifest_and_splits(seed=seed)
+        write_split_manifest(manifest, out_root / "split_manifest.json")
+    else:
+        all_splits = task.splits(seed=seed)
     train_examples = all_splits["train"]
     anchor_examples = all_splits["anchor"][:32]
     anchor_batches = _prepare_anchor_cache(
@@ -543,6 +549,7 @@ def run_grpo(
         "dtype": str(dtype),
         "steps_completed": completed_steps,
         "last_anchor_kl": last_anchor_kl,
+        "manifest_sha256": manifest["manifest_sha256"] if manifest is not None else None,
         "wall_s": round(time.time() - run_t0, 2),
         "final_dir": str(final_dir),
     }
