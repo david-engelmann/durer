@@ -1,0 +1,36 @@
+# Smallest end-to-end M3 Max MPS smoke configuration for `durer loop` (< 10 min)
+run_id: smoke_qwen3_0_6b
+out_root: runs/loop
+model: Qwen/Qwen3-0.6B
+task: gsm8k
+adapter_type: tinylora
+rounds: 1
+seed: 0
+dev_limit: 20
+test_limit: 20
+anchor_size: 8
+eval_batch_size: 20
+eval_max_new_tokens: 128
+max_wall_min: 9.0
+certificate: none
+eval_test_on_non_improvement: false
+
+train:
+  u: 13
+  rank: 8
+  lr: 0.001
+  steps: 2
+  prompts_per_step: 2
+  group_size: 2
+  max_new_tokens: 128
+  micro_batch: 4
+  kl_every: 2
+  kl_beta: 0.0
+  lr_decay: none
+  save_every: 2
+
+gate:
+  z_threshold: 2.0
+  kl_budget: 0.003362
+  min_n: 20
+  anchor_max_new_tokens: 32

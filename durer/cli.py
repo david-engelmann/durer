@@ -39,6 +39,18 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--cas-dir", type=Path, required=True, help="CAS directory path")
     verify_parser.add_argument("--lora-name", required=True, help="Adapter identifier")
     verify_parser.add_argument("--model", default="Qwen/Qwen3-8B", help="Target model identifier")
+
+    loop_parser = sub.add_parser(
+        "loop",
+        help="Run unattended eval/train/KL-gate/promotion orchestration loop",
+    )
+    loop_parser.add_argument("--config", type=Path, required=True, help="Loop YAML configuration")
+    loop_parser.add_argument("--resume", action="store_true", help="Resume from ledger.jsonl")
+    loop_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Run offline synthetic dry-run without GPU/HF downloads",
+    )
     return parser
 
 
@@ -91,6 +103,16 @@ def main(argv: list[str] | None = None) -> int:
                 indent=2,
             )
         )
+        return 0
+
+    if args.command == "loop":
+        from durer.loop import run_loop
+
+        if not args.config.is_file():
+            print(f"config not found: {args.config}", file=sys.stderr)
+            return 2
+        summary = run_loop(args.config, resume=args.resume, dry_run=args.dry_run)
+        print(json.dumps(summary, indent=2))
         return 0
 
     parser.print_help()

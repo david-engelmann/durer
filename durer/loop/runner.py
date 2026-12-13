@@ -1,0 +1,630 @@
+"""Unattended outer RSI orchestration loop (`durer loop`) with strict split isolation."""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from durer.loop.state import LoopLedger
+from durer.tasks import SyntheticArithmeticTask, get_task
+from durer.train.eval_gsm8k import evaluate_task
+from durer.train.gate import DEFAULT_KL_BUDGET, promotion_decision
+from durer.train.grpo import run_grpo
+from durer.train.kl import measure_adapter_anchor_kl
+from durer.train.select_checkpoint import final_info, select_checkpoint
+from durer.train.splits import select_split_examples, write_split_manifest
+
+
+def _budget_remaining_min(t0: float, max_wall_min: float | None) -> float | None:
+    if max_wall_min is None:
+        return None
+    return max(0.0, float(max_wall_min) - (time.time() - t0) / 60.0)
+
+
+def _write_eval_artifacts(
+    out_dir: Path,
+    rows: list[dict[str, Any]],
+    *,
+    summary: dict[str, Any],
+) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    eval_path = out_dir / "eval.jsonl"
+    eval_path.write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n",
+        encoding="utf-8",
+    )
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    return eval_path
+
+
+def _dry_run_eval_rows(
+    examples: list[dict[str, Any]],
+    *,
+    accuracy: float,
+    model_id: str,
+    task_name: str,
+    split: str,
+    out_dir: Path,
+) -> tuple[dict[str, Any], Path]:
+    n = len(examples)
+    n_correct = round(max(0.0, min(1.0, accuracy)) * n)
+    rows: list[dict[str, Any]] = []
+    for pos, ex in enumerate(examples):
+        ok = pos < n_correct
+        rows.append(
+            {
+                "idx": int(ex["idx"]),
+                "id": ex.get("id", f"{split}:{ex['idx']}"),
+                "question": ex["question"],
+                "reference": "0",
+                "completion": "#### 0" if ok else "#### -1",
+                "pred": "0" if ok else "-1",
+                "correct": ok,
+                "n_tokens": 4,
+                "truncated": False,
+            }
+        )
+    summary = {
+        "task": task_name,
+        "model": model_id,
+        "device": "dry_run",
+        "dtype": "none",
+        "n": n,
+        "accuracy": n_correct / n if n else 0.0,
+        "split": split,
+    }
+    eval_path = _write_eval_artifacts(out_dir, rows, summary=summary)
+    return summary, eval_path
+
+
+def _dry_run_train(
+    train_dir: Path,
+    *,
+    kl_val: float,
+    steps: int,
+) -> Path:
+    train_dir.mkdir(parents=True, exist_ok=True)
+    step_dir = train_dir / f"step_{steps:04d}"
+    step_dir.mkdir(parents=True, exist_ok=True)
+    (step_dir / "tinylora.json").write_text(
+        json.dumps({"u": 4, "rank": 2, "v": [0.01, -0.01, 0.0, 0.02]}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    final_dir = train_dir / "final"
+    final_dir.mkdir(parents=True, exist_ok=True)
+    (final_dir / "tinylora.json").write_text(
+        (step_dir / "tinylora.json").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    metrics_rows = [
+        {"step": s, "reward_mean": 0.5, "anchor_kl": kl_val, "max_logit_shift": 0.01}
+        for s in range(1, steps + 1)
+    ]
+    (train_dir / "metrics.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in metrics_rows) + "\n",
+        encoding="utf-8",
+    )
+    (train_dir / "summary.json").write_text(
+        json.dumps(
+            {
+                "steps_completed": steps,
+                "last_anchor_kl": kl_val,
+                "last_max_logit_shift": 0.01,
+                "final_dir": str(final_dir),
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return train_dir
+
+
+def run_loop(
+    config_path: str | Path,
+    *,
+    resume: bool = False,
+    dry_run: bool = False,
+    fail_after_stage: str | None = None,
+) -> dict[str, Any]:
+    """Execute bounded RSI loop with ledger persistence, `--resume`, and test-split isolation."""
+    cfg_path = Path(config_path)
+    cfg: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+
+    run_id = str(cfg.get("run_id") or cfg_path.stem)
+    out_root = Path(cfg.get("out_root", "runs/loop")) / run_id
+    out_root.mkdir(parents=True, exist_ok=True)
+    ledger = LoopLedger(out_root / "ledger.jsonl")
+    completed = ledger.completed_map() if resume else {}
+
+    model_id = str(cfg.get("model", "Qwen/Qwen3-0.6B"))
+    task_name = str(cfg.get("task", "gsm8k"))
+    adapter_type = str(cfg.get("adapter_type", "tinylora"))
+    rounds = int(cfg.get("rounds", 1))
+    seed = int(cfg.get("seed", 0))
+    dev_limit = cfg.get("dev_limit")
+    test_limit = cfg.get("test_limit")
+    anchor_size = int(cfg.get("anchor_size", 32))
+    eval_batch_size = int(cfg.get("eval_batch_size", 16))
+    eval_max_new_tokens = cfg.get("eval_max_new_tokens")
+    max_wall_min = cfg.get("max_wall_min")
+    if max_wall_min is not None:
+        max_wall_min = float(max_wall_min)
+    eval_test_on_non_improvement = bool(cfg.get("eval_test_on_non_improvement", False))
+    certificate_mode = str(cfg.get("certificate", "none"))
+    if certificate_mode not in {"none", "lean"}:
+        raise ValueError(f"Unsupported certificate mode: {certificate_mode!r}")
+
+    train_cfg: dict[str, Any] = dict(cfg.get("train", {}))
+    gate_cfg: dict[str, Any] = dict(cfg.get("gate", {}))
+    kl_budget = float(gate_cfg.get("kl_budget", DEFAULT_KL_BUDGET))
+    z_threshold = float(gate_cfg.get("z_threshold", 2.0))
+    min_n = int(gate_cfg.get("min_n", 30))
+    gate_anchor_max_new_tokens = int(gate_cfg.get("anchor_max_new_tokens", 64))
+
+    if dry_run:
+        task: Any = SyntheticArithmeticTask(
+            train_size=120,
+            dev_size=max(int(dev_limit or 40), 40),
+            anchor_size=max(anchor_size, 8),
+            test_size=max(int(test_limit or 40), 40),
+        )
+        effective_task_name = task.name
+    else:
+        task = get_task(task_name)
+        effective_task_name = task.name
+
+    t0 = time.time()
+    active_adapter_path: str | None = cfg.get("init_adapter")
+    active_adapter_type: str = adapter_type if active_adapter_path else "none"
+    if resume:
+        for (r_idx, st_name), entry in sorted(completed.items()):
+            if st_name == "promote_base" and entry.get("artifacts", {}).get("active_adapter_path"):
+                active_adapter_path = str(entry["artifacts"]["active_adapter_path"])
+                active_adapter_type = str(
+                    entry["artifacts"].get("active_adapter_type", adapter_type)
+                )
+                _ = r_idx
+
+    round_summaries: list[dict[str, Any]] = []
+
+    for round_idx in range(1, rounds + 1):
+        rem_min = _budget_remaining_min(t0, max_wall_min)
+        if rem_min is not None and rem_min <= 0.0 and not dry_run:
+            ledger.record(
+                round_idx,
+                "budget_stop",
+                status="stopped",
+                metrics={"elapsed_min": round((time.time() - t0) / 60.0, 2)},
+            )
+            break
+
+        round_dir = out_root / f"round_{round_idx:02d}"
+        round_dir.mkdir(parents=True, exist_ok=True)
+        round_seed = seed + round_idx - 1
+
+        def _maybe_crash(stage_name: str) -> None:
+            if fail_after_stage == stage_name:
+                raise RuntimeError(f"Simulated crash after stage {stage_name!r}")
+
+        # 1. split_manifest (test split NOT loaded until dev check passes; manifest IDs only)
+        if (round_idx, "split_manifest") in completed:
+            manifest_entry = completed[(round_idx, "split_manifest")]
+            manifest_path = Path(manifest_entry["artifacts"]["manifest_path"])
+            all_splits = task.splits(seed=round_seed)
+            manifest_sha = manifest_entry["metrics"].get("manifest_sha256")
+        else:
+            if hasattr(task, "split_manifest_and_splits"):
+                try:
+                    manifest, all_splits = task.split_manifest_and_splits(
+                        seed=round_seed,
+                        anchor_size=anchor_size,
+                    )
+                except TypeError:
+                    manifest, all_splits = task.split_manifest_and_splits(seed=round_seed)
+            else:
+                all_splits = task.splits(seed=round_seed)
+                manifest = {"task": effective_task_name, "manifest_sha256": None}
+            manifest_path = write_split_manifest(manifest, round_dir / "split_manifest.json")
+            manifest_sha = manifest.get("manifest_sha256")
+            ledger.record(
+                round_idx,
+                "split_manifest",
+                metrics={"manifest_sha256": manifest_sha},
+                artifacts={"manifest_path": str(manifest_path)},
+            )
+        _maybe_crash("split_manifest")
+
+        # 2. base_dev_eval
+        dev_eval_limit = int(dev_limit) if dev_limit is not None else None
+        if (round_idx, "base_dev_eval") in completed:
+            e = completed[(round_idx, "base_dev_eval")]
+            base_dev_acc = float(e["metrics"]["accuracy"])
+        else:
+            if dry_run:
+                dev_examples = select_split_examples(
+                    all_splits["dev"], limit=dev_eval_limit, seed=round_seed
+                )
+                base_dev_acc = float(cfg.get("dry_run_base_acc", 0.50))
+                base_dev_sum, base_dev_path = _dry_run_eval_rows(
+                    dev_examples,
+                    accuracy=base_dev_acc,
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    split="dev",
+                    out_dir=round_dir / "base_dev",
+                )
+            else:
+                base_dev_sum = evaluate_task(
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    adapter_type=active_adapter_type,
+                    adapter_path=active_adapter_path,
+                    split="dev",
+                    limit=dev_eval_limit,
+                    seed=round_seed,
+                    batch_size=eval_batch_size,
+                    max_new_tokens=eval_max_new_tokens,
+                    out_dir=round_dir / "base_dev",
+                    resume=resume,
+                )
+                base_dev_path = round_dir / "base_dev" / "eval.jsonl"
+            base_dev_acc = float(base_dev_sum["accuracy"])
+            ledger.record(
+                round_idx,
+                "base_dev_eval",
+                metrics={"accuracy": base_dev_acc, "n": base_dev_sum["n"]},
+                artifacts={"eval_jsonl": str(base_dev_path)},
+            )
+        _maybe_crash("base_dev_eval")
+
+        # 3. train
+        train_dir = round_dir / "train"
+        if (round_idx, "train") in completed:
+            train_sum = completed[(round_idx, "train")]["metrics"]
+        else:
+            if dry_run:
+                dry_kl = float(cfg.get("dry_run_kl", 0.001))
+                steps = int(train_cfg.get("steps", 2))
+                _dry_run_train(train_dir, kl_val=dry_kl, steps=steps)
+                train_sum = {"steps_completed": steps, "last_anchor_kl": dry_kl}
+            else:
+                rem_train_min = _budget_remaining_min(t0, max_wall_min)
+                train_sum = run_grpo(
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    adapter_type=adapter_type,
+                    u=int(train_cfg.get("u", 13)),
+                    rank=int(train_cfg.get("rank", 8)),
+                    lr=float(train_cfg.get("lr", 1e-3)),
+                    steps=int(train_cfg.get("steps", 10)),
+                    prompts_per_step=int(train_cfg.get("prompts_per_step", 4)),
+                    group_size=int(train_cfg.get("group_size", 4)),
+                    max_new_tokens=int(train_cfg.get("max_new_tokens", 128)),
+                    micro_batch=int(train_cfg.get("micro_batch", 4)),
+                    kl_every=int(train_cfg.get("kl_every", 5)),
+                    kl_beta=float(train_cfg.get("kl_beta", 0.0)),
+                    lr_decay=str(train_cfg.get("lr_decay", "none")),
+                    save_every=int(train_cfg.get("save_every", 5)),
+                    seed=int(train_cfg.get("seed", round_seed)),
+                    max_wall_min=rem_train_min,
+                    out_dir=train_dir,
+                    init_adapter=active_adapter_path,
+                    resume=resume,
+                )
+            ledger.record(
+                round_idx,
+                "train",
+                metrics={
+                    "steps_completed": train_sum.get("steps_completed"),
+                    "last_anchor_kl": train_sum.get("last_anchor_kl"),
+                },
+                artifacts={"train_dir": str(train_dir)},
+            )
+        _maybe_crash("train")
+
+        # 4. select_checkpoint
+        if (round_idx, "select_checkpoint") in completed:
+            sel_art = completed[(round_idx, "select_checkpoint")]["artifacts"]
+            cand_adapter_path = str(sel_art["adapter_dir"])
+        else:
+            sel = select_checkpoint(train_dir, kl_budget=kl_budget)
+            if sel is not None:
+                cand_adapter_path = str(sel["adapter_dir"])
+                sel_step = sel["step"]
+                sel_kl = sel["anchor_kl"]
+            else:
+                fin = final_info(train_dir)
+                cand_adapter_path = str(fin["adapter_dir"])
+                sel_step = "final"
+                sel_kl = fin["anchor_kl"]
+            ledger.record(
+                round_idx,
+                "select_checkpoint",
+                metrics={"step": sel_step, "train_anchor_kl": sel_kl},
+                artifacts={"adapter_dir": cand_adapter_path},
+            )
+        _maybe_crash("select_checkpoint")
+
+        # 5. cand_dev_eval
+        if (round_idx, "cand_dev_eval") in completed:
+            cand_dev_acc = float(completed[(round_idx, "cand_dev_eval")]["metrics"]["accuracy"])
+        else:
+            if dry_run:
+                dev_examples = select_split_examples(
+                    all_splits["dev"], limit=dev_eval_limit, seed=round_seed
+                )
+                dev_gain = float(cfg.get("dry_run_dev_gain", 0.15))
+                base_dev_acc_ref = float(cfg.get("dry_run_base_acc", 0.50))
+                cand_dev_sum, cand_dev_path = _dry_run_eval_rows(
+                    dev_examples,
+                    accuracy=base_dev_acc_ref + dev_gain,
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    split="dev",
+                    out_dir=round_dir / "cand_dev",
+                )
+            else:
+                cand_dev_sum = evaluate_task(
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    adapter_type=adapter_type,
+                    adapter_path=cand_adapter_path,
+                    split="dev",
+                    limit=dev_eval_limit,
+                    seed=round_seed,
+                    batch_size=eval_batch_size,
+                    max_new_tokens=eval_max_new_tokens,
+                    out_dir=round_dir / "cand_dev",
+                    resume=resume,
+                )
+                cand_dev_path = round_dir / "cand_dev" / "eval.jsonl"
+            cand_dev_acc = float(cand_dev_sum["accuracy"])
+            ledger.record(
+                round_idx,
+                "cand_dev_eval",
+                metrics={"accuracy": cand_dev_acc, "n": cand_dev_sum["n"]},
+                artifacts={"eval_jsonl": str(cand_dev_path)},
+            )
+        _maybe_crash("cand_dev_eval")
+
+        dev_improved = cand_dev_acc > base_dev_acc
+        if not dev_improved and not eval_test_on_non_improvement:
+            if (round_idx, "round_complete") not in completed:
+                ledger.record(
+                    round_idx,
+                    "round_complete",
+                    status="skipped_test_dev_not_improved",
+                    metrics={"base_dev_acc": base_dev_acc, "cand_dev_acc": cand_dev_acc},
+                )
+            round_summaries.append(
+                {
+                    "round": round_idx,
+                    "base_dev_acc": base_dev_acc,
+                    "cand_dev_acc": cand_dev_acc,
+                    "test_evaluated": False,
+                    "promoted": False,
+                }
+            )
+            continue
+
+        # 6. base_test_eval (only reached after dev gate passes)
+        test_eval_limit = int(test_limit) if test_limit is not None else None
+        if (round_idx, "base_test_eval") in completed:
+            base_test_path = Path(
+                completed[(round_idx, "base_test_eval")]["artifacts"]["eval_jsonl"]
+            )
+            base_test_acc = float(completed[(round_idx, "base_test_eval")]["metrics"]["accuracy"])
+        else:
+            if dry_run:
+                test_examples = select_split_examples(
+                    all_splits["test"], limit=test_eval_limit, seed=round_seed
+                )
+                base_test_sum, base_test_path = _dry_run_eval_rows(
+                    test_examples,
+                    accuracy=float(cfg.get("dry_run_base_acc", 0.50)),
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    split="test",
+                    out_dir=round_dir / "base_test",
+                )
+            else:
+                base_test_sum = evaluate_task(
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    adapter_type=active_adapter_type,
+                    adapter_path=active_adapter_path,
+                    split="test",
+                    limit=test_eval_limit,
+                    seed=round_seed,
+                    batch_size=eval_batch_size,
+                    max_new_tokens=eval_max_new_tokens,
+                    out_dir=round_dir / "base_test",
+                    resume=resume,
+                )
+                base_test_path = round_dir / "base_test" / "eval.jsonl"
+            base_test_acc = float(base_test_sum["accuracy"])
+            ledger.record(
+                round_idx,
+                "base_test_eval",
+                metrics={"accuracy": base_test_acc, "n": base_test_sum["n"]},
+                artifacts={"eval_jsonl": str(base_test_path)},
+            )
+        _maybe_crash("base_test_eval")
+
+        # 7. cand_test_eval
+        if (round_idx, "cand_test_eval") in completed:
+            cand_test_path = Path(
+                completed[(round_idx, "cand_test_eval")]["artifacts"]["eval_jsonl"]
+            )
+            cand_test_acc = float(completed[(round_idx, "cand_test_eval")]["metrics"]["accuracy"])
+        else:
+            if dry_run:
+                test_examples = select_split_examples(
+                    all_splits["test"], limit=test_eval_limit, seed=round_seed
+                )
+                test_gain = float(cfg.get("dry_run_test_gain", 0.25))
+                base_acc_ref = float(cfg.get("dry_run_base_acc", 0.50))
+                cand_test_sum, cand_test_path = _dry_run_eval_rows(
+                    test_examples,
+                    accuracy=base_acc_ref + test_gain,
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    split="test",
+                    out_dir=round_dir / "cand_test",
+                )
+            else:
+                cand_test_sum = evaluate_task(
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    adapter_type=adapter_type,
+                    adapter_path=cand_adapter_path,
+                    split="test",
+                    limit=test_eval_limit,
+                    seed=round_seed,
+                    batch_size=eval_batch_size,
+                    max_new_tokens=eval_max_new_tokens,
+                    out_dir=round_dir / "cand_test",
+                    resume=resume,
+                )
+                cand_test_path = round_dir / "cand_test" / "eval.jsonl"
+            cand_test_acc = float(cand_test_sum["accuracy"])
+            ledger.record(
+                round_idx,
+                "cand_test_eval",
+                metrics={"accuracy": cand_test_acc, "n": cand_test_sum["n"]},
+                artifacts={"eval_jsonl": str(cand_test_path)},
+            )
+        _maybe_crash("cand_test_eval")
+
+        # 8. gate (measures anchor KL directly inside the gate)
+        promotion_path = round_dir / "cand_test" / "promotion.json"
+        if (round_idx, "gate") in completed:
+            gate_res = json.loads(promotion_path.read_text(encoding="utf-8"))
+        else:
+            if dry_run:
+                measured_kl = float(cfg.get("dry_run_kl", 0.001))
+                measured_shift: float | None = 0.02
+                kl_source = "dry_run_fake"
+            else:
+                kl_stats = measure_adapter_anchor_kl(
+                    model_id=model_id,
+                    adapter_type=adapter_type,
+                    adapter_path=cand_adapter_path,
+                    task_name=effective_task_name,
+                    anchor_limit=min(anchor_size, 32),
+                    max_new_tokens=gate_anchor_max_new_tokens,
+                    micro_batch=int(train_cfg.get("micro_batch", 4)),
+                    seed=round_seed,
+                )
+                measured_kl = float(kl_stats["anchor_kl"])
+                measured_shift = float(kl_stats["max_logit_shift"])
+                kl_source = "measured"
+
+            gate_res = promotion_decision(
+                base_test_path,
+                cand_test_path,
+                anchor_kl=measured_kl,
+                max_logit_shift=measured_shift,
+                anchor_kl_source=kl_source,
+                z_threshold=z_threshold,
+                kl_budget=kl_budget,
+                min_n=min_n,
+            )
+            gate_res["task"] = effective_task_name
+            gate_res["manifest_sha256"] = manifest_sha
+            promotion_path.write_text(json.dumps(gate_res, indent=2) + "\n", encoding="utf-8")
+            ledger.record(
+                round_idx,
+                "gate",
+                metrics={
+                    "promote": gate_res["promote"],
+                    "delta": gate_res["delta"],
+                    "z": gate_res["z"],
+                    "mcnemar_p": gate_res["mcnemar_p"],
+                    "anchor_kl": gate_res["anchor_kl"],
+                    "anchor_kl_source": gate_res["anchor_kl_source"],
+                },
+                artifacts={"promotion_json": str(promotion_path)},
+            )
+        _maybe_crash("gate")
+
+        promoted = bool(gate_res.get("promote", False))
+
+        # 9. certificate & 10. promote_base (only when promoted)
+        if promoted:
+            if (round_idx, "certificate") not in completed:
+                cert_path = round_dir / "certificate.json"
+                cert_payload = {
+                    "mode": certificate_mode,
+                    "status": "none" if certificate_mode == "none" else "pending_lean_build",
+                    "measured_anchor_kl": gate_res["anchor_kl"],
+                    "max_logit_shift": gate_res["max_logit_shift"],
+                }
+                cert_path.write_text(json.dumps(cert_payload, indent=2) + "\n", encoding="utf-8")
+                ledger.record(
+                    round_idx,
+                    "certificate",
+                    metrics={"mode": certificate_mode, "status": cert_payload["status"]},
+                    artifacts={"certificate_json": str(cert_path)},
+                )
+            _maybe_crash("certificate")
+
+            if (round_idx, "promote_base") not in completed:
+                active_adapter_path = cand_adapter_path
+                active_adapter_type = adapter_type
+                ledger.record(
+                    round_idx,
+                    "promote_base",
+                    metrics={"promoted": True, "cand_test_acc": cand_test_acc},
+                    artifacts={
+                        "active_adapter_path": active_adapter_path,
+                        "active_adapter_type": active_adapter_type,
+                    },
+                )
+            _maybe_crash("promote_base")
+        else:
+            if (round_idx, "round_complete") not in completed:
+                ledger.record(
+                    round_idx,
+                    "round_complete",
+                    status="rejected_by_gate",
+                    metrics={"base_test_acc": base_test_acc, "cand_test_acc": cand_test_acc},
+                )
+
+        round_summaries.append(
+            {
+                "round": round_idx,
+                "base_dev_acc": base_dev_acc,
+                "cand_dev_acc": cand_dev_acc,
+                "base_test_acc": base_test_acc,
+                "cand_test_acc": cand_test_acc,
+                "test_evaluated": True,
+                "promoted": promoted,
+                "adapter_dir": cand_adapter_path if promoted else active_adapter_path,
+            }
+        )
+
+    final_summary = {
+        "run_id": run_id,
+        "out_dir": str(out_root),
+        "ledger_path": str(out_root / "ledger.jsonl"),
+        "model": model_id,
+        "task": effective_task_name,
+        "dry_run": dry_run,
+        "certificate": certificate_mode,
+        "rounds_requested": rounds,
+        "rounds_completed": len(round_summaries),
+        "active_adapter_path": active_adapter_path,
+        "active_adapter_type": active_adapter_type,
+        "wall_s": round(time.time() - t0, 2),
+        "rounds": round_summaries,
+    }
+    (out_root / "loop_summary.json").write_text(
+        json.dumps(final_summary, indent=2) + "\n", encoding="utf-8"
+    )
+    return final_summary
