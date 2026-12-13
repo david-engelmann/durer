@@ -63,7 +63,7 @@ pub fn validate_blake3_hex(digest_hex: &str) -> Result<[u8; 32], DurerError> {
 /// Generate a fresh Ed25519 signing key using OS entropy via `getrandom`.
 pub fn generate_ed25519_signing_key() -> Result<SigningKey, DurerError> {
     let mut seed = [0u8; 32];
-    getrandom::getrandom(&mut seed)
+    getrandom::fill(&mut seed)
         .map_err(|e| DurerError::InvalidSignature(format!("OS RNG failure: {e}")))?;
     Ok(SigningKey::from_bytes(&seed))
 }

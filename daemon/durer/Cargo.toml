@@ -12,8 +12,8 @@ description = "Core Ring-0 protocol, Ed25519 dual-witness verification, and RFC-
 
 [dependencies]
 blake3 = { version = "1.8", default-features = false, features = ["std", "pure"] }
-ed25519-dalek = { version = "2.2", default-features = false, features = ["std"] }
-getrandom = "0.2"
+ed25519-dalek = "3.0"
+getrandom = "0.4"
 hex = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
