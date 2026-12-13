@@ -6,6 +6,10 @@ COPY pyproject.toml README.md ./
 COPY durer ./durer
 
 RUN pip install --no-cache-dir . \
+    && find /usr/local/lib/python3.12/site-packages /opt/durer \
+        \( -name ".agents" -o -name ".claude" -o -name ".opencode" -o -name ".pi" \
+           -o -name "GEMINI.md" -o -name "AGENTS.md" -o -name "CLAUDE.md" -o -name "GROK.md" \) \
+        -exec rm -rf {} + \
     && groupadd --gid 10030 durer-py \
     && useradd --uid 10030 --gid 10030 --home-dir /nonexistent --shell /usr/sbin/nologin durer-py
 
