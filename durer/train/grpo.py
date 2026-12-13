@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
 import math
 import random
@@ -13,134 +12,16 @@ from typing import Any
 
 import numpy as np
 
-from durer.tasks import Task, count_generated_tokens, get_task
+from durer.tasks import count_generated_tokens, get_task
 from durer.train.device import pick_device_and_dtype, sync_and_free
 from durer.train.grpo_math import (
     filter_zero_signal_groups,
     group_advantages,
     token_level_pg_loss_weights,
 )
+from durer.train.kl import adapter_disabled, measure_anchor_kl, prepare_anchor_cache
 from durer.train.splits import write_split_manifest
 from durer.train.tinylora_torch import DEFAULT_TINYLORA_TARGETS, TinyLoRAModel
-
-
-@contextlib.contextmanager
-def _adapter_disabled(model: Any, adapter: Any, adapter_type: str) -> Any:
-    if adapter_type == "tinylora":
-        adapter.set_enabled(False)
-        try:
-            yield
-        finally:
-            adapter.set_enabled(True)
-    else:
-        with model.disable_adapter():
-            yield
-
-
-def _prepare_anchor_cache(
-    *,
-    model: Any,
-    tok: Any,
-    task: Task,
-    adapter: Any,
-    adapter_type: str,
-    device: Any,
-    anchor_examples: list[dict[str, Any]],
-    max_new_tokens: int = 128,
-    batch_size: int = 16,
-) -> list[dict[str, Any]]:
-    """Generate greedy base completions on fixed anchor prompts once at startup."""
-    import torch
-
-    batches: list[dict[str, Any]] = []
-    model.eval()
-    with _adapter_disabled(model, adapter, adapter_type), torch.no_grad():
-        for start in range(0, len(anchor_examples), batch_size):
-            sub = anchor_examples[start : start + batch_size]
-            prompts = [task.render_prompt(ex, tok) for ex in sub]
-            enc = tok(prompts, padding=True, return_tensors="pt").to(device)
-            prompt_len = int(enc["input_ids"].shape[1])
-            gen = model.generate(
-                **enc,
-                max_new_tokens=max_new_tokens,
-                do_sample=False,
-                use_cache=True,
-            )
-            comp_len = int(gen.shape[1] - prompt_len)
-            attn = torch.ones_like(gen)
-            attn[:, :prompt_len] = enc["attention_mask"]
-            comp_mask = torch.zeros((len(sub), comp_len), dtype=torch.float32)
-            for i in range(len(sub)):
-                n_tok, _ = count_generated_tokens(
-                    gen[i, prompt_len:].tolist(),
-                    tok.eos_token_id,
-                    tok.pad_token_id,
-                )
-                n_tok = max(n_tok, 1)
-                attn[i, prompt_len + n_tok :] = 0
-                comp_mask[i, :n_tok] = 1.0
-            batches.append(
-                {
-                    "input_ids": gen.cpu(),
-                    "attention_mask": attn.cpu(),
-                    "prompt_len": prompt_len,
-                    "comp_mask": comp_mask,
-                }
-            )
-    return batches
-
-
-def _compute_anchor_kl(
-    *,
-    model: Any,
-    adapter: Any,
-    adapter_type: str,
-    device: Any,
-    anchor_batches: list[dict[str, Any]],
-    micro_batch: int,
-) -> float:
-    """Measure mean per-token KL(base || policy) across fixed anchor completion tokens."""
-    import torch
-
-    model.eval()
-    kl_sum = 0.0
-    tok_count = 0.0
-    with torch.no_grad():
-        for batch in anchor_batches:
-            ids_all = batch["input_ids"]
-            attn_all = batch["attention_mask"]
-            mask_all = batch["comp_mask"]
-            prompt_len = int(batch["prompt_len"])
-            comp_len = int(mask_all.shape[1])
-            if comp_len <= 0:
-                continue
-
-            for start in range(0, ids_all.shape[0], micro_batch):
-                end = start + micro_batch
-                ids_mb = ids_all[start:end].to(device)
-                attn_mb = attn_all[start:end].to(device)
-                mask_mb = mask_all[start:end].to(device)
-
-                with _adapter_disabled(model, adapter, adapter_type):
-                    logits_base = model(
-                        input_ids=ids_mb,
-                        attention_mask=attn_mb,
-                        use_cache=False,
-                    ).logits[:, prompt_len - 1 : prompt_len - 1 + comp_len, :]
-                logits_pol = model(
-                    input_ids=ids_mb,
-                    attention_mask=attn_mb,
-                    use_cache=False,
-                ).logits[:, prompt_len - 1 : prompt_len - 1 + comp_len, :]
-
-                logp_base = torch.log_softmax(logits_base.float(), dim=-1)
-                logp_pol = torch.log_softmax(logits_pol.float(), dim=-1)
-                p_base = torch.exp(logp_base)
-                tok_kl = (p_base * (logp_base - logp_pol)).sum(dim=-1)
-                kl_sum += float((tok_kl * mask_mb).sum().item())
-                tok_count += float(mask_mb.sum().item())
-
-    return kl_sum / max(tok_count, 1.0)
 
 
 def _find_latest_step_checkpoint(out_root: Path) -> tuple[int, Path] | None:
@@ -189,7 +70,7 @@ def run_grpo(
     save_every: int = 10,
     seed: int = 0,
     max_wall_min: float | None = None,
-    out_dir: str | Path = Path("runs/grpo/default"),
+    out_dir: str | Path = "runs/grpo/default",
     resume: bool = False,
 ) -> dict[str, Any]:
     """Run on-policy GRPO/DAPO over a registered Task train split with anchor KL tracking."""
@@ -279,7 +160,7 @@ def run_grpo(
         all_splits = task.splits(seed=seed)
     train_examples = all_splits["train"]
     anchor_examples = all_splits["anchor"][:32]
-    anchor_batches = _prepare_anchor_cache(
+    anchor_batches = prepare_anchor_cache(
         model=model,
         tok=tok,
         task=task,
@@ -292,6 +173,7 @@ def run_grpo(
 
     run_t0 = time.time()
     last_anchor_kl: float | None = None
+    last_max_logit_shift: float | None = None
     completed_steps = ckpt[0] if ckpt is not None else 0
     metrics_mode = "a" if (ckpt is not None and metrics_path.exists()) else "w"
     if metrics_mode == "a":
@@ -302,6 +184,8 @@ def run_grpo(
             prev = json.loads(line)
             if prev.get("anchor_kl") is not None:
                 last_anchor_kl = float(prev["anchor_kl"])
+            if prev.get("max_logit_shift") is not None:
+                last_max_logit_shift = float(prev["max_logit_shift"])
 
     with metrics_path.open(metrics_mode, encoding="utf-8") as mf:
         for step in range(start_step, steps + 1):
@@ -433,7 +317,7 @@ def run_grpo(
                     mb_weights = torch.tensor(mb_weights_np, dtype=torch.float32, device=device)
                     mb_loss = -(mb_weights * seq_lp).sum()
                     if kl_beta > 0.0:
-                        with _adapter_disabled(model, adapter, adapter_type), torch.no_grad():
+                        with adapter_disabled(model, adapter, adapter_type), torch.no_grad():
                             ref_logits = model(
                                 input_ids=mb_ids,
                                 attention_mask=mb_attn,
@@ -473,10 +357,15 @@ def run_grpo(
                 sync_and_free(device)
 
             anchor_kl_val: float | None = None
+            max_logit_shift_val: float | None = None
             wall_min = (time.time() - run_t0) / 60.0
             will_stop = step == steps or (max_wall_min is not None and wall_min >= max_wall_min)
-            if (kl_every > 0 and step % kl_every == 0) or (will_stop and last_anchor_kl is None):
-                anchor_kl_val = _compute_anchor_kl(
+            if (
+                (kl_every > 0 and step % kl_every == 0)
+                or (will_stop and last_anchor_kl is None)
+                or (will_stop and kl_every > 0 and step % kl_every != 0)
+            ):
+                kl_stats = measure_anchor_kl(
                     model=model,
                     adapter=adapter,
                     adapter_type=adapter_type,
@@ -484,17 +373,10 @@ def run_grpo(
                     anchor_batches=anchor_batches,
                     micro_batch=micro_batch,
                 )
+                anchor_kl_val = kl_stats["anchor_kl"]
+                max_logit_shift_val = kl_stats["max_logit_shift"]
                 last_anchor_kl = anchor_kl_val
-            elif will_stop and kl_every > 0 and step % kl_every != 0:
-                anchor_kl_val = _compute_anchor_kl(
-                    model=model,
-                    adapter=adapter,
-                    adapter_type=adapter_type,
-                    device=device,
-                    anchor_batches=anchor_batches,
-                    micro_batch=micro_batch,
-                )
-                last_anchor_kl = anchor_kl_val
+                last_max_logit_shift = max_logit_shift_val
 
             step_s = time.time() - step_t0
             train_kl_val = (
@@ -509,6 +391,9 @@ def run_grpo(
                 "completion_tokens": int(sum(comp_lengths)),
                 "step_s": round(step_s, 3),
                 "anchor_kl": round(anchor_kl_val, 8) if anchor_kl_val is not None else None,
+                "max_logit_shift": (
+                    round(max_logit_shift_val, 6) if max_logit_shift_val is not None else None
+                ),
                 "train_kl": round(train_kl_val, 8) if train_kl_val is not None else None,
             }
             if adapter_type == "tinylora":
@@ -549,6 +434,7 @@ def run_grpo(
         "dtype": str(dtype),
         "steps_completed": completed_steps,
         "last_anchor_kl": last_anchor_kl,
+        "last_max_logit_shift": last_max_logit_shift,
         "manifest_sha256": manifest["manifest_sha256"] if manifest is not None else None,
         "wall_s": round(time.time() - run_t0, 2),
         "final_dir": str(final_dir),
