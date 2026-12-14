@@ -1,11 +1,16 @@
 # Changelog
 
-All notable changes to **Dürer (`durer`)** will be documented in this file.
+All notable changes to **Durer (`durer`)** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.1.2] - 2026-12-13
+
+### Changed / Fixed
+- Standardized ASCII `Durer` naming (replaced `u`/`U` umlaut occurrences across code, Cargo/PyPI metadata, documentation, Lean comments, tests, `durer-banner.jpg`, and `four-ring-architecture.png`).
 
 ## [0.1.1] - 2026-12-13
 
@@ -73,6 +78,7 @@ First public **alpha** release. See the README "Project Status" section for what
 - `tests/test_spec_traceability.py::test_zero_external_ide_files_in_repo` now walks with `os.walk` pruning `.venv`, `.lake`, `runs`, `data`, `models`, and build artifacts so pip-installed `.agents/` inside `.venv` do not cause false positives.
 - `durer/adapters/edge_rail.py::create_edge_app` now returns `EdgeASGIApp` directly to avoid FastAPI future-annotation HTTP `422` validation mismatches.
 
-[Unreleased]: https://github.com/david-engelmann/durer/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/david-engelmann/durer/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/david-engelmann/durer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/david-engelmann/durer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/david-engelmann/durer/releases/tag/v0.1.0

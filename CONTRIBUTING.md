@@ -1,4 +1,4 @@
-# Contributing to Dürer (`durer`)
+# Contributing to Durer (`durer`)
 
 ## Development Setup
 

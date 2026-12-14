@@ -1,4 +1,4 @@
-//! Core Ring-0 protocol framing, Ed25519 dual-witness attestation, and RFC-6962 BLAKE3 Merkle ledger for Dürer.
+//! Core Ring-0 protocol framing, Ed25519 dual-witness attestation, and RFC-6962 BLAKE3 Merkle ledger for Durer.
 //!
 //! # Example
 //!

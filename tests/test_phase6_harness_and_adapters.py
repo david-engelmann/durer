@@ -148,5 +148,5 @@ def test_edge_adapter_rail_mcp_origin_403_openai_and_shim_exporter() -> None:
 
     asyncio.run(_exercise())
 
-    skill_md = export_portable_skill_md("durer-status", "Query Dürer head", "Call durer.head.")
+    skill_md = export_portable_skill_md("durer-status", "Query Durer head", "Call durer.head.")
     assert "disable-model-invocation: true" in skill_md

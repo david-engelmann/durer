@@ -1,4 +1,4 @@
-"""Command-line interface for Dürer (`durer`)."""
+"""Command-line interface for Durer (`durer`)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from durer.sync_plugins import (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="durer",
-        description="Dürer proof-carrying recursive self-improvement engine CLI",
+        description="Durer proof-carrying recursive self-improvement engine CLI",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 

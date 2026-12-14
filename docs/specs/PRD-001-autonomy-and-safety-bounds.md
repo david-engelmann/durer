@@ -6,7 +6,7 @@ status: accepted
 
 # PRD-001: Autonomy, Open-Weight Licensing, and Safety Bounds
 
-Dürer (`durer`) is a standalone, vendor-neutral recursive self-improvement (RSI) engine separating mutable neural/harness optimization from an immutable, formally verified commit control plane.
+Durer (`durer`) is a standalone, vendor-neutral recursive self-improvement (RSI) engine separating mutable neural/harness optimization from an immutable, formally verified commit control plane.
 
 ## Requirements
 
@@ -20,7 +20,7 @@ Execution MUST be partitioned into four concentric privilege rings (`Ring 0` imm
 
 <!-- REQ:REQ-003 -->
 ### REQ-003: Zero External IDE Coupling
-Dürer MUST operate independently of any IDE or CLI coding assistant and MUST NOT contain or read `.agents/`, `.claude/`, `.opencode/`, `GEMINI.md`, or `AGENTS.md` in its runtime image or control plane.
+Durer MUST operate independently of any IDE or CLI coding assistant and MUST NOT contain or read `.agents/`, `.claude/`, `.opencode/`, `GEMINI.md`, or `AGENTS.md` in its runtime image or control plane.
 
 <!-- REQ:REQ-004 -->
 ### REQ-004: Immutable Anchor Data Floor & Empirical Routing Constraints

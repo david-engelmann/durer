@@ -1,6 +1,6 @@
-# Grokbot Brief: Dürer Dev & Training Environment Setup
+# Grokbot Brief: Durer Dev & Training Environment Setup
 
-You are setting up the local development and training environment for the Dürer repo
+You are setting up the local development and training environment for the Durer repo
 (`/Users/david/personal/rsi-tinker`, GitHub `david-engelmann/durer`). This is ENVIRONMENT WORK ONLY.
 Another agent will write the actual training code afterwards. Work through the phases in order,
 verify each one, and finish by writing the report described in Phase 6.
@@ -18,7 +18,7 @@ verify each one, and finish by writing the report described in Phase 6.
 5. Put the Python env in `/Users/david/personal/rsi-tinker/.venv` (Python 3.12, created with `uv`).
    Do not touch the global pyenv Python.
 6. If a step fails after 2 honest attempts, record the exact error in the report and move on.
-   Do not invent workarounds that modify Dürer code.
+   Do not invent workarounds that modify Durer code.
 
 ## Phase 1: Python training env
 - `uv venv --python 3.12 .venv` in the repo root.

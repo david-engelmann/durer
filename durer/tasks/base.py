@@ -1,4 +1,4 @@
-"""Task protocol and local JSONL task adapter for Dürer training and evaluation."""
+"""Task protocol and local JSONL task adapter for Durer training and evaluation."""
 
 from __future__ import annotations
 

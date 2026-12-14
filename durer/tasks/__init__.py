@@ -1,4 +1,4 @@
-"""Task plugin registry for Dürer evaluation, RL training, and gating."""
+"""Task plugin registry for Durer evaluation, RL training, and gating."""
 
 from __future__ import annotations
 

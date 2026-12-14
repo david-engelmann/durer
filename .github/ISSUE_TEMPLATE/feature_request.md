@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Propose an enhancement aligned with Dürer specs and privilege separation
+about: Propose an enhancement aligned with Durer specs and privilege separation
 title: "[feat] "
 labels: enhancement
 ---

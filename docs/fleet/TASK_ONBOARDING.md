@@ -1,6 +1,6 @@
 # Team Task Onboarding Guide (Decision D1)
 
-This guide defines what David's team needs to supply to onboard 1 to 3 internal tasks into Dürer's training, evaluation, and promotion-gate pipeline (`durer/tasks/`).
+This guide defines what David's team needs to supply to onboard 1 to 3 internal tasks into Durer's training, evaluation, and promotion-gate pipeline (`durer/tasks/`).
 
 ## 1. Required Inputs Per Team Task
 
@@ -26,7 +26,7 @@ For each target task, provide:
 ## 2. Automatic Verifier vs. Judge Backend
 
 - **Preferred (Determinism + RLVR)**: Supply a pure Python verifier `verify(example, completion) -> bool` using regex, AST/JSON schema validation, unit-test execution, or SQL result checks. Wire it with `JsonlTask` or subclass/implement `Task` in `durer/tasks/<your_task>.py` and call `register_task(...)`.
-- **Open-Ended Rubrics (Model Judge)**: If no deterministic programmatic verifier exists, route scoring through Dürer's `durer.meta_eval.meta_rewarding` Battle-Matrix interface rather than ad-hoc prompts.
+- **Open-Ended Rubrics (Model Judge)**: If no deterministic programmatic verifier exists, route scoring through Durer's `durer.meta_eval.meta_rewarding` Battle-Matrix interface rather than ad-hoc prompts.
   - Note on local judge: LM Studio (`http://127.0.0.1:1234/v1`, `qwen/qwen3.8-27b`) is the configured local option when started (`lms server start --port 1234`, currently OFF by default). Any `</think>` reasoning prefix must be stripped before parsing judge verdicts (handled automatically if `extract_completion_answer` / judge parser strips up to `</think>`).
 
 ## 3. Verification Checklist Before Training

@@ -2,7 +2,7 @@
 
 ## Four-Ring Trust Model
 
-Dürer (`durer`) isolates untrusted policy/harness execution from weight commitment and formal verification across four concentric privilege rings:
+Durer (`durer`) isolates untrusted policy/harness execution from weight commitment and formal verification across four concentric privilege rings:
 
 - **Ring 0 (`durer-commitd`, `durer-sandbox`, `Challenge.lean`)**: Trusted Computing Base (`UID 10000`). Holds Ed25519 signing keys (`0600`), RFC-6962 `BLAKE3` Merkle ledger, and `vLLM` admin sync control.
 - **Ring 1 (`Lean 4` gate & mechanistic evaluators)**: Networkless (`UID 10010`), zero swap, read-only access to `Challenge.lean`.

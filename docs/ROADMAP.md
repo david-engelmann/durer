@@ -1,4 +1,4 @@
-# Dürer (`durer`) Engineering Roadmap & Atomic PR Queue
+# Durer (`durer`) Engineering Roadmap & Atomic PR Queue
 
 > **Autonomous Fleet Rule:** Claim any unchecked `[ ]` ops/release task below, verify every `REQ-*` / `CTR-*` / `TST-*` link in [`docs/specs/`](specs/README.md), pass all Rust + Python gates locally, and update [`docs/FLEET_HANDOFF.md`](FLEET_HANDOFF.md) before pushing.
 

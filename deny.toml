@@ -1,4 +1,4 @@
-# cargo-deny supply-chain configuration for Dürer
+# cargo-deny supply-chain configuration for Durer
 
 [advisories]
 version = 2

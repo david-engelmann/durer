@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/durer-banner.jpg" alt="Dürer — Four-Ring Isolated Recursive Self-Improvement Engine" width="100%"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/durer-banner.jpg" alt="Durer — Four-Ring Isolated Recursive Self-Improvement Engine" width="100%"/>
 </p>
 
-<h1 align="center">Dürer (<code>durer</code>)</h1>
+<h1 align="center">Durer (<code>durer</code>)</h1>
 
 <p align="center">
   <strong>Proof-carrying, four-ring isolated recursive self-improvement (RSI) engine for Apache-2.0 open-weight models.</strong>
@@ -16,9 +16,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"/></a>
 </p>
 
-Named after Albrecht Dürer — uniting copperplate surgical precision, geometric invariants, and disciplined self-portraiture. Dürer decouples heuristic weight/harness discovery (**Rings 2–3**) from formal safety admission and cryptographic commit execution (**Rings 0–1**).
+Named after Albrecht Durer — uniting copperplate surgical precision, geometric invariants, and disciplined self-portraiture. Durer decouples heuristic weight/harness discovery (**Rings 2–3**) from formal safety admission and cryptographic commit execution (**Rings 0–1**).
 
-## Project Status (v0.1.1 — main)
+## Project Status (v0.1.2 — main)
 
 - **Promoted multi-seed result (`L1` / `PR-021`)**: `Qwen/Qwen3-0.6B` with PEFT LoRA (`r=8`, `objective: rft`, `text2sql`) promoted across **3/3 seeds (`0, 1, 2`)** on Colab L4 (`n = 1,000` held-out test per seed): **`+4.07 pts`** mean accuracy (`0.536 -> 0.5767`), **`135` discordant wins vs `13` losses**, **Stouffer `z = 10.21`** / **pooled `z = 10.03`** (`p = 9.45e-27`), **`all_kl_pass: true`** (`0.00225–0.00263 <= 0.003362` nats), with per-seed `Solution.lean` certificates kernel-verified in `.github/workflows/lean.yml`. See [`multiseed_summary.json`](docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/multiseed_summary.json).
 - **Safety gate status**: **statistical gate active + pure-Mathlib v4.36.0 Lean envelope certificates + Ring-0 Ed25519 adapter receipts (`PR-018`)**. Promotion requires `n >= min_n` (`30` default, `500` in GPU configs), paired `z >= 2.0`, exact McNemar `p`, live-measured anchor KL `<= 0.003362` nats directly inside [`durer/train/gate.py`](durer/train/gate.py), optional per-candidate rational Lean 4 certificate verification (`--certificate lean`) against [`DurerVerify.Gate`](formal_lean/DurerVerify/Challenge.lean), and Ring-0 `durer-commitd` dual-witness Ed25519 receipts (`durer verify-receipt --adapter-dir`).
@@ -33,7 +33,7 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, geometri
 ## Four-Ring Zero-Trust Architecture
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/four-ring-architecture.png" alt="Dürer Four-Ring Zero-Trust Architecture" width="100%"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/four-ring-architecture.png" alt="Durer Four-Ring Zero-Trust Architecture" width="100%"/>
 </p>
 
 For interactive Mermaid diagrams of the Ring-0 `durer-commitd` ↔ `vLLM` state machine, crash-resumable loop transitions, and `τ₀–τ₅` substrate routing, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -46,7 +46,7 @@ For interactive Mermaid diagrams of the Ring-0 `durer-commitd` ↔ `vLLM` state 
 | **Ring 3** | Micro-harness (`GSME` / `Self-HPO`) | Networkless ephemeral sandbox (`UID 10030+`), Landlock ABI ≥4 + allowlist `seccomp-bpf` blocking `AF_UNIX`/`ptrace`/`bpf`/`io_uring` (or `kata-fc` Firecracker microVM in Kubernetes). |
 | **Edge** | `durer/adapters/` (MCP Streamable HTTP / OpenAI proxy) | Unprivileged consumer rail bound to `127.0.0.1` pinned to committed `weight_version`. |
 
-Dürer has **zero dependency** on external IDE assistants (`.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `GROK.md` are stripped from `Dockerfile.python` and scanned by CI).
+Durer has **zero dependency** on external IDE assistants (`.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `GROK.md` are stripped from `Dockerfile.python` and scanned by CI).
 
 ## Install
 
