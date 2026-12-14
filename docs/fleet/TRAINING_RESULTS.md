@@ -1,4 +1,4 @@
-# Dürer Real-Model GSM8K Baseline & TinyLoRA GRPO Results
+# Dürer Real-Model Training & Evaluation Results (`text2sql` RFT & GSM8K)
 
 Observed runs on `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-1.7B` (`openai/gsm8k`, `main`), executed 2026-12-11 across Apple M3 Max (`MPS`, `bfloat16`) and Google Colab (`NVIDIA L4`, `CUDA 13.0`, `bfloat16`).
 
@@ -176,7 +176,7 @@ Run `tinylora-kl01-cos` was trained and evaluated entirely on Google Colab (`NVI
    - a larger `u`, or untied per-layer `v`;
    - more steps, sizing `--steps` to the wall cap so the cosine schedule completes;
    - `Qwen/Qwen3-1.7B` as the policy.
-4. **Minor tooling note:** running `python -m durer.train.select_checkpoint` prints a harmless `runpy` RuntimeWarning, because `durer/train/__init__.py` also imports that module. The `--shell` output was consumed by `eval` in `run_job.sh`, which is why no `SEL_STEP=` line appeared in the Colab log. The choice is recorded in `selection.json`.
+4. **Minor tooling note:** running `python -m durer.train.select_checkpoint` prints a harmless `runpy` RuntimeWarning, because `durer/train/__init__.py` also imports that module. The `--shell` output was consumed by `eval` in `run_job.sh`, which is why no `SEL_STEP=` line appeared in the Colab log. The choice is recorded in `selection.json` (resolved in P0-02).
 
 ---
 

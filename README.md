@@ -33,7 +33,7 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, geometri
                                      v
 +-------------------------------------------------------------------------+
 | Ring 1 (Statistical + Audit Gate)[networkless | 0 swap | isolated eval] |
-|   -> live anchor-KL + paired 2-sigma gate (+ experimental Lean certs)   |
+|   -> live anchor-KL + paired 2-sigma gate (+ Lean 4.36.0 envelope certs) |
 +------------------------------------+------------------------------------+
                                      | AF_UNIX SO_PEERCRED / SPIFFE mTLS
                                      v
@@ -52,7 +52,7 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, geometri
 | Ring | Component | Privileges & Isolation |
 | :--- | :--- | :--- |
 | **Ring 0** | `durer-commitd`, `durer-sandbox`, `Challenge.lean` | Immutable supervisor (`UID 10000`). Owns Ring-0 Ed25519 keys, RFC-6962 `BLAKE3` Merkle ledger, and transactional `vLLM` `/pause` → sync / rollback → `/resume` control. |
-| **Ring 1** | Statistical gate, experimental Lean 4 specs & `meta_eval` | Networkless (`UID 10010`), zero swap, read-only specs. Statistical promotion gate + NumPy `LeanParanoid` / `MechEval` witness signers. |
+| **Ring 1** | Statistical gate, Lean 4.36.0 envelope certs & `meta_eval` | Networkless (`UID 10010`), zero swap, read-only specs. Statistical promotion gate + NumPy `LeanParanoid` / `MechEval` witness signers. |
 | **Ring 2** | GPU trainer (`durer/train`, `verl` FSDP2) & `vLLM` runtime | `UID 10020/10021`. Cannot mutate live serving weights without a Ring-0 signed `.receipt.sig` or `durer-commitd` transactional sync. |
 | **Ring 3** | Micro-harness (`GSME` / `Self-HPO`) | Networkless ephemeral sandbox (`UID 10030+`), Landlock ABI ≥4 + allowlist `seccomp-bpf` blocking `AF_UNIX`/`ptrace`/`bpf`/`io_uring` (or `kata-fc` Firecracker microVM in Kubernetes). |
 | **Edge** | `durer/adapters/` (MCP Streamable HTTP / OpenAI proxy) | Unprivileged consumer rail bound to `127.0.0.1` pinned to committed `weight_version`. |
@@ -154,9 +154,9 @@ kubectl apply -k deploy/k8s/
 ## Documentation & Specifications
 
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, honest reality check, and atomic PR queue (`PR-001`–`PR-022`).
-- [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Real-model GSM8K baselines, GRPO runs, and gate JSONs.
+- [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Promoted 3-seed `text2sql` RFT results, GSM8K TinyLoRA baselines, and gate/certificate telemetry.
 - [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md) — Team task JSONL & verifier onboarding guide (`D1`).
-- [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `BDD-002`, and `ADR-0001`..`ADR-0008` enforcing single-direction `REQ -> CTR -> TST` traceability across tests.
+- [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `BDD-002`, and `ADR-0001`..`ADR-0009` enforcing single-direction `REQ -> CTR -> TST` traceability across tests.
 - [`SECURITY.md`](SECURITY.md) — Four-ring threat model and non-negotiable invariants.
 - [`CHANGELOG.md`](CHANGELOG.md) — Release history.
 
