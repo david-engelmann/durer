@@ -161,6 +161,8 @@ def run_grpo(
     out_dir: str | Path = "runs/grpo/default",
     init_adapter: str | Path | None = None,
     resume: bool = False,
+    rollout_backend_url: str | None = None,
+    rollout_concurrency: int = 16,
 ) -> dict[str, Any]:
     """Run on-policy GRPO/DAPO or KL-anchored SFT over a registered Task train split."""
     import torch
@@ -168,6 +170,16 @@ def run_grpo(
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     from durer.train.manifold_torch import build_manifold_optimizer
+    from durer.train.rollout_backend import (
+        AsyncOpenAIRolloutClient,
+        generate_rollout_groups_via_backend,
+    )
+
+    rollout_client = (
+        AsyncOpenAIRolloutClient(rollout_backend_url, max_concurrency=rollout_concurrency)
+        if rollout_backend_url
+        else None
+    )
 
     if objective not in {"grpo", "sft", "rft"}:
         raise ValueError(f"Unsupported objective: {objective!r}")
@@ -354,18 +366,32 @@ def run_grpo(
                         prompt_batch = py_rng.sample(
                             train_examples, min(prompts_per_step, len(train_examples))
                         )
-                        b_prompts, b_comps, b_lengths, b_rewards = _generate_rollout_groups(
-                            model=model,
-                            tok=tok,
-                            task=task,
-                            prompt_batch=prompt_batch,
-                            group_size=group_size,
-                            rollout_batch_size=rollout_batch_size,
-                            max_new_tokens=max_new_tokens,
-                            temperature=temperature,
-                            pad_id=pad_id,
-                            device=device,
-                        )
+                        if rollout_client is not None:
+                            b_prompts, b_comps, b_lengths, b_rewards = (
+                                generate_rollout_groups_via_backend(
+                                    backend=rollout_client,
+                                    model_id=model_id,
+                                    tok=tok,
+                                    task=task,
+                                    prompt_batch=prompt_batch,
+                                    group_size=group_size,
+                                    max_new_tokens=max_new_tokens,
+                                    temperature=temperature,
+                                )
+                            )
+                        else:
+                            b_prompts, b_comps, b_lengths, b_rewards = _generate_rollout_groups(
+                                model=model,
+                                tok=tok,
+                                task=task,
+                                prompt_batch=prompt_batch,
+                                group_size=group_size,
+                                rollout_batch_size=rollout_batch_size,
+                                max_new_tokens=max_new_tokens,
+                                temperature=temperature,
+                                pad_id=pad_id,
+                                device=device,
+                            )
                         sampled_group_count += len(prompt_batch)
                         reward_sum += float(sum(b_rewards))
                         reward_count += len(b_rewards)
@@ -670,6 +696,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-wall-min", type=float, default=None)
     parser.add_argument("--out", default="runs/grpo/default")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--rollout-backend-url",
+        default=None,
+        help="Optional OpenAI/vLLM base URL for async concurrent rollouts",
+    )
+    parser.add_argument("--rollout-concurrency", type=int, default=16)
     args = parser.parse_args(argv)
 
     run_grpo(
@@ -699,6 +731,8 @@ def main(argv: list[str] | None = None) -> int:
         max_wall_min=args.max_wall_min,
         out_dir=args.out,
         resume=args.resume,
+        rollout_backend_url=args.rollout_backend_url,
+        rollout_concurrency=args.rollout_concurrency,
     )
     return 0
 

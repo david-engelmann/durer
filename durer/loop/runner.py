@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from durer.loop.self_hpo import SelfHPOController, default_candidate_patches
 from durer.loop.state import LoopLedger
 from durer.loop.witness import build_local_witness_provider
 from durer.prover_agent.lean_env import SubprocessLeanTacticEnv
@@ -22,7 +23,7 @@ from durer.sync_plugins.adapter_attestation import (
 from durer.tasks import SyntheticArithmeticTask, get_task
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
 from durer.train.eval_gsm8k import evaluate_task
-from durer.train.gate import DEFAULT_KL_BUDGET, promotion_decision
+from durer.train.gate import DEFAULT_KL_BUDGET, _load_eval_rows, promotion_decision
 from durer.train.grpo import run_grpo
 from durer.train.kl import measure_adapter_anchor_kl
 from durer.train.multiseed import combine_multiseed_decisions
@@ -135,6 +136,63 @@ def _dry_run_train(
     return train_dir
 
 
+def _make_dry_hpo_evaluator(
+    *,
+    best_patch_id: str,
+    base_scores: Any,
+    hpo_gain: float,
+    rng: Any,
+) -> Callable[[Any], Any]:
+    import numpy as np
+
+    def _eval(patch: Any) -> Any:
+        if patch.patch_id == best_patch_id:
+            noise = rng.normal(0.0, 0.03, size=len(base_scores))
+            return np.clip(base_scores + hpo_gain + noise, 0.0, 1.0)
+        return base_scores.copy()
+
+    return _eval
+
+
+def _make_live_hpo_evaluator(
+    *,
+    model_id: str,
+    task_name: str,
+    adapter_type: str,
+    adapter_path: str | None,
+    hpo_limit: int,
+    round_seed: int,
+    eval_batch_size: int,
+    eval_max_new_tokens: int | None,
+    round_dir: Path,
+    ordered_idxs: list[int],
+    resume: bool,
+) -> Callable[[Any], Any]:
+    import numpy as np
+
+    def _eval(patch: Any) -> Any:
+        evaluate_task(
+            model_id=model_id,
+            task_name=task_name,
+            adapter_type=adapter_type,
+            adapter_path=adapter_path,
+            split="dev",
+            limit=hpo_limit,
+            seed=round_seed,
+            batch_size=eval_batch_size,
+            max_new_tokens=patch.max_new_tokens or eval_max_new_tokens,
+            out_dir=round_dir / "h_step" / patch.patch_id,
+            resume=resume,
+        )
+        c_rows = _load_eval_rows(round_dir / "h_step" / patch.patch_id / "eval.jsonl")
+        return np.array(
+            [1.0 if c_rows.get(i, False) else 0.0 for i in ordered_idxs],
+            dtype=np.float64,
+        )
+
+    return _eval
+
+
 def run_loop(
     config_path: str | Path,
     *,
@@ -215,6 +273,16 @@ def run_loop(
     t0 = time.time()
     active_adapter_path: str | None = cfg.get("init_adapter")
     active_adapter_type: str = adapter_type if active_adapter_path else "none"
+    hpo_cfg = cfg.get("self_hpo")
+    hpo_enabled = bool(isinstance(hpo_cfg, dict) and hpo_cfg.get("enabled"))
+    hpo_ctrl = (
+        SelfHPOController(
+            seed=seed,
+            z_threshold=float(hpo_cfg.get("z_threshold", z_threshold)),
+        )
+        if hpo_enabled
+        else None
+    )
     if resume:
         for (r_idx, st_name), entry in sorted(completed.items()):
             if st_name == "promote_base" and entry.get("artifacts", {}).get("active_adapter_path"):
@@ -316,14 +384,96 @@ def run_loop(
             )
         _maybe_crash("base_dev_eval")
 
+        # 2b. self_hpo H-step (optional harness co-evolution before P-step training)
+        effective_train_cfg = dict(train_cfg)
+        if hpo_ctrl is not None:
+            h_step_path = round_dir / "h_step_summary.json"
+            if (round_idx, "h_step") in completed:
+                h_res = json.loads(h_step_path.read_text(encoding="utf-8"))
+            else:
+                base_temp = float(effective_train_cfg.get("temperature", 1.0))
+                base_mnt = int(effective_train_cfg.get("max_new_tokens", 256))
+                candidates = default_candidate_patches(
+                    base_temperature=base_temp,
+                    base_max_new_tokens=base_mnt,
+                )
+                if dry_run:
+                    import numpy as np
+
+                    rng = np.random.default_rng(round_seed)
+                    n_hpo = int((hpo_cfg or {}).get("eval_limit", 30))
+                    base_scores = np.full(n_hpo, base_dev_acc, dtype=np.float64)
+                    hpo_gain = float(cfg.get("dry_run_hpo_gain", 0.15))
+                    dry_eval = _make_dry_hpo_evaluator(
+                        best_patch_id=candidates[0].patch_id,
+                        base_scores=base_scores,
+                        hpo_gain=hpo_gain,
+                        rng=rng,
+                    )
+                    h_res = hpo_ctrl.run_h_step(
+                        base_scores=base_scores,
+                        evaluator=dry_eval,
+                        candidates=candidates,
+                        out_path=h_step_path,
+                    )
+                else:
+                    import numpy as np
+
+                    hpo_limit = int((hpo_cfg or {}).get("eval_limit", 24))
+                    dev_rows = _load_eval_rows(base_dev_path)
+                    ordered_idxs = sorted(dev_rows)[:hpo_limit]
+                    base_scores = np.array(
+                        [1.0 if dev_rows[i] else 0.0 for i in ordered_idxs],
+                        dtype=np.float64,
+                    )
+                    live_eval = _make_live_hpo_evaluator(
+                        model_id=model_id,
+                        task_name=effective_task_name,
+                        adapter_type=active_adapter_type,
+                        adapter_path=active_adapter_path,
+                        hpo_limit=hpo_limit,
+                        round_seed=round_seed,
+                        eval_batch_size=eval_batch_size,
+                        eval_max_new_tokens=eval_max_new_tokens,
+                        round_dir=round_dir,
+                        ordered_idxs=ordered_idxs,
+                        resume=resume,
+                    )
+                    h_res = hpo_ctrl.run_h_step(
+                        base_scores=base_scores,
+                        evaluator=live_eval,
+                        candidates=candidates,
+                        out_path=h_step_path,
+                    )
+                ledger.record(
+                    round_idx,
+                    "h_step",
+                    metrics={
+                        "ratified": h_res["ratified"],
+                        "z_score": h_res["z_score"],
+                        "gsme_cells": h_res["gsme_cells"],
+                        "patch_id": h_res["best_patch"]["patch_id"],
+                    },
+                    artifacts={"h_step_summary": str(h_step_path)},
+                )
+            if h_res.get("ratified"):
+                bp = h_res.get("best_patch", {})
+                if bp.get("temperature") is not None:
+                    effective_train_cfg["temperature"] = float(bp["temperature"])
+                if bp.get("max_new_tokens") is not None:
+                    effective_train_cfg["max_new_tokens"] = int(bp["max_new_tokens"])
+            _maybe_crash("h_step")
+
         # 3. train
+        round_lr_decay = float(effective_train_cfg.get("round_lr_decay", 1.0))
+        round_lr = float(effective_train_cfg.get("lr", 1e-3)) * (round_lr_decay ** (round_idx - 1))
         train_dir = round_dir / "train"
         if (round_idx, "train") in completed:
             train_sum = completed[(round_idx, "train")]["metrics"]
         else:
             if dry_run:
                 dry_kl = float(cfg.get("dry_run_kl", 0.001))
-                steps = int(train_cfg.get("steps", 2))
+                steps = int(effective_train_cfg.get("steps", 2))
                 _dry_run_train(train_dir, kl_val=dry_kl, steps=steps)
                 train_sum = {"steps_completed": steps, "last_anchor_kl": dry_kl}
             else:
@@ -332,30 +482,32 @@ def run_loop(
                     model_id=model_id,
                     task_name=effective_task_name,
                     adapter_type=adapter_type,
-                    objective=str(train_cfg.get("objective", "grpo")),
-                    optimizer_type=str(train_cfg.get("optimizer", "adam")),
-                    u=int(train_cfg.get("u", 13)),
-                    rank=int(train_cfg.get("rank", 8)),
-                    lr=float(train_cfg.get("lr", 1e-3)),
-                    steps=int(train_cfg.get("steps", 10)),
-                    prompts_per_step=int(train_cfg.get("prompts_per_step", 4)),
-                    group_size=int(train_cfg.get("group_size", 4)),
-                    max_new_tokens=int(train_cfg.get("max_new_tokens", 128)),
-                    temperature=float(train_cfg.get("temperature", 1.0)),
-                    micro_batch=int(train_cfg.get("micro_batch", 4)),
-                    rollout_batch_size=int(train_cfg.get("rollout_batch_size", 32)),
-                    min_kept_groups=int(train_cfg.get("min_kept_groups", 0)),
-                    max_resample_rounds=int(train_cfg.get("max_resample_rounds", 1)),
-                    grad_clip=float(train_cfg.get("grad_clip", 1.0)),
-                    kl_every=int(train_cfg.get("kl_every", 5)),
-                    kl_beta=float(train_cfg.get("kl_beta", 0.0)),
-                    lr_decay=str(train_cfg.get("lr_decay", "none")),
-                    save_every=int(train_cfg.get("save_every", 5)),
-                    seed=int(train_cfg.get("seed", round_seed)),
+                    objective=str(effective_train_cfg.get("objective", "grpo")),
+                    optimizer_type=str(effective_train_cfg.get("optimizer", "adam")),
+                    u=int(effective_train_cfg.get("u", 13)),
+                    rank=int(effective_train_cfg.get("rank", 8)),
+                    lr=round_lr,
+                    steps=int(effective_train_cfg.get("steps", 10)),
+                    prompts_per_step=int(effective_train_cfg.get("prompts_per_step", 4)),
+                    group_size=int(effective_train_cfg.get("group_size", 4)),
+                    max_new_tokens=int(effective_train_cfg.get("max_new_tokens", 128)),
+                    temperature=float(effective_train_cfg.get("temperature", 1.0)),
+                    micro_batch=int(effective_train_cfg.get("micro_batch", 4)),
+                    rollout_batch_size=int(effective_train_cfg.get("rollout_batch_size", 32)),
+                    min_kept_groups=int(effective_train_cfg.get("min_kept_groups", 0)),
+                    max_resample_rounds=int(effective_train_cfg.get("max_resample_rounds", 1)),
+                    grad_clip=float(effective_train_cfg.get("grad_clip", 1.0)),
+                    kl_every=int(effective_train_cfg.get("kl_every", 5)),
+                    kl_beta=float(effective_train_cfg.get("kl_beta", 0.0)),
+                    lr_decay=str(effective_train_cfg.get("lr_decay", "none")),
+                    save_every=int(effective_train_cfg.get("save_every", 5)),
+                    seed=int(effective_train_cfg.get("seed", round_seed)),
                     max_wall_min=rem_train_min,
                     out_dir=train_dir,
                     init_adapter=active_adapter_path,
                     resume=resume,
+                    rollout_backend_url=effective_train_cfg.get("rollout_backend_url"),
+                    rollout_concurrency=int(effective_train_cfg.get("rollout_concurrency", 16)),
                 )
             ledger.record(
                 round_idx,
@@ -363,6 +515,7 @@ def run_loop(
                 metrics={
                     "steps_completed": train_sum.get("steps_completed"),
                     "last_anchor_kl": train_sum.get("last_anchor_kl"),
+                    "effective_lr": round_lr,
                 },
                 artifacts={"train_dir": str(train_dir)},
             )
