@@ -61,12 +61,17 @@ theorem tinylora_cauchy_schwarz {u : ℕ} (v P : Fin u → ℝ) :
   have h3 :
       (∑ i : Fin u, ∑ j : Fin u, -(2 : ℝ) * (v i * P i) * (v j * P j)) =
         -(2 : ℝ) * ((∑ i : Fin u, v i * P i) ^ 2) := by
-    have hmul :
-        (∑ i : Fin u, ∑ j : Fin u, -(2 : ℝ) * (v i * P i) * (v j * P j)) =
-          (∑ i : Fin u, -(2 : ℝ) * (v i * P i)) * (∑ j : Fin u, v j * P j) := by
-      simp_rw [← Finset.mul_sum, ← Finset.sum_mul]
-    rw [hmul, ← Finset.mul_sum]
-    ring
+    calc
+      (∑ i : Fin u, ∑ j : Fin u, -(2 : ℝ) * (v i * P i) * (v j * P j))
+          = ∑ i : Fin u, (-(2 : ℝ) * (v i * P i)) * (∑ j : Fin u, v j * P j) := by
+              refine Finset.sum_congr rfl fun i _ => ?_
+              rw [← Finset.mul_sum]
+      _ = (∑ i : Fin u, -(2 : ℝ) * (v i * P i)) * (∑ j : Fin u, v j * P j) := by
+              rw [← Finset.sum_mul]
+      _ = (-(2 : ℝ) * ∑ i : Fin u, v i * P i) * (∑ j : Fin u, v j * P j) := by
+              rw [← Finset.mul_sum]
+      _ = -(2 : ℝ) * ((∑ i : Fin u, v i * P i) ^ 2) := by
+              ring
   rw [h1, h2, h3] at hnonneg
   linarith
 
