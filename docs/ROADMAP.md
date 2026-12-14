@@ -48,3 +48,27 @@
 - `[x]` **PR-020**: KL-regularized Colab L4 GRPO (`tinylora-kl01-cos`: `kl_beta=0.1`, cosine LR, 47 steps / 150-min cap) + KL-budget checkpoint selection (`select_checkpoint.py`) + same-device eval/gate. Held-out accuracy `60.40%` vs `60.20%` base (`z=0.156`), **no adapter promoted**.
 - `[x]` **PR-021**: Promoted 3-seed PEFT `LoRA` (`r=8`, `objective: rft`, `lr=7e-6`, `kl_beta=2.0`, `select_kl_margin=0.85`, `Qwen/Qwen3-0.6B`) on executable `text2sql` via `configs/loop_text2sql_rft_0_6b_kl.yaml` (`d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8`): `+4.07 pts` mean (`0.536 -> 0.5767`), `135` wins / `13` losses across `n=3,000` paired evaluations, Stouffer `z=10.21`, pooled `z=10.03`, `all_kl_pass: true`, `promote: true`, with per-seed `Solution.lean` certificates checked in CI (`docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/`).
 - `[x]` **PR-022 (Wave A/B Hardening & Loop)**: Fixed `getrandom 0.4` + `ed25519-dalek 3.0` (`verify_strict`), cleared Dependabot PRs, removed broken `[lean]` PyPI extra, added macOS 14 `platform_version` torch cap (`<2.15`), stripped IDE paths from `Dockerfile.python` with CI image scan, hardened CI, eliminated `paired_z_score` `+inf` + enforced `min_n=30` + McNemar exact `p`, added pluggable `Task` protocol (`durer/tasks/` including executable SQLite `text2sql`) + `splits`/`power`/`multiseed`, measured anchor KL + max logit shift inside `gate.py`, and implemented `durer loop --all-seeds`.
+
+---
+
+## Product Roadmap (`v0.2.0` -> `v1.0.0`)
+
+| Release | Theme | Concrete Deliverables & Exit Criteria |
+| :--- | :--- | :--- |
+| **`v0.2.0`** | **True End-to-End Closed Loop & Live Serving** | Real `durer serve` OpenAI/MCP proxy pinned to `durer-commitd` head; CLI-wired Ring-1 Ed25519 witness auditor + live `--lean-verify` promotion blocker; sandboxed `code_pytest` task, `durer tasks` / `eval` / `report` (HTML dashboard) / `init-task`. |
+| **`v0.3.0`** | **PyTorch Manifold, Continual Memory & Multi-Round RSI** | PyTorch `MuonOGD` + Stiefel `ManifoldLoRA` optimizer inside `durer/train/`; PyTorch `CoDe-LoRA` + `EvoEdit` FP32 null-space side-branch; multi-round (`Round 1 -> 2 -> 3`) compounding GPU benchmark (`text2sql` + `code_pytest`, `gsm8k` retention) within `0.003362` KL budget. |
+| **`v0.4.0`** | **Harness Co-Evolution, White-Box Auditing & Fast Rollouts** | Live `Self-HPO` + `GSME` H-step/P-step loop inside `durer loop`; white-box PyTorch candidate-vs-base SVD/contrastive-logit diff auditor in Ring 1; async `vLLM`/OpenAI rollout backend unlocking `Qwen3-1.7B`/`8B` multi-seed scaling. |
+| **`v1.0.0`** | **Hardware-Verified Production Release** | Live Linux `>= 6.7` + GPU `vLLM` smoke (`PR-003`), cross-compiled `durer-commitd` & `durer-sandbox` GitHub Release binaries, signed `ghcr.io` container images, and multi-model benchmarks. |
+
+### `v0.2.0` – `v1.0.0` Atomic PR Queue
+
+- `[x]` **PR-023 (`v0.2.0` — Live Edge Serving Gateway)**: Live `EdgeASGIApp` upstream proxy (`vLLM` / LM Studio / OpenAI-compatible) + `durer-commitd` `weight_version` pinning + `durer.tasks`/`durer.status` MCP tools + `durer serve` (HTTP loopback server & MCP `stdio`) ([`test_edge_serve.py`](../tests/test_edge_serve.py)).
+- `[x]` **PR-024 (`v0.2.0` — CLI Ring-1 Witnessing & Live Lean Gate)**: `Ring1AdapterAuditor` (`LeanParanoid` + `MechEval` Ed25519 witness provider inspecting `promotion.json`, `certificate_metrics.json`, `Solution.lean`, and finite/spectral-norm bounds on real weights) + `--lean-verify` promotion blocker in `durer loop` ([`test_ring1_loop_wiring.py`](../tests/test_ring1_loop_wiring.py)).
+- `[x]` **PR-025 (`v0.2.0` — `code_pytest` Task, HTML Dashboard & CLI UX)**: Sandboxed Python coding task plugin (`code_pytest`, AST import allowlist + `-I` isolated subprocess timeout), self-contained SVG/HTML report (`durer report`), and `durer tasks` / `durer eval` / `durer init-task` ([`test_code_pytest_and_cli.py`](../tests/test_code_pytest_and_cli.py)).
+- `[ ]` **PR-026 (`v0.3.0` — PyTorch `MuonOGD` & Stiefel `ManifoldLoRA`)**: Real PyTorch primal-dual spectral-norm orthogonal gradient descent + retraction-free Stiefel landing optimizer integrated into `durer/train/grpo.py`.
+- `[ ]` **PR-027 (`v0.3.0` — PyTorch `CoDe-LoRA` & `EvoEdit` FP32 Side-Branch)**: Continual harmonic orthogonal adapter merge + IEEE-754 FP32 null-space side-branch for multi-round self-improvement without forgetting.
+- `[ ]` **PR-028 (`v0.3.0` — Cross-Task Retention Gate & Multi-Round GPU Proof)**: Multi-round (`Round 1 -> 2 -> 3`) compounding promotion run across `text2sql` + `code_pytest` with `gsm8k` retention anchor verified on Colab Pro+.
+- `[ ]` **PR-029 (`v0.4.0` — Live `Self-HPO` + `GSME` Co-Evolution)**: Alternating H-step (`2σ` gated prompt/harness patch search) and P-step weight training inside `durer loop`.
+- `[ ]` **PR-030 (`v0.4.0` — White-Box PyTorch Circuit & Logit Diff Auditor)**: Real candidate-vs-base SVD concentration, contrastive logit amplification, and activation shift auditing in Ring 1.
+- `[ ]` **PR-031 (`v0.4.0` — Async `vLLM`/OpenAI Rollout Engine)**: High-throughput rollout generation backend in `durer/train/` for `Qwen3-1.7B` and `Qwen3-8B` multi-seed scaling.
+- `[ ]` **PR-032 (`v1.0.0` — Release Binaries, Signed Containers & `PR-003`)**: Cross-compiled `durer-commitd` / `durer-sandbox` binaries attached to GitHub Releases, signed `ghcr.io` images, and live Linux `>= 6.7` + GPU `vLLM` smoke completion (`PR-003`).
