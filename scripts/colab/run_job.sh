@@ -181,6 +181,13 @@ case "$JOB" in
       --resume \
       "$@"
     ;;
+  loop-v03-multiround)
+    python -m durer.cli loop \
+      --config configs/loop_multiround_v03_0_6b.yaml \
+      --out-root "$OUT_ROOT/loop" \
+      --resume \
+      "$@"
+    ;;
   bundle)
     (
       cd "$OUT_ROOT"
