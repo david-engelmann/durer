@@ -59,22 +59,17 @@ SOLUTION_THEOREMS = (
     "DurerVerify.Solution.candidate_rejects_bad_canary",
 )
 
-_DEPENDS_RE = re.compile(r"^'([^']+)' depends on axioms: \[([^\]]*)\]\s*$")
-_NO_AXIOMS_RE = re.compile(r"^'([^']+)' does not depend on any axioms\s*$")
+_DEPENDS_RE = re.compile(r"^'([^']+)' depends on axioms:\s*\[([^\]]*)\]", re.MULTILINE)
+_NO_AXIOMS_RE = re.compile(r"^'([^']+)' does not depend on any axioms\s*$", re.MULTILINE)
 
 
 def _parse_axioms_output(stdout: str, expected: tuple[str, ...]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
-    for raw_line in stdout.splitlines():
-        line = raw_line.strip()
-        m_no = _NO_AXIOMS_RE.match(line)
-        if m_no:
-            found[m_no.group(1)] = []
-            continue
-        m_dep = _DEPENDS_RE.match(line)
-        if m_dep:
-            axioms = [tok.strip() for tok in m_dep.group(2).split(",") if tok.strip()]
-            found[m_dep.group(1)] = axioms
+    for m_no in _NO_AXIOMS_RE.finditer(stdout):
+        found[m_no.group(1)] = []
+    for m_dep in _DEPENDS_RE.finditer(stdout):
+        axioms = [tok.strip() for tok in m_dep.group(2).split(",") if tok.strip()]
+        found[m_dep.group(1)] = axioms
 
     missing = [thm for thm in expected if thm not in found]
     if missing:
