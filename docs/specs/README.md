@@ -15,6 +15,7 @@ All engineering documents under `docs/specs/` enforce single-direction traceabil
 | [TSD-001](TSD-001-multi-timescale-substrates-and-manifolds.md) | Architecture registry, substrate routing, FP32 side-branches, FSDP2 `delta_sharded` | `CTR-011`..`CTR-014` |
 | [TSD-002](TSD-002-lean4-paranoid-commit-gate.md) | Lean 4.36.0 4 commit invariants, 3-axiom / 5-kernel gate, negative canary | `CTR-015`..`CTR-017` |
 | [BDD-001](BDD-001-phase1-commit-and-confinement.md) | Phase 1 Given/When/Then acceptance tests | `TST-001`..`TST-012` |
+| [BDD-002](BDD-002-phase2-and-phase3-gates.md) | Phase 2–3 Lean formal gate and substrate acceptance tests | `TST-013`..`TST-018` |
 | [ADR-0001](ADR/ADR-0001-four-ring-privilege-separation.md) | Four-ring privilege separation across host, Docker, and Kata microVMs | `ADR-0001` |
 | [ADR-0002](ADR/ADR-0002-apache2-open-weight-stack.md) | Exclusive Apache-2.0 foundation model stack | `ADR-0002` |
 | [ADR-0003](ADR/ADR-0003-ban-bf16-inplace-surgical-merges.md) | Ban in-place BF16 surgical merges in favor of FP32 side-branches | `ADR-0003` |
@@ -23,3 +24,4 @@ All engineering documents under `docs/specs/` enforce single-direction traceabil
 | [ADR-0006](ADR/ADR-0006-fisher-rao-and-delta-crosscoder-audits.md) | Replace data-free spectral metrics with Fisher-Rao & Delta-Crosscoder audits | `ADR-0006` |
 | [ADR-0007](ADR/ADR-0007-ban-best-effort-landlock-and-nat-monus.md) | Ban `--best-effort` Landlock fallbacks and `ℕ` monus subtraction | `ADR-0007` |
 | [ADR-0008](ADR/ADR-0008-paired-2sigma-gsme-and-ignition-gate.md) | Paired 2σ `GSME` gate and 2.5σ meta-editor ignition threshold | `ADR-0008` |
+| [ADR-0009](ADR/ADR-0009-adapter-attestation.md) | Cryptographic Ed25519 attestation & `durer-commitd` receipts for trained adapters | `ADR-0009` |

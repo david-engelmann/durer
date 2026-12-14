@@ -9,8 +9,8 @@ fmt:
 lint:
 	$(CARGO) fmt --all -- --check
 	$(CARGO) clippy --workspace --all-targets -- -D warnings
-	ruff check durer tests
-	ruff format --check durer tests
+	ruff check durer tests scripts
+	ruff format --check durer tests scripts/ci
 
 test-rust:
 	$(CARGO) test --workspace
