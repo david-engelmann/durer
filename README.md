@@ -1,16 +1,24 @@
-# Dürer (`durer`)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/durer-banner.jpg" alt="Dürer — Four-Ring Isolated Recursive Self-Improvement Engine" width="100%"/>
+</p>
 
-[![CI](https://github.com/david-engelmann/durer/actions/workflows/ci.yml/badge.svg)](https://github.com/david-engelmann/durer/actions/workflows/ci.yml)
-[![Lean](https://github.com/david-engelmann/durer/actions/workflows/lean.yml/badge.svg)](https://github.com/david-engelmann/durer/actions/workflows/lean.yml)
-[![crates.io](https://img.shields.io/crates/v/durer.svg)](https://crates.io/crates/durer)
-[![PyPI](https://img.shields.io/pypi/v/durer.svg)](https://pypi.org/project/durer/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<h1 align="center">Dürer (<code>durer</code>)</h1>
 
-**Four-ring isolated recursive self-improvement (RSI) engine for Apache-2.0 open-weight models.**
+<p align="center">
+  <strong>Proof-carrying, four-ring isolated recursive self-improvement (RSI) engine for Apache-2.0 open-weight models.</strong>
+</p>
 
-Named after Albrecht Dürer — uniting copperplate surgical precision, geometric invariants, and disciplined self-portraiture. Dürer decouples heuristic weight/harness discovery (Rings 2–3) from safety admission and cryptographic commit execution (Rings 0–1).
+<p align="center">
+  <a href="https://github.com/david-engelmann/durer/actions/workflows/ci.yml"><img src="https://github.com/david-engelmann/durer/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://github.com/david-engelmann/durer/actions/workflows/lean.yml"><img src="https://github.com/david-engelmann/durer/actions/workflows/lean.yml/badge.svg" alt="Lean Formal Verification"/></a>
+  <a href="https://crates.io/crates/durer"><img src="https://img.shields.io/crates/v/durer.svg" alt="crates.io"/></a>
+  <a href="https://pypi.org/project/durer/"><img src="https://img.shields.io/pypi/v/durer.svg" alt="PyPI"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"/></a>
+</p>
 
-## Project Status (v0.1.0 alpha — main)
+Named after Albrecht Dürer — uniting copperplate surgical precision, geometric invariants, and disciplined self-portraiture. Dürer decouples heuristic weight/harness discovery (**Rings 2–3**) from formal safety admission and cryptographic commit execution (**Rings 0–1**).
+
+## Project Status (v0.1.1 — main)
 
 - **Promoted multi-seed result (`L1` / `PR-021`)**: `Qwen/Qwen3-0.6B` with PEFT LoRA (`r=8`, `objective: rft`, `text2sql`) promoted across **3/3 seeds (`0, 1, 2`)** on Colab L4 (`n = 1,000` held-out test per seed): **`+4.07 pts`** mean accuracy (`0.536 -> 0.5767`), **`135` discordant wins vs `13` losses**, **Stouffer `z = 10.21`** / **pooled `z = 10.03`** (`p = 9.45e-27`), **`all_kl_pass: true`** (`0.00225–0.00263 <= 0.003362` nats), with per-seed `Solution.lean` certificates kernel-verified in `.github/workflows/lean.yml`. See [`multiseed_summary.json`](docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/multiseed_summary.json).
 - **Safety gate status**: **statistical gate active + pure-Mathlib v4.36.0 Lean envelope certificates + Ring-0 Ed25519 adapter receipts (`PR-018`)**. Promotion requires `n >= min_n` (`30` default, `500` in GPU configs), paired `z >= 2.0`, exact McNemar `p`, live-measured anchor KL `<= 0.003362` nats directly inside [`durer/train/gate.py`](durer/train/gate.py), optional per-candidate rational Lean 4 certificate verification (`--certificate lean`) against [`DurerVerify.Gate`](formal_lean/DurerVerify/Challenge.lean), and Ring-0 `durer-commitd` dual-witness Ed25519 receipts (`durer verify-receipt --adapter-dir`).
@@ -24,30 +32,11 @@ Named after Albrecht Dürer — uniting copperplate surgical precision, geometri
 
 ## Four-Ring Zero-Trust Architecture
 
-```text
-+-------------------------------------------------------------------------+
-| Ring 3 (Self-Editable Harness)   [networkless | bwrap/Landlock | kata-fc] |
-|   -> proposes candidate patches & rollouts (no keys, no private splits) |
-+------------------------------------+------------------------------------+
-                                     | bounded proposals
-                                     v
-+-------------------------------------------------------------------------+
-| Ring 1 (Statistical + Audit Gate)[networkless | 0 swap | isolated eval] |
-|   -> live anchor-KL + paired 2-sigma gate (+ Lean 4.36.0 envelope certs) |
-+------------------------------------+------------------------------------+
-                                     | AF_UNIX SO_PEERCRED / SPIFFE mTLS
-                                     v
-+-------------------------------------------------------------------------+
-| Ring 0 (durer-commitd + sandbox) [UID 10000 | 0600 keys | BLAKE3 Merkle]|
-|   -> /pause -> staged/sparse sync -> checksum verify -> /resume         |
-+------------------------------------+------------------------------------+
-                                     | internal sync-net / signed receipts
-                                     v
-+-------------------------------------------------------------------------+
-| Ring 2 (verl FSDP2 + vLLM)       <--- Edge Rail (MCP / OpenAI on :8080) |
-|   -> loads ONLY Ring-0 Ed25519 .receipt.sig & verified FSDP2 deltas     |
-+-------------------------------------------------------------------------+
-```
+<p align="center">
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/four-ring-architecture.png" alt="Dürer Four-Ring Zero-Trust Architecture" width="100%"/>
+</p>
+
+For interactive Mermaid diagrams of the Ring-0 `durer-commitd` ↔ `vLLM` state machine, crash-resumable loop transitions, and `τ₀–τ₅` substrate routing, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Ring | Component | Privileges & Isolation |
 | :--- | :--- | :--- |
@@ -70,9 +59,13 @@ cargo install durer-commitd durer-sandbox   # Ring-0 daemons
 pip install "pantograph @ git+https://github.com/lenianiva/PyPantograph@a098035e29f7910a627b8440145b51246ec38484"
 ```
 
-*(Note: PyPI `0.1.0` metadata still lists the broken `[lean]` extra; removed on `main` and scheduled for `0.1.1`. Darwin < 24 (`macOS 14`) automatically caps `torch < 2.15` via `platform_version` markers.)*
+*(Note: Starting in `0.1.1`, the broken PyPI `[lean]` extra has been removed, Darwin `< 24` (`macOS 14`) automatically caps `torch < 2.15` via `platform_version` markers, and both PyPI and crates.io releases publish via zero-secret GitHub Actions OIDC Trusted Publishing.)*
 
 ## Quickstart
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/closed-loop-pipeline.png" alt="Unattended Crash-Resumable Closed Loop (durer loop)" width="100%"/>
+</p>
 
 ### Closed-Loop & Training Quickstart
 
@@ -99,6 +92,10 @@ bash scripts/colab/run_job.sh loop-gsm8k
 ```
 
 ## Results So Far
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/text2sql-rft-results.png" alt="Executable SQLite text2sql 3-Seed Promoted RFT Results" width="100%"/>
+</p>
 
 ### 1. Executable SQLite `text2sql` (3-Seed `RFT`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, `n = 1,000` per seed, NVIDIA L4 `bfloat16`)
 
@@ -153,6 +150,7 @@ kubectl apply -k deploy/k8s/
 
 ## Documentation & Specifications
 
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Interactive Mermaid system diagrams (Four-Ring boundary, transactional `vLLM` sync sequence, `durer loop` state machine, and `τ₀–τ₅` substrate routing).
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, honest reality check, and atomic PR queue (`PR-001`–`PR-022`).
 - [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Promoted 3-seed `text2sql` RFT results, GSM8K TinyLoRA baselines, and gate/certificate telemetry.
 - [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md) — Team task JSONL & verifier onboarding guide (`D1`).
