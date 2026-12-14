@@ -1,5 +1,9 @@
 FROM python:3.12-slim-bookworm
 
+LABEL org.opencontainers.image.source="https://github.com/david-engelmann/durer"
+LABEL org.opencontainers.image.description="Durer Python runtime and CLI for open-weight recursive self-improvement"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+
 WORKDIR /opt/durer
 
 COPY pyproject.toml README.md ./
