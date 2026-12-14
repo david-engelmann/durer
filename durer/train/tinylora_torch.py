@@ -9,7 +9,21 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from durer.substrates.tinylora_svf import MAX_TINYLORA_U, validate_tinylora_regime
+MAX_TINYLORA_U = 13
+
+
+class SubstrateRoutingError(ValueError):
+    """Raised when a substrate is routed to an empirically invalid training regime."""
+
+
+def validate_tinylora_regime(regime: str) -> None:
+    """Enforce empirical constraint #1: TinyLoRA (`u=1..13`) is strictly verifiable-RL-only."""
+    if regime != "verifiable_rl":
+        raise SubstrateRoutingError(
+            f"TinyLoRA is restricted to 'verifiable_rl' (got {regime!r}); "
+            "SFT and noisy open-ended reward models require larger parameter budgets."
+        )
+
 
 if TYPE_CHECKING:
     import torch

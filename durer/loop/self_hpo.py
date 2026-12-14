@@ -1,4 +1,4 @@
-"""Live `Self-HPO` + `GSME` H-step/P-step harness co-evolution controller (`PR-029`)."""
+"""Live `Self-HPO` + `GSME` H-step/P-step controller backed by Rust `durer._native`."""
 
 from __future__ import annotations
 
@@ -10,14 +10,32 @@ from typing import Any
 
 import numpy as np
 
-from durer.harness.micro_harness import (
-    ALL_EDIT_SURFACE_NAMES,
-    DRAFTING_ARMS,
-    AIDE85Bandit,
-    FailureMemoryGate,
-    GSMEArchive,
-    GSMECell,
-    ratify_harness_promotion,
+from durer import _native
+
+ALL_EDIT_SURFACE_NAMES: frozenset[str] = frozenset(
+    {
+        "system_prompt_template",
+        "task_wrapper_prompt",
+        "judge_prompt",
+        "tool_description",
+        "skill",
+        "memory",
+        "hook_new",
+        "hook_modify",
+        "tool_new",
+        "loop_override",
+        "context_override",
+        "tool_override",
+        "config",
+    }
+)
+
+DRAFTING_ARMS: tuple[str, ...] = (
+    "conservative",
+    "aggressive_rewrite",
+    "ensemble",
+    "tuned_specialist",
+    "robust_simple",
 )
 
 
@@ -46,50 +64,17 @@ def default_candidate_patches(
     base_max_new_tokens: int = 256,
     failure_signatures: list[str] | None = None,
 ) -> list[HarnessPatch]:
-    """Generate deterministic candidate harness patches across `(where x why)` cells."""
-    sig_note = ""
-    if failure_signatures:
-        top_sigs = "; ".join(s.strip() for s in failure_signatures[:3] if s.strip())
-        if top_sigs:
-            sig_note = f" Avoid recurring failure modes: {top_sigs}."
-
-    return [
-        HarnessPatch(
-            patch_id="patch_verify_wrapper",
-            surface="task_wrapper_prompt",
-            pathology="careless-verification",
-            arm="conservative",
-            prompt_suffix=(
-                "Double-check constraints, edge cases, and exact output formatting." + sig_note
-            ),
-            temperature=max(0.2, round(base_temperature * 0.9, 3)),
-            max_new_tokens=base_max_new_tokens,
-        ),
-        HarnessPatch(
-            patch_id="patch_concise_budget",
-            surface="config",
-            pathology="thinking-runaway",
-            arm="robust_simple",
-            prompt_suffix="Keep reasoning concise and emit the final block cleanly." + sig_note,
-            temperature=max(0.2, round(base_temperature * 0.8, 3)),
-            max_new_tokens=max(128, min(base_max_new_tokens, 320)),
-        ),
-        HarnessPatch(
-            patch_id="patch_direct_engage",
-            surface="system_prompt_template",
-            pathology="empty-engagement",
-            arm="tuned_specialist",
-            prompt_suffix=(
-                "Always attempt a concrete solution and verify final answer syntax." + sig_note
-            ),
-            temperature=min(1.3, round(base_temperature * 1.05, 3)),
-            max_new_tokens=base_max_new_tokens,
-        ),
-    ]
+    """Generate deterministic candidate harness patches across `(where x why)` via Rust."""
+    raw = _native.default_candidate_patches_json(
+        float(base_temperature),
+        int(base_max_new_tokens),
+        list(failure_signatures or []),
+    )
+    return [HarnessPatch(**item) for item in json.loads(raw)]
 
 
 class SelfHPOController:
-    """Alternating `Self-HPO` H-step controller backed by `AIDE85Bandit` and `GSMEArchive`."""
+    """Alternating `Self-HPO` H-step controller backed by compiled Rust bandit & GSME archive."""
 
     def __init__(
         self,
@@ -98,9 +83,9 @@ class SelfHPOController:
         z_threshold: float = 2.0,
         failure_threshold: float = 0.15,
     ) -> None:
-        self.bandit = AIDE85Bandit(seed=seed)
-        self.failure_gate = FailureMemoryGate(threshold=failure_threshold)
-        self.archive = GSMEArchive()
+        self.bandit = _native.PyAIDE85Bandit(seed=int(seed))
+        self.failure_gate = _native.PyFailureMemoryGate(threshold=float(failure_threshold))
+        self.archive = _native.PyGSMEArchive()
         self.z_threshold = float(z_threshold)
         self.incumbent: HarnessPatch | None = None
 
@@ -115,7 +100,7 @@ class SelfHPOController:
         holdout_evaluator: Callable[[HarnessPatch], np.ndarray] | None = None,
         out_path: str | Path | None = None,
     ) -> dict[str, Any]:
-        """Evaluate candidate patches, populate `GSMEArchive`, and ratify at `z >= 2.0`."""
+        """Evaluate candidate patches, populate `PyGSMEArchive`, and ratify at `z >= 2.0`."""
         base_arr = np.asarray(base_scores, dtype=np.float64)
         if base_arr.ndim != 1 or len(base_arr) < 2:
             raise ValueError("base_scores must be 1D with at least 2 observations")
@@ -128,9 +113,9 @@ class SelfHPOController:
                 if error_signatures is not None and idx < len(error_signatures)
                 else f"err_bucket_{idx % 3}"
             )
-            self.failure_gate.record_outcome(passed=bool(score >= 0.5), error_signature=sig)
+            self.failure_gate.record_outcome(bool(score >= 0.5), sig)
 
-        active_sigs = self.failure_gate.active_signatures()
+        active_sigs = list(self.failure_gate.active_signatures())
         failure_memory_active = bool(active_sigs)
 
         selected_arm, fork_best = self.bandit.select_arm()
@@ -146,14 +131,13 @@ class SelfHPOController:
                 )
             mean_gain = float(np.mean(cand_arr - base_arr))
             self.bandit.record(patch.arm, mean_gain)
-            cell = GSMECell(
-                where_surface=patch.surface,
-                why_pathology=patch.pathology,
-                patch_id=patch.patch_id,
-                private_score=mean_gain,
-                payload={"prompt_suffix": patch.prompt_suffix},
+            self.archive.submit(
+                patch.surface,
+                patch.pathology,
+                patch.patch_id,
+                mean_gain,
+                {"prompt_suffix": patch.prompt_suffix},
             )
-            self.archive.submit(cell)
             cell_scores[f"{patch.surface}::{patch.pathology}"] = round(mean_gain, 6)
             scored_records.append((mean_gain, patch, cand_arr))
 
@@ -166,10 +150,10 @@ class SelfHPOController:
         else:
             paired_diffs = best_cand_arr - base_arr
 
-        ratified, z_score = ratify_harness_promotion(
-            paired_diffs,
-            z_threshold=self.z_threshold,
-            min_n=2,
+        ratified, z_score = _native.ratify_harness_promotion(
+            paired_diffs.tolist(),
+            self.z_threshold,
+            2,
         )
         if ratified:
             self.incumbent = best_patch
@@ -177,7 +161,7 @@ class SelfHPOController:
         summary: dict[str, Any] = {
             "schema": "durer-self-hpo-v1",
             "selected_arm": selected_arm,
-            "fork_global_best": fork_best,
+            "fork_global_best": bool(fork_best),
             "ratified": bool(ratified),
             "z_score": round(float(z_score), 6),
             "z_threshold": self.z_threshold,
@@ -185,7 +169,7 @@ class SelfHPOController:
             "best_patch": asdict(best_patch),
             "gsme_cells": len(self.archive),
             "cell_scores": cell_scores,
-            "rolling_bug_rate": round(self.failure_gate.rolling_bug_rate, 6),
+            "rolling_bug_rate": round(float(self.failure_gate.rolling_bug_rate), 6),
             "failure_memory_active": failure_memory_active,
             "active_signatures": active_sigs,
         }

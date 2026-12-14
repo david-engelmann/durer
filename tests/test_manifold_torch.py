@@ -9,7 +9,6 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from durer.meta_learn.manifold_optim import ns5_polar  # noqa: E402
 from durer.train.manifold_torch import (  # noqa: E402
     MuonOGD,
     build_manifold_optimizer,
@@ -17,11 +16,26 @@ from durer.train.manifold_torch import (  # noqa: E402
 )
 
 
+def _np_ns5_polar(grad: np.ndarray, steps: int = 5) -> np.ndarray:
+    x = np.asarray(grad, dtype=np.float32).copy()
+    transposed = x.shape[0] > x.shape[1]
+    if transposed:
+        x = x.T
+    norm = float(np.linalg.norm(x))
+    if norm == 0.0:
+        return grad.copy()
+    x = x / norm
+    for _ in range(steps):
+        gram = x @ x.T
+        x = (3.4445 * x) - (4.7750 * (gram @ x)) + (2.0315 * (gram @ gram @ x))
+    return (x.T if transposed else x).astype(grad.dtype, copy=False)
+
+
 def test_ns5_polar_torch_matches_numpy_reference() -> None:
     rng = np.random.default_rng(7)
     for shape in ((12, 24), (24, 12)):
         arr = rng.normal(size=shape).astype(np.float32)
-        np_out = ns5_polar(arr)
+        np_out = _np_ns5_polar(arr)
         th_out = ns5_polar_torch(torch.from_numpy(arr)).cpu().numpy()
         assert np.max(np.abs(np_out - th_out)) < 1e-4
 

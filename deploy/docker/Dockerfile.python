@@ -1,3 +1,20 @@
+# Multi-stage build: compiles PyO3 extension (`durer._native`) cleanly without shipping rustc/gcc.
+
+FROM rust:1-bookworm AS builder
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip3 install --break-system-packages --no-cache-dir "maturin>=1.8,<2.0"
+
+WORKDIR /src
+COPY pyproject.toml README.md LICENSE ./
+COPY daemon/durer ./daemon/durer
+COPY daemon/durer-py ./daemon/durer-py
+COPY durer ./durer
+
+RUN maturin build --release --locked -o /wheels -i python3 --no-sdist
+
 FROM python:3.12-slim-bookworm
 
 LABEL org.opencontainers.image.source="https://github.com/david-engelmann/durer"
@@ -6,10 +23,10 @@ LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 WORKDIR /opt/durer
 
-COPY pyproject.toml README.md ./
-COPY durer ./durer
+COPY --from=builder /wheels/*.whl /tmp/wheels/
 
-RUN pip install --no-cache-dir . \
+RUN pip install --no-cache-dir /tmp/wheels/*.whl \
+    && rm -rf /tmp/wheels \
     && find /usr/local/lib/python3.12/site-packages /opt/durer \
         \( -name ".agents" -o -name ".claude" -o -name ".opencode" -o -name ".pi" \
            -o -name "GEMINI.md" -o -name "AGENTS.md" -o -name "CLAUDE.md" -o -name "GROK.md" \) \

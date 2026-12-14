@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from durer.sync_plugins._blake3 import blake3_hex
+from durer._native import blake3_hex
 
 
 def _to_rational_expr(val: float) -> str:

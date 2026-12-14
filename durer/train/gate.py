@@ -1,17 +1,18 @@
-"""Paired significance (2-sigma) and KL-budget promotion gate for GSM8K evaluations."""
+"""Paired significance (2-sigma) and KL-budget promotion gate backed by Rust `durer._native`."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
-from durer.harness.micro_harness import ZeroVarianceError, exact_mcnemar_pvalue, paired_z_score
+from durer import _native
 from durer.train.kl import measure_adapter_anchor_kl
+
+ZeroVarianceError = _native.ZeroVarianceError
+exact_mcnemar_pvalue = _native.exact_mcnemar_pvalue
+paired_z_score = _native.paired_z_score
 
 KL_BUDGET_SOURCE = (
     "empirical anchor-KL threshold (0.003362 nats; derived from 0.5*0.082^2 "
@@ -44,66 +45,18 @@ def promotion_decision(
     kl_budget: float = DEFAULT_KL_BUDGET,
     min_n: int = DEFAULT_MIN_N,
 ) -> dict[str, Any]:
-    """Evaluate paired 2-sigma accuracy gain, min-n guard, McNemar test, and anchor KL budget."""
-    base_rows = _load_eval_rows(Path(base_jsonl))
-    cand_rows = _load_eval_rows(Path(cand_jsonl))
-    if set(base_rows.keys()) != set(cand_rows.keys()):
-        raise ValueError(
-            "Baseline and candidate eval JSONL files have mismatched idx sets "
-            f"({len(base_rows)} vs {len(cand_rows)})"
-        )
-    if len(base_rows) < 2:
-        raise ValueError("Need at least 2 paired eval examples for promotion gate")
-    if min_n < 2:
-        raise ValueError("min_n must be >= 2")
-
-    ordered = sorted(base_rows.keys())
-    base_arr = np.array([1.0 if base_rows[i] else 0.0 for i in ordered], dtype=np.float64)
-    cand_arr = np.array([1.0 if cand_rows[i] else 0.0 for i in ordered], dtype=np.float64)
-    diffs = cand_arr - base_arr
-
-    b = int(np.sum((base_arr == 0.0) & (cand_arr == 1.0)))
-    c = int(np.sum((base_arr == 1.0) & (cand_arr == 0.0)))
-    mcnemar_p = exact_mcnemar_pvalue(b, c)
-
-    try:
-        z_val = float(paired_z_score(diffs))
-    except ZeroVarianceError:
-        z_val = math.copysign(math.sqrt(float(b + c)), float(np.mean(diffs)))
-
-    base_acc = float(np.mean(base_arr))
-    cand_acc = float(np.mean(cand_arr))
-    n_obs = len(ordered)
-    n_pass = bool(n_obs >= min_n)
-    z_pass = bool(n_pass and math.isfinite(z_val) and z_val >= z_threshold)
-    kl_pass = bool(anchor_kl is not None and math.isfinite(anchor_kl) and anchor_kl <= kl_budget)
-    resolved_source = "missing" if anchor_kl is None else anchor_kl_source
-    kl_upper = (
-        0.5 * (float(max_logit_shift) ** 2)
-        if max_logit_shift is not None and math.isfinite(max_logit_shift)
-        else None
+    """Evaluate paired 2-sigma accuracy gain, min-n guard, McNemar test, and KL via Rust."""
+    raw = _native.promotion_decision_from_jsonl_json(
+        str(base_jsonl),
+        str(cand_jsonl),
+        anchor_kl,
+        max_logit_shift,
+        anchor_kl_source,
+        z_threshold,
+        kl_budget,
+        min_n,
     )
-
-    return {
-        "base_acc": base_acc,
-        "cand_acc": cand_acc,
-        "delta": cand_acc - base_acc,
-        "n": n_obs,
-        "min_n": min_n,
-        "n_pass": n_pass,
-        "discordant_gain": b,
-        "discordant_loss": c,
-        "mcnemar_p": mcnemar_p,
-        "z": z_val,
-        "z_pass": z_pass,
-        "anchor_kl": anchor_kl,
-        "anchor_kl_source": resolved_source,
-        "max_logit_shift": max_logit_shift,
-        "kl_upper_from_logit_shift": kl_upper,
-        "kl_pass": kl_pass,
-        "promote": bool(n_pass and z_pass and kl_pass),
-        "kl_budget_source": KL_BUDGET_SOURCE,
-    }
+    return json.loads(raw)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -12,7 +12,7 @@ import pytest
 torch = pytest.importorskip("torch")
 import torch.nn as nn  # noqa: E402
 
-from durer.substrates.tinylora_svf import TinyLoRAAdapter  # noqa: E402
+# PyTorch TinyLoRA tests compare directly against NumPy SVD formula below.
 from durer.tasks import SyntheticArithmeticTask  # noqa: E402
 from durer.train import gate  # noqa: E402
 from durer.train.device import pick_device_and_dtype, sync_and_free  # noqa: E402
@@ -76,15 +76,8 @@ def test_tinylora_torch_matches_numpy_and_roundtrips(tmp_path: Path) -> None:
 
     us_np = mod.us.detach().cpu().numpy()
     vt_np = mod.vt.detach().cpu().numpy()
-    np_ref = TinyLoRAAdapter(
-        u_dim=u,
-        rank=rank,
-        u_r=us_np,
-        s_r=np.ones(rank, dtype=np.float32),
-        vt_r=vt_np,
-        projections=mod.proj.detach().cpu().numpy(),
-    )
-    expected_delta = np_ref.materialize_delta(v_np)
+    proj_np = mod.proj.detach().cpu().numpy()
+    expected_delta = us_np @ np.einsum("u,uij->ij", v_np, proj_np) @ vt_np
     actual_delta = mod.delta_weight().detach().cpu().numpy()
     assert np.allclose(actual_delta, expected_delta, atol=1e-4)
 
