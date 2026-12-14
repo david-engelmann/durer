@@ -39,6 +39,18 @@ pub enum DurerError {
     #[error("insecure keyfile permissions on {path}: mode {mode:#o} allows group/world access")]
     InsecureKeyPermissions { path: String, mode: u32 },
 
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
+
+    #[error("zero variance across nonzero paired differences")]
+    ZeroVariance,
+
+    #[error("static formal gate violation: {0}")]
+    StaticGate(String),
+
+    #[error("required artifact or record not found: {0}")]
+    NotFound(String),
+
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -59,6 +71,10 @@ impl DurerError {
             Self::SyncFailedRolledBack(_) => "SYNC_FAILED_ROLLED_BACK",
             Self::SyncRollbackFailedPaused(_) => "SYNC_ROLLBACK_FAILED_PAUSED",
             Self::InsecureKeyPermissions { .. } => "INSECURE_KEY_PERMISSIONS",
+            Self::InvalidInput(_) => "INVALID_INPUT",
+            Self::ZeroVariance => "ZERO_VARIANCE",
+            Self::StaticGate(_) => "STATIC_GATE_FAILED",
+            Self::NotFound(_) => "NOT_FOUND",
             Self::Io(_) => "IO_ERROR",
         }
     }
