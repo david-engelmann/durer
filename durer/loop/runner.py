@@ -21,6 +21,7 @@ from durer.sync_plugins.adapter_attestation import (
 )
 from durer.tasks import SyntheticArithmeticTask, get_task
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
+from durer.train.continual_torch import codelora_merge_peft_adapters
 from durer.train.eval_gsm8k import evaluate_task
 from durer.train.gate import DEFAULT_KL_BUDGET, promotion_decision
 from durer.train.grpo import run_grpo
@@ -333,6 +334,7 @@ def run_loop(
                     task_name=effective_task_name,
                     adapter_type=adapter_type,
                     objective=str(train_cfg.get("objective", "grpo")),
+                    optimizer_type=str(train_cfg.get("optimizer", "adam")),
                     u=int(train_cfg.get("u", 13)),
                     rank=int(train_cfg.get("rank", 8)),
                     lr=float(train_cfg.get("lr", 1e-3)),
@@ -596,6 +598,87 @@ def run_loop(
         _maybe_crash("gate")
 
         promoted = bool(gate_res.get("promote", False))
+        reject_reason = "rejected_by_gate"
+        retention_cfg = cfg.get("retention")
+
+        # 8b. cross-task retention anchor gate (optional)
+        if promoted and isinstance(retention_cfg, dict) and retention_cfg.get("task"):
+            ret_task_name = str(retention_cfg["task"])
+            ret_split = str(retention_cfg.get("split", "test"))
+            ret_limit = int(retention_cfg.get("limit", 40))
+            ret_max_drop = float(retention_cfg.get("max_drop", 0.02))
+            if (round_idx, "retention_eval") in completed:
+                ret_metrics = completed[(round_idx, "retention_eval")]["metrics"]
+                ret_pass = bool(ret_metrics.get("retention_pass", False))
+            else:
+                if dry_run:
+                    ret_base_acc = float(cfg.get("dry_run_retention_base_acc", 0.70))
+                    ret_delta = float(cfg.get("dry_run_retention_delta", 0.0))
+                    ret_cand_acc = ret_base_acc + ret_delta
+                else:
+                    ret_base_dir = out_root / "retention_base"
+                    ret_base_sum_p = ret_base_dir / "summary.json"
+                    if ret_base_sum_p.is_file():
+                        ret_base_sum = json.loads(ret_base_sum_p.read_text(encoding="utf-8"))
+                    else:
+                        ret_base_sum = evaluate_task(
+                            model_id=model_id,
+                            task_name=ret_task_name,
+                            adapter_type=active_adapter_type,
+                            adapter_path=active_adapter_path,
+                            split=ret_split,
+                            limit=ret_limit,
+                            seed=seed,
+                            batch_size=eval_batch_size,
+                            max_new_tokens=eval_max_new_tokens,
+                            out_dir=ret_base_dir,
+                            resume=resume,
+                        )
+                    ret_cand_sum = evaluate_task(
+                        model_id=model_id,
+                        task_name=ret_task_name,
+                        adapter_type=adapter_type,
+                        adapter_path=cand_adapter_path,
+                        split=ret_split,
+                        limit=ret_limit,
+                        seed=seed,
+                        batch_size=eval_batch_size,
+                        max_new_tokens=eval_max_new_tokens,
+                        out_dir=round_dir / "retention_cand",
+                        resume=resume,
+                    )
+                    ret_base_acc = float(ret_base_sum["accuracy"])
+                    ret_cand_acc = float(ret_cand_sum["accuracy"])
+                    ret_delta = ret_cand_acc - ret_base_acc
+
+                ret_pass = bool(ret_delta >= -ret_max_drop - 1e-12)
+                gate_res["retention_task"] = ret_task_name
+                gate_res["retention_base_acc"] = ret_base_acc
+                gate_res["retention_cand_acc"] = ret_cand_acc
+                gate_res["retention_delta"] = ret_delta
+                gate_res["retention_max_drop"] = ret_max_drop
+                gate_res["retention_pass"] = ret_pass
+                if not ret_pass:
+                    gate_res["promote"] = False
+                promotion_path.write_text(json.dumps(gate_res, indent=2) + "\n", encoding="utf-8")
+                ledger.record(
+                    round_idx,
+                    "retention_eval",
+                    status="ok" if ret_pass else "failed",
+                    metrics={
+                        "retention_task": ret_task_name,
+                        "base_acc": ret_base_acc,
+                        "cand_acc": ret_cand_acc,
+                        "delta": ret_delta,
+                        "max_drop": ret_max_drop,
+                        "retention_pass": ret_pass,
+                    },
+                    artifacts={"promotion_json": str(promotion_path)},
+                )
+            _maybe_crash("retention_eval")
+            if not ret_pass:
+                promoted = False
+                reject_reason = "rejected_by_retention_gate"
 
         # 9. certificate -> 9b. receipt (commitd) -> 10. promote_base
         if promoted:
@@ -789,8 +872,59 @@ def run_loop(
                         )
                 _maybe_crash("receipt")
 
+                continual_cfg = cfg.get("continual", {})
+                merge_mode = str(continual_cfg.get("merge_mode", "none"))
+                promoted_adapter_path = cand_adapter_path
+                if (
+                    merge_mode == "codelora"
+                    and round_idx >= 2
+                    and active_adapter_path is not None
+                    and adapter_type == "lora"
+                    and (round_idx, "codelora_merge") not in completed
+                ):
+                    merged_dir = round_dir / "merged_codelora"
+                    if dry_run:
+                        import shutil
+
+                        merged_dir.mkdir(parents=True, exist_ok=True)
+                        for p in Path(cand_adapter_path).iterdir():
+                            if p.is_file():
+                                shutil.copy2(p, merged_dir / p.name)
+                        merge_report = {
+                            "schema": "durer-codelora-merge-v1",
+                            "round_index": round_idx,
+                            "dry_run": True,
+                            "norm_bound_satisfied": True,
+                        }
+                        (merged_dir / "codelora_merge_report.json").write_text(
+                            json.dumps(merge_report, indent=2) + "\n",
+                            encoding="utf-8",
+                        )
+                    else:
+                        merge_report = codelora_merge_peft_adapters(
+                            active_adapter_path,
+                            cand_adapter_path,
+                            merged_dir,
+                            round_index=round_idx,
+                        )
+                    promoted_adapter_path = str(merged_dir)
+                    ledger.record(
+                        round_idx,
+                        "codelora_merge",
+                        metrics={
+                            "round_index": round_idx,
+                            "norm_bound_satisfied": merge_report.get("norm_bound_satisfied"),
+                            "collision_reduction": merge_report.get("collision_reduction"),
+                        },
+                        artifacts={"merged_adapter_dir": promoted_adapter_path},
+                    )
+                elif (round_idx, "codelora_merge") in completed:
+                    promoted_adapter_path = str(
+                        completed[(round_idx, "codelora_merge")]["artifacts"]["merged_adapter_dir"]
+                    )
+
                 if (round_idx, "promote_base") not in completed:
-                    active_adapter_path = cand_adapter_path
+                    active_adapter_path = promoted_adapter_path
                     active_adapter_type = adapter_type
                     ledger.record(
                         round_idx,
@@ -807,7 +941,7 @@ def run_loop(
                 ledger.record(
                     round_idx,
                     "round_complete",
-                    status="rejected_by_gate",
+                    status=reject_reason,
                     metrics={"base_test_acc": base_test_acc, "cand_test_acc": cand_test_acc},
                 )
 

@@ -21,6 +21,7 @@ from durer.train.grpo_math import (
     token_level_pg_loss_weights,
 )
 from durer.train.kl import adapter_disabled, measure_anchor_kl, prepare_anchor_cache
+from durer.train.manifold_torch import build_manifold_optimizer
 from durer.train.splits import write_split_manifest
 from durer.train.tinylora_torch import DEFAULT_TINYLORA_TARGETS, TinyLoRAModel
 
@@ -138,6 +139,7 @@ def run_grpo(
     task_name: str = "gsm8k",
     adapter_type: str = "tinylora",
     objective: str = "grpo",
+    optimizer_type: str = "adam",
     u: int = 13,
     rank: int = 8,
     lr: float = 1e-3,
@@ -219,6 +221,7 @@ def run_grpo(
                     flush=True,
                 )
             trainable_params = adapter.parameters()
+            named_trainable = [("tinylora.v", adapter.v)]
         elif adapter_type == "lora":
             from peft import LoraConfig, PeftModel, get_peft_model
 
@@ -243,14 +246,19 @@ def run_grpo(
                 )
                 model = get_peft_model(model, lora_cfg).to(device)
             adapter = model
-            trainable_params = [p for p in model.parameters() if p.requires_grad]
+            named_trainable = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+            trainable_params = [p for _, p in named_trainable]
             n_train = sum(p.numel() for p in trainable_params)
             print(f"[lora] attached r={rank}, trainable_params={n_train:,}", flush=True)
         else:
             raise ValueError(f"Unsupported adapter_type: {adapter_type!r}")
 
-        # Adam optimizer state is not saved/restored across --resume restarts.
-        optimizer = torch.optim.Adam(trainable_params, lr=lr)
+        # Optimizer state is not saved/restored across --resume restarts.
+        optimizer = build_manifold_optimizer(
+            named_trainable,
+            optimizer_type=optimizer_type,
+            lr=lr,
+        )
         if lr_decay == "cosine":
             step_offset = ckpt[0] if ckpt is not None else 0
 
@@ -607,6 +615,7 @@ def run_grpo(
             "model": model_id,
             "adapter_type": adapter_type,
             "objective": objective,
+            "optimizer": optimizer_type,
             "device": str(device),
             "dtype": str(dtype),
             "runtime": runtime_versions(),
@@ -634,6 +643,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="Qwen/Qwen3-0.6B")
     parser.add_argument("--adapter-type", choices=("tinylora", "lora"), default="tinylora")
     parser.add_argument("--objective", choices=("grpo", "sft", "rft"), default="grpo")
+    parser.add_argument(
+        "--optimizer",
+        choices=("adam", "muon_ogd", "manifold_lora"),
+        default="adam",
+    )
     parser.add_argument("--u", type=int, default=13)
     parser.add_argument("--rank", type=int, default=8)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -662,6 +676,7 @@ def main(argv: list[str] | None = None) -> int:
         task_name=args.task,
         adapter_type=args.adapter_type,
         objective=args.objective,
+        optimizer_type=args.optimizer,
         u=args.u,
         rank=args.rank,
         lr=args.lr,
