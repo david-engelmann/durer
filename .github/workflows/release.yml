@@ -9,6 +9,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  packages: write
 
 jobs:
   pypi:
@@ -106,3 +107,83 @@ jobs:
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           generate_release_notes: true
+
+  release-binaries:
+    name: Build & Upload Ring-0 Binaries (${{ matrix.target }})
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [github-release]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository (SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH_B64="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n\r')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Build release Ring-0 daemons
+        run: cargo build --release --locked -p durer-commitd -p durer-sandbox
+      - name: Package archive and SHA-256 checksum
+        run: |
+          STAGE="durer-ring0-${{ matrix.target }}"
+          mkdir -p "${STAGE}"
+          cp target/release/durer-commitd target/release/durer-sandbox "${STAGE}/"
+          tar -czf "${STAGE}.tar.gz" "${STAGE}"
+          python3 -c "import hashlib, pathlib; d = hashlib.sha256(pathlib.Path('${STAGE}.tar.gz').read_bytes()).hexdigest(); pathlib.Path('${STAGE}.tar.gz.sha256').write_text(f'{d}  ${STAGE}.tar.gz\n', encoding='utf-8')"
+      - name: Upload binaries to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STAGE="durer-ring0-${{ matrix.target }}"
+          gh release upload "${GITHUB_REF_NAME}" "${STAGE}.tar.gz" "${STAGE}.tar.gz.sha256" --clobber
+
+  container-publish:
+    name: Build, Scan & Push GHCR Container Images
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [github-release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH_B64="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n\r')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML for container scan
+        run: pip install pyyaml
+      - name: Build & scan container images
+        run: |
+          docker build -f deploy/docker/Dockerfile.python \
+            -t "ghcr.io/david-engelmann/durer-python:${GITHUB_REF_NAME}" \
+            -t "ghcr.io/david-engelmann/durer-python:latest" .
+          python3 scripts/ci/scan_image_forbidden.py "ghcr.io/david-engelmann/durer-python:${GITHUB_REF_NAME}"
+          docker build -f deploy/docker/Dockerfile.ring0 \
+            -t "ghcr.io/david-engelmann/durer-ring0:${GITHUB_REF_NAME}" \
+            -t "ghcr.io/david-engelmann/durer-ring0:latest" .
+          python3 scripts/ci/scan_image_forbidden.py "ghcr.io/david-engelmann/durer-ring0:${GITHUB_REF_NAME}"
+      - name: Log in and push to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          docker push "ghcr.io/david-engelmann/durer-python:${GITHUB_REF_NAME}"
+          docker push "ghcr.io/david-engelmann/durer-python:latest"
+          docker push "ghcr.io/david-engelmann/durer-ring0:${GITHUB_REF_NAME}"
+          docker push "ghcr.io/david-engelmann/durer-ring0:latest"
