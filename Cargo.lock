@@ -310,7 +310,7 @@ dependencies = [
 
 [[package]]
 name = "durer"
-version = "0.1.2"
+version = "0.4.0"
 dependencies = [
  "blake3",
  "ed25519-dalek",
@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "durer-commitd"
-version = "0.1.2"
+version = "0.4.0"
 dependencies = [
  "axum",
  "blake3",
@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "durer-sandbox"
-version = "0.1.2"
+version = "0.4.0"
 dependencies = [
  "clap",
  "libc",
