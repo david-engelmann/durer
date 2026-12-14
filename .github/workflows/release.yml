@@ -42,6 +42,9 @@ jobs:
   crates:
     name: Publish Rust Crates (crates.io)
     runs-on: ubuntu-latest
+    environment:
+      name: crates
+      url: https://crates.io/crates/durer
     steps:
       - name: Checkout repository (SHA-256)
         env:
@@ -53,11 +56,15 @@ jobs:
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Authenticate with crates.io via Trusted Publishing (OIDC)
+        id: crates-auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - name: Publish crates (idempotent, ordered, with index-propagation retries)
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
         run: |
           set -euo pipefail
+          test -n "${CARGO_REGISTRY_TOKEN}"
           VERSION="$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "durer"))')"
           echo "Publishing workspace version ${VERSION}"
           publish_crate() {
@@ -83,6 +90,7 @@ jobs:
 
   github-release:
     name: Create GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [pypi, crates]
     runs-on: ubuntu-latest
     steps:
