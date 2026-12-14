@@ -11,10 +11,13 @@ from typing import Any
 import yaml
 
 from durer.loop.state import LoopLedger
+from durer.loop.witness import build_local_witness_provider
+from durer.prover_agent.lean_env import SubprocessLeanTacticEnv
 from durer.prover_agent.static_gate import audit_solution_source
 from durer.sync_plugins.adapter_attestation import (
     build_adapter_attestation,
     commit_adapter_to_commitd,
+    query_commitd_head,
 )
 from durer.tasks import SyntheticArithmeticTask, get_task
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
@@ -138,8 +141,13 @@ def run_loop(
     resume: bool = False,
     dry_run: bool = False,
     certificate: str | None = None,
+    lean_verify: bool | None = None,
+    lean_env: Any = None,
     fail_after_stage: str | None = None,
     witness_provider: Callable[[dict[str, Any]], list[dict[str, str]]] | None = None,
+    commitd_socket: str | Path | None = None,
+    lean_witness_key: str | Path | None = None,
+    mech_witness_key: str | Path | None = None,
     seed_override: int | None = None,
     out_root_override: str | Path | None = None,
     out_root_base: str | Path | None = None,
@@ -178,6 +186,9 @@ def run_loop(
     )
     if certificate_mode not in {"none", "lean"}:
         raise ValueError(f"Unsupported certificate mode: {certificate_mode!r}")
+    effective_lean_verify = (
+        bool(cfg.get("certificate_verify", False)) if lean_verify is None else bool(lean_verify)
+    )
 
     train_cfg: dict[str, Any] = dict(cfg.get("train", {}))
     gate_cfg: dict[str, Any] = dict(cfg.get("gate", {}))
@@ -590,7 +601,13 @@ def run_loop(
         if promoted:
             cert_path = round_dir / "certificate.json"
             cert_metrics_path = round_dir / "certificate_metrics.json"
-            if (round_idx, "certificate") not in completed:
+            sol_path = round_dir / "Solution.lean"
+            if (round_idx, "certificate") in completed:
+                cert_payload = json.loads(cert_path.read_text(encoding="utf-8"))
+                solution_lean_path = cert_payload.get("solution_lean")
+                if effective_lean_verify and cert_payload.get("lean_verified") is False:
+                    promoted = False
+            else:
                 cert_metrics = measure_certificate_metrics(
                     cand_adapter_path,
                     anchor_kl=gate_res["anchor_kl"],
@@ -605,10 +622,11 @@ def run_loop(
                     "certificate_json": str(cert_path),
                     "certificate_metrics_json": str(cert_metrics_path),
                 }
-                solution_lean_path: str | None = None
+                solution_lean_path = None
                 static_gate_passed: bool | None = None
+                lean_verified: bool | None = None
+                lean_error: str | None = None
                 if certificate_mode == "lean":
-                    sol_path = round_dir / "Solution.lean"
                     sol_src = generate_solution_lean(cert_metrics, out_path=sol_path)
                     gate_audit = audit_solution_source(sol_src)
                     if not gate_audit.passed:
@@ -618,7 +636,18 @@ def run_loop(
                     solution_lean_path = str(sol_path)
                     static_gate_passed = True
                     cert_artifacts["solution_lean"] = solution_lean_path
-                    cert_status = "static_gate_passed_uncompiled"
+                    if effective_lean_verify:
+                        env = lean_env if lean_env is not None else SubprocessLeanTacticEnv()
+                        ok, err = env.check_proof("candidate_commit_safe", sol_src)
+                        lean_verified = bool(ok)
+                        lean_error = err
+                        if ok:
+                            cert_status = "lean_kernel_verified"
+                        else:
+                            cert_status = "lean_compile_failed"
+                            promoted = False
+                    else:
+                        cert_status = "static_gate_passed_uncompiled"
                 else:
                     cert_status = "none"
 
@@ -630,94 +659,149 @@ def run_loop(
                     "certificate_metrics_json": str(cert_metrics_path),
                     "solution_lean": solution_lean_path,
                     "static_gate_passed": static_gate_passed,
+                    "lean_verified": lean_verified,
+                    "lean_error": lean_error,
                 }
                 cert_path.write_text(json.dumps(cert_payload, indent=2) + "\n", encoding="utf-8")
                 ledger.record(
                     round_idx,
                     "certificate",
+                    status="ok" if promoted else "failed",
                     metrics={
                         "mode": certificate_mode,
                         "status": cert_status,
                         "static_gate_passed": static_gate_passed,
+                        "lean_verified": lean_verified,
                         "envelope_pass": cert_metrics["envelope_pass"],
                     },
                     artifacts=cert_artifacts,
                 )
             _maybe_crash("certificate")
 
-            receipt_cfg = cfg.get("receipt", {})
-            commitd_socket = receipt_cfg.get("commitd_socket")
-            if (round_idx, "receipt") not in completed:
-                if commitd_socket and witness_provider is not None:
-                    adapter_id = f"{run_id}_r{round_idx:02d}"
-                    att_path, digest_hex, _att_payload = build_adapter_attestation(
-                        cand_adapter_path,
-                        adapter_id=adapter_id,
-                        adapter_type=adapter_type,
-                        base_model_id=model_id,
-                        base_model_revision=str(cfg.get("model_revision", "unspecified")),
-                        task_id=effective_task_name,
-                        eval_manifest_sha256=manifest_sha,
-                        promotion_path=promotion_path,
-                        certificate_path=cert_path,
-                        certificate_mode=certificate_mode,
-                    )
-                    witnesses = witness_provider(
-                        {
-                            "round": round_idx,
-                            "adapter_id": adapter_id,
-                            "target_model": model_id,
-                            "timescale": str(receipt_cfg.get("timescale", "Tau1")),
-                            "artifact_digest_hex": digest_hex,
-                            "attestation_path": str(att_path),
-                        }
-                    )
-                    receipt_rec, receipt_file = commit_adapter_to_commitd(
-                        commitd_socket,
-                        request_id=f"{run_id}-r{round_idx:02d}",
-                        adapter_id=adapter_id,
-                        attestation_path=att_path,
-                        artifact_digest_hex=digest_hex,
-                        target_model=model_id,
-                        witnesses=witnesses,
-                        timescale=str(receipt_cfg.get("timescale", "Tau1")),
-                        ring0_pubkey_hex=receipt_cfg.get("ring0_pubkey_hex"),
-                    )
+            if not promoted:
+                if (round_idx, "round_complete") not in completed:
                     ledger.record(
                         round_idx,
-                        "receipt",
+                        "round_complete",
+                        status="rejected_by_lean_gate",
                         metrics={
-                            "committed_version": receipt_rec["committed_version"],
-                            "leaf_index": receipt_rec["leaf_index"],
-                            "artifact_digest_hex": digest_hex,
-                        },
-                        artifacts={
-                            "attestation_json": str(att_path),
-                            "receipt_sig": str(receipt_file),
+                            "base_test_acc": base_test_acc,
+                            "cand_test_acc": cand_test_acc,
+                            "lean_error": cert_payload.get("lean_error"),
                         },
                     )
-                else:
+            else:
+                receipt_cfg = cfg.get("receipt", {})
+                effective_socket = (
+                    commitd_socket
+                    if commitd_socket is not None
+                    else receipt_cfg.get("commitd_socket")
+                )
+                effective_lean_key = (
+                    lean_witness_key
+                    if lean_witness_key is not None
+                    else receipt_cfg.get("lean_witness_key_path")
+                )
+                effective_mech_key = (
+                    mech_witness_key
+                    if mech_witness_key is not None
+                    else receipt_cfg.get("mech_witness_key_path")
+                )
+                active_witness_provider = witness_provider
+                if (
+                    effective_socket
+                    and active_witness_provider is None
+                    and effective_lean_key
+                    and effective_mech_key
+                ):
+                    active_witness_provider = build_local_witness_provider(
+                        effective_lean_key,
+                        effective_mech_key,
+                        lean_verify=effective_lean_verify,
+                        lean_env=lean_env,
+                        max_spectral_norm=float(receipt_cfg.get("max_spectral_norm", 0.05)),
+                    )
+
+                if (round_idx, "receipt") not in completed:
+                    if effective_socket and active_witness_provider is not None:
+                        adapter_id = f"{run_id}_r{round_idx:02d}"
+                        head = query_commitd_head(effective_socket)
+                        base_ver = int(head["weight_version"])
+                        att_path, digest_hex, _att_payload = build_adapter_attestation(
+                            cand_adapter_path,
+                            adapter_id=adapter_id,
+                            adapter_type=adapter_type,
+                            base_model_id=model_id,
+                            base_model_revision=str(cfg.get("model_revision", "unspecified")),
+                            task_id=effective_task_name,
+                            eval_manifest_sha256=manifest_sha,
+                            promotion_path=promotion_path,
+                            certificate_path=cert_path,
+                            certificate_mode=certificate_mode,
+                        )
+                        witnesses = active_witness_provider(
+                            {
+                                "round": round_idx,
+                                "adapter_id": adapter_id,
+                                "target_model": model_id,
+                                "timescale": str(receipt_cfg.get("timescale", "Tau1")),
+                                "base_weight_version": base_ver,
+                                "artifact_digest_hex": digest_hex,
+                                "attestation_path": str(att_path),
+                                "adapter_dir": str(cand_adapter_path),
+                                "promotion_path": str(promotion_path),
+                                "certificate_path": str(cert_path),
+                                "certificate_metrics_path": str(cert_metrics_path),
+                                "solution_lean_path": solution_lean_path,
+                            }
+                        )
+                        receipt_rec, receipt_file = commit_adapter_to_commitd(
+                            effective_socket,
+                            request_id=f"{run_id}-r{round_idx:02d}",
+                            adapter_id=adapter_id,
+                            attestation_path=att_path,
+                            artifact_digest_hex=digest_hex,
+                            target_model=model_id,
+                            witnesses=witnesses,
+                            timescale=str(receipt_cfg.get("timescale", "Tau1")),
+                            base_weight_version=base_ver,
+                            ring0_pubkey_hex=receipt_cfg.get("ring0_pubkey_hex"),
+                        )
+                        ledger.record(
+                            round_idx,
+                            "receipt",
+                            metrics={
+                                "committed_version": receipt_rec["committed_version"],
+                                "leaf_index": receipt_rec["leaf_index"],
+                                "artifact_digest_hex": digest_hex,
+                            },
+                            artifacts={
+                                "attestation_json": str(att_path),
+                                "receipt_sig": str(receipt_file),
+                            },
+                        )
+                    else:
+                        ledger.record(
+                            round_idx,
+                            "receipt",
+                            status="skipped_no_commitd",
+                            metrics={"reason": "commitd_socket or witness_provider not configured"},
+                        )
+                _maybe_crash("receipt")
+
+                if (round_idx, "promote_base") not in completed:
+                    active_adapter_path = cand_adapter_path
+                    active_adapter_type = adapter_type
                     ledger.record(
                         round_idx,
-                        "receipt",
-                        status="skipped_no_commitd",
-                        metrics={"reason": "commitd_socket or witness_provider not configured"},
+                        "promote_base",
+                        metrics={"promoted": True, "cand_test_acc": cand_test_acc},
+                        artifacts={
+                            "active_adapter_path": active_adapter_path,
+                            "active_adapter_type": active_adapter_type,
+                        },
                     )
-            _maybe_crash("receipt")
-
-            if (round_idx, "promote_base") not in completed:
-                active_adapter_path = cand_adapter_path
-                active_adapter_type = adapter_type
-                ledger.record(
-                    round_idx,
-                    "promote_base",
-                    metrics={"promoted": True, "cand_test_acc": cand_test_acc},
-                    artifacts={
-                        "active_adapter_path": active_adapter_path,
-                        "active_adapter_type": active_adapter_type,
-                    },
-                )
-            _maybe_crash("promote_base")
+                _maybe_crash("promote_base")
         else:
             if (round_idx, "round_complete") not in completed:
                 ledger.record(
@@ -767,7 +851,12 @@ def run_multiseed_loop(
     resume: bool = False,
     dry_run: bool = False,
     certificate: str | None = None,
+    lean_verify: bool | None = None,
+    lean_env: Any = None,
     witness_provider: Callable[[dict[str, Any]], list[dict[str, str]]] | None = None,
+    commitd_socket: str | Path | None = None,
+    lean_witness_key: str | Path | None = None,
+    mech_witness_key: str | Path | None = None,
     out_root_base: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run `run_loop` across every seed in `cfg['seeds']` and aggregate `multiseed_summary.json`."""
@@ -795,7 +884,12 @@ def run_multiseed_loop(
             resume=resume,
             dry_run=dry_run,
             certificate=certificate,
+            lean_verify=lean_verify,
+            lean_env=lean_env,
             witness_provider=witness_provider,
+            commitd_socket=commitd_socket,
+            lean_witness_key=lean_witness_key,
+            mech_witness_key=mech_witness_key,
             seed_override=seed_val,
             out_root_override=seed_out,
         )
