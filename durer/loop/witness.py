@@ -7,13 +7,12 @@ import math
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from durer.prover_agent.lean_env import SubprocessLeanTacticEnv
 from durer.prover_agent.static_gate import audit_solution_source
 from durer.sync_plugins.adapter_attestation import sign_adapter_witness
-from durer.train.certificate import _lora_scale, paired_lora_spectral_norm
+from durer.train.mech_audit_torch import audit_adapter_svd_concentration
 
 
 def load_ed25519_private_key(path: str | Path) -> Ed25519PrivateKey:
@@ -27,31 +26,6 @@ def load_ed25519_private_key(path: str | Path) -> Ed25519PrivateKey:
     if len(seed) != 32:
         raise ValueError(f"Expected 32-byte Ed25519 seed in {key_path}, got {len(seed)} bytes")
     return Ed25519PrivateKey.from_private_bytes(seed)
-
-
-def _matrix_spectral_stats(tensors: dict[str, np.ndarray], scale: float) -> dict[str, float]:
-    max_top1_ratio = 0.0
-    min_stable_rank: float | None = None
-    for arr in tensors.values():
-        mat = np.asarray(arr, dtype=np.float64)
-        if not np.all(np.isfinite(mat)):
-            raise ValueError("Non-finite weights (NaN/Inf) detected in adapter")
-        if mat.ndim == 2 and min(mat.shape) > 0:
-            svals = np.linalg.svd(mat, compute_uv=False)
-            top = float(svals[0]) if svals.size > 0 else 0.0
-            frob_sq = float(np.sum(svals**2))
-            if frob_sq > 0.0 and top > 0.0:
-                ratio = (top * top) / frob_sq
-                s_rank = frob_sq / (top * top)
-                max_top1_ratio = max(max_top1_ratio, ratio)
-                min_stable_rank = (
-                    s_rank if min_stable_rank is None else min(min_stable_rank, s_rank)
-                )
-    return {
-        "max_top1_energy_ratio": round(max_top1_ratio, 6),
-        "min_stable_rank": round(min_stable_rank if min_stable_rank is not None else 0.0, 6),
-        "lora_scale": float(scale),
-    }
 
 
 def inspect_adapter_mech_audit(
@@ -77,39 +51,13 @@ def inspect_adapter_mech_audit(
     if anchor_kl is None or not math.isfinite(float(anchor_kl)):
         raise ValueError(f"Invalid anchor_kl in promotion.json: {anchor_kl!r}")
 
-    tinylora_path = ad_dir / "tinylora.json"
-    safetensors_path = ad_dir / "adapter_model.safetensors"
-
-    if tinylora_path.is_file():
-        data = json.loads(tinylora_path.read_text(encoding="utf-8"))
-        v_arr = np.asarray(data.get("v", []), dtype=np.float64)
-        if not np.all(np.isfinite(v_arr)):
-            raise ValueError("Non-finite parameters in tinylora.json")
-        spectral_norm = float(np.linalg.norm(v_arr))
-        stats = {
-            "substrate": "tinylora",
-            "param_count": int(v_arr.size),
-            "spectral_norm": spectral_norm,
-            "max_top1_energy_ratio": 1.0 if spectral_norm > 0.0 else 0.0,
-            "min_stable_rank": 1.0 if spectral_norm > 0.0 else 0.0,
-        }
-    elif safetensors_path.is_file():
-        from safetensors.numpy import load_file
-
-        tensors = load_file(str(safetensors_path))
-        scale = _lora_scale(ad_dir)
-        spectral_norm = paired_lora_spectral_norm(tensors, scale=scale)
-        if not math.isfinite(spectral_norm):
-            raise ValueError("Non-finite spectral norm in adapter_model.safetensors")
-        stats = {
-            "substrate": "lora",
-            "tensor_count": len(tensors),
-            "spectral_norm": spectral_norm,
-            **_matrix_spectral_stats(tensors, scale),
-        }
-    else:
-        raise ValueError(f"No recognized adapter weights in {ad_dir}")
-
+    # Enforce spectral ceiling without blocking non-rank-collapsed adapters.
+    stats = audit_adapter_svd_concentration(
+        ad_dir,
+        max_spectral_norm=max_spectral_norm,
+        max_rank1_energy_ratio=1.0,
+    )
+    spectral_norm = float(stats["spectral_norm"])
     if spectral_norm > max_spectral_norm:
         raise ValueError(
             f"Adapter spectral norm {spectral_norm:.6f} exceeds Ring-1 ceiling {max_spectral_norm}"
