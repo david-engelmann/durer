@@ -11,6 +11,10 @@ RUN cargo build --release --workspace
 
 FROM debian:bookworm-slim AS runtime
 
+LABEL org.opencontainers.image.source="https://github.com/david-engelmann/durer"
+LABEL org.opencontainers.image.description="Durer Ring-0 commit daemon and fail-closed sandbox runtime"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends bubblewrap ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
