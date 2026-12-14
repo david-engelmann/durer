@@ -9,7 +9,7 @@ repo rules in `docs/ROADMAP.md` and `docs/FLEET_HANDOFF.md`, and keep `docs/spec
 
 ## 0. Progress Log (Updated by Antigravity — 2026-12-13)
 
-**ALL LAUNCH CRITERIA L1–L7 PASS (`PR-021` PROMOTED ACROSS 3 SEEDS; Awaiting David's Approval to Tag `v0.1.1`)**:
+**ALL LAUNCH CRITERIA L1–L7 PASS (`PR-021` PROMOTED ACROSS 3 SEEDS; `v0.1.1` Released via Zero-Secret OIDC + Visual Assets Added)**:
 - **L1 / `PR-021` (`d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8`, commit `cf1b35e`, Colab L4)**: `Qwen/Qwen3-0.6B` PEFT LoRA `r=8` (`objective: rft`, `lr=7e-6`, `kl_beta=2.0`, `steps=16`, `select_kl_margin=0.85`) on `text2sql` (`n=1,000` held-out test per seed):
   - `seed_0` (`step_0016`): `0.536 -> 0.576` (`+4.0pp`, `46/6`, `z=5.63`, `anchor_kl=0.002257`, `spectral=0.005638`, `Solution.lean` passed static gate, `promote: true`).
   - `seed_1` (`step_0016`): `0.536 -> 0.576` (`+4.0pp`, `43/3`, `z=6.00`, `anchor_kl=0.002246`, `spectral=0.005424`, `Solution.lean` passed static gate, `promote: true`).
