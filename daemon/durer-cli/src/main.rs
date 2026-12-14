@@ -1,0 +1,546 @@
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use clap::{Parser, Subcommand};
+use durer::{
+    ATTESTATION_FILENAME, AdapterReceiptRecord, CommitRequest, DIR_RECEIPT_FILENAME, DaemonRequest,
+    DaemonResponse, DurerError, MAX_LEAN_TOKENS, PromotionDecision, SyncPayload, Timescale,
+    WitnessRole, all_model_specs, audit_comparator_config, audit_solution_source, blake3_hex,
+    build_adapter_attestation, build_split_manifest, combine_multiseed_decisions,
+    enforce_keyfile_permissions, generate_html_report, get_model_spec, power_report,
+    promotion_decision_from_jsonl, read_frame, sign_adapter_witness,
+    verify_adapter_directory_receipt, write_frame, write_split_manifest,
+};
+use durer_edge::{EdgeConfig, EdgeState, query_commitd_head, run_mcp_stdio, serve_http};
+use ed25519_dalek::SigningKey;
+use tokio::net::UnixStream;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "durer-cli",
+    version,
+    about = "Native Rust control-plane CLI for Durer RSI"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+enum Commands {
+    /// Evaluate paired 2-sigma + min-n + McNemar + KL promotion gate on two eval.jsonl files.
+    Gate {
+        #[arg(long)]
+        base: PathBuf,
+        #[arg(long)]
+        cand: PathBuf,
+        #[arg(long)]
+        anchor_kl: Option<f64>,
+        #[arg(long)]
+        max_logit_shift: Option<f64>,
+        #[arg(long, default_value = "caller")]
+        anchor_kl_source: String,
+        #[arg(long, default_value_t = 2.0)]
+        z_threshold: f64,
+        #[arg(long, default_value_t = 0.003362)]
+        kl_budget: f64,
+        #[arg(long, default_value_t = 30)]
+        min_n: usize,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Compute Connor (1987) paired McNemar power and MDE table.
+    Power {
+        #[arg(long, default_value_t = 0.60)]
+        p0: f64,
+        #[arg(long, default_value_t = 500)]
+        n: usize,
+        #[arg(long)]
+        discordant_rate: Option<f64>,
+        #[arg(long, default_value_t = 0.015)]
+        regression_rate: f64,
+        #[arg(long, default_value_t = 2.0)]
+        z_alpha: f64,
+        #[arg(long, default_value_t = 0.80)]
+        power: f64,
+    },
+    /// Aggregate per-seed promotion.json files via Stouffer z and pooled exact McNemar test.
+    Multiseed {
+        #[arg(long, required = true, num_args = 1..)]
+        inputs: Vec<PathBuf>,
+        #[arg(long, default_value_t = 3)]
+        min_seeds: usize,
+        #[arg(long, default_value_t = 2.0)]
+        z_threshold: f64,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Build a deterministic zero-leakage train/dev/anchor/test split manifest.
+    Splits {
+        #[arg(long)]
+        task: String,
+        #[arg(long)]
+        n_train: usize,
+        #[arg(long)]
+        n_test: usize,
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+        #[arg(long, default_value_t = 500)]
+        dev_size: usize,
+        #[arg(long, default_value_t = 32)]
+        anchor_size: usize,
+        #[arg(long, default_value_t = 0)]
+        exclude_tail: usize,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Create canonical BLAKE3 attestation.json for a promoted adapter directory.
+    AttestAdapter {
+        #[arg(long)]
+        adapter_dir: PathBuf,
+        #[arg(long)]
+        adapter_id: String,
+        #[arg(long, default_value = "lora")]
+        adapter_type: String,
+        #[arg(long)]
+        base_model: String,
+        #[arg(long, default_value = "main")]
+        base_revision: String,
+        #[arg(long)]
+        task: String,
+        #[arg(long)]
+        promotion: PathBuf,
+        #[arg(long)]
+        certificate: Option<PathBuf>,
+        #[arg(long, default_value = "none")]
+        certificate_mode: String,
+        #[arg(long)]
+        eval_manifest_sha256: Option<String>,
+    },
+    /// Fail-closed verification of Ring-0 Ed25519 receipt and all attested adapter file digests.
+    VerifyReceipt {
+        #[arg(long)]
+        adapter_dir: PathBuf,
+        #[arg(long)]
+        ring0_pubkey_hex: String,
+        #[arg(long)]
+        promotion: Option<PathBuf>,
+        #[arg(long)]
+        certificate: Option<PathBuf>,
+    },
+    /// Out-of-process static AST & token security audit of a Lean 4 file.
+    AuditLean {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long, default_value_t = MAX_LEAN_TOKENS)]
+        max_tokens: usize,
+        #[arg(long)]
+        allow_axioms: bool,
+    },
+    /// Verify comparator.json pins the 3 permitted axioms and paranoid kernel checks.
+    AuditComparator {
+        #[arg(long)]
+        file: PathBuf,
+    },
+    /// Generate a standalone HTML5/SVG evaluation & KL-envelope report.
+    Report {
+        #[arg(long)]
+        run_dir: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Inspect Apache-2.0 foundation model architecture specs.
+    Arch {
+        #[arg(long)]
+        model: Option<String>,
+    },
+    /// Dual-witness an attested adapter directory and submit a Ring-0 commit to durer-commitd.
+    Commit {
+        #[arg(long)]
+        socket: PathBuf,
+        #[arg(long)]
+        adapter_dir: PathBuf,
+        #[arg(long)]
+        adapter_id: String,
+        #[arg(long)]
+        target_model: String,
+        #[arg(long)]
+        lean_key: PathBuf,
+        #[arg(long)]
+        mech_key: PathBuf,
+        #[arg(long, default_value = "Tau1")]
+        timescale: String,
+        #[arg(long)]
+        ring0_pubkey_hex: Option<String>,
+    },
+    /// Launch native Rust Edge HTTP/MCP gateway or stdio MCP server.
+    Serve {
+        #[arg(long)]
+        stdio: bool,
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(long, default_value_t = 8420)]
+        port: u16,
+        #[arg(long)]
+        allow_non_loopback: bool,
+        #[arg(long)]
+        upstream_url: Option<String>,
+        #[arg(long)]
+        upstream_api_key: Option<String>,
+        #[arg(long)]
+        commitd_socket: Option<PathBuf>,
+        #[arg(long)]
+        pinned_model: Option<String>,
+    },
+}
+
+fn load_ed25519_signing_key(path: &Path) -> Result<SigningKey, DurerError> {
+    if !path.is_file() {
+        return Err(DurerError::NotFound(format!(
+            "Ed25519 keyfile not found: {}",
+            path.display()
+        )));
+    }
+    enforce_keyfile_permissions(path)?;
+    let raw = fs::read(path)?;
+    if raw.len() == 32 {
+        let arr: [u8; 32] = raw.try_into().expect("checked 32 bytes");
+        return Ok(SigningKey::from_bytes(&arr));
+    }
+    let text = String::from_utf8(raw)
+        .map_err(|e| DurerError::InvalidSignature(format!("invalid UTF-8 keyfile: {e}")))?;
+    let bytes = hex::decode(text.trim())
+        .map_err(|e| DurerError::InvalidSignature(format!("invalid Ed25519 key hex: {e}")))?;
+    let arr: [u8; 32] = bytes
+        .try_into()
+        .map_err(|_| DurerError::InvalidSignature("expected 32-byte Ed25519 seed".to_string()))?;
+    Ok(SigningKey::from_bytes(&arr))
+}
+
+fn parse_timescale(raw: &str) -> Result<Timescale, DurerError> {
+    match raw {
+        "Tau0" | "tau0" => Ok(Timescale::Tau0),
+        "Tau1" | "tau1" => Ok(Timescale::Tau1),
+        "Tau2" | "tau2" => Ok(Timescale::Tau2),
+        "Tau3" | "tau3" => Ok(Timescale::Tau3),
+        "Tau4" | "tau4" => Ok(Timescale::Tau4),
+        "Tau5" | "tau5" => Ok(Timescale::Tau5),
+        other => Err(DurerError::InvalidInput(format!(
+            "unknown timescale '{other}' (expected Tau0..Tau5)"
+        ))),
+    }
+}
+
+async fn run_command(cmd: Commands) -> Result<(), DurerError> {
+    match cmd {
+        Commands::Gate {
+            base,
+            cand,
+            anchor_kl,
+            max_logit_shift,
+            anchor_kl_source,
+            z_threshold,
+            kl_budget,
+            min_n,
+            out,
+        } => {
+            let dec = promotion_decision_from_jsonl(
+                &base,
+                &cand,
+                anchor_kl,
+                max_logit_shift,
+                &anchor_kl_source,
+                z_threshold,
+                kl_budget,
+                min_n,
+            )?;
+            let text = serde_json::to_string_pretty(&dec)? + "\n";
+            if let Some(out_path) = out {
+                if let Some(parent) = out_path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(&out_path, text.as_bytes())?;
+            }
+            print!("{text}");
+        }
+        Commands::Power {
+            p0,
+            n,
+            discordant_rate,
+            regression_rate,
+            z_alpha,
+            power,
+        } => {
+            let rep = power_report(p0, n, discordant_rate, regression_rate, z_alpha, power)?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+        }
+        Commands::Multiseed {
+            inputs,
+            min_seeds,
+            z_threshold,
+            out,
+        } => {
+            let mut decisions = Vec::with_capacity(inputs.len());
+            for path in inputs {
+                let bytes = fs::read(&path)?;
+                let dec: PromotionDecision = serde_json::from_slice(&bytes)?;
+                decisions.push(dec);
+            }
+            let summary = combine_multiseed_decisions(&decisions, min_seeds, z_threshold)?;
+            let text = serde_json::to_string_pretty(&summary)? + "\n";
+            if let Some(out_path) = out {
+                if let Some(parent) = out_path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(&out_path, text.as_bytes())?;
+            }
+            print!("{text}");
+        }
+        Commands::Splits {
+            task,
+            n_train,
+            n_test,
+            seed,
+            dev_size,
+            anchor_size,
+            exclude_tail,
+            out,
+        } => {
+            let manifest = build_split_manifest(
+                &task,
+                n_train,
+                n_test,
+                seed,
+                dev_size,
+                anchor_size,
+                exclude_tail,
+            )?;
+            if let Some(out_path) = &out {
+                write_split_manifest(&manifest, out_path)?;
+            }
+            println!("{}", serde_json::to_string_pretty(&manifest)?);
+        }
+        Commands::AttestAdapter {
+            adapter_dir,
+            adapter_id,
+            adapter_type,
+            base_model,
+            base_revision,
+            task,
+            promotion,
+            certificate,
+            certificate_mode,
+            eval_manifest_sha256,
+        } => {
+            let (att_path, digest, att) = build_adapter_attestation(
+                &adapter_dir,
+                &adapter_id,
+                &adapter_type,
+                &base_model,
+                &base_revision,
+                &task,
+                eval_manifest_sha256.as_deref(),
+                &promotion,
+                certificate.as_deref(),
+                &certificate_mode,
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "attestation_path": att_path,
+                    "artifact_digest_hex": digest,
+                    "schema": att.schema,
+                    "adapter_id": att.adapter_id,
+                }))?
+            );
+        }
+        Commands::VerifyReceipt {
+            adapter_dir,
+            ring0_pubkey_hex,
+            promotion,
+            certificate,
+        } => {
+            let verified = verify_adapter_directory_receipt(
+                &ring0_pubkey_hex,
+                &adapter_dir,
+                promotion.as_deref(),
+                certificate.as_deref(),
+            )?;
+            println!("{}", serde_json::to_string_pretty(&verified)?);
+        }
+        Commands::AuditLean {
+            file,
+            max_tokens,
+            allow_axioms,
+        } => {
+            if !file.is_file() {
+                return Err(DurerError::NotFound(format!(
+                    "Lean file not found: {}",
+                    file.display()
+                )));
+            }
+            let src = fs::read_to_string(&file)?;
+            let res = audit_solution_source(&src, max_tokens, allow_axioms);
+            println!("{}", serde_json::to_string_pretty(&res)?);
+            if !res.passed {
+                return Err(DurerError::StaticGate(res.violations.join(", ")));
+            }
+        }
+        Commands::AuditComparator { file } => {
+            let res = audit_comparator_config(&file)?;
+            println!("{}", serde_json::to_string_pretty(&res)?);
+            if !res.passed {
+                return Err(DurerError::StaticGate(res.violations.join(", ")));
+            }
+        }
+        Commands::Report { run_dir, out } => {
+            let rendered = generate_html_report(&run_dir, out.as_deref())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "report_path": rendered,
+                }))?
+            );
+        }
+        Commands::Arch { model } => {
+            if let Some(m) = model {
+                let spec = get_model_spec(&m)?;
+                println!("{}", serde_json::to_string_pretty(spec)?);
+            } else {
+                println!("{}", serde_json::to_string_pretty(all_model_specs())?);
+            }
+        }
+        Commands::Commit {
+            socket,
+            adapter_dir,
+            adapter_id,
+            target_model,
+            lean_key,
+            mech_key,
+            timescale,
+            ring0_pubkey_hex,
+        } => {
+            let att_path = adapter_dir.join(ATTESTATION_FILENAME);
+            if !att_path.is_file() {
+                return Err(DurerError::NotFound(format!(
+                    "missing attestation file: {}",
+                    att_path.display()
+                )));
+            }
+            let digest = blake3_hex(&fs::read(&att_path)?);
+            let ts = parse_timescale(&timescale)?;
+            let head = query_commitd_head(&socket).await?;
+            let lean_sk = load_ed25519_signing_key(&lean_key)?;
+            let mech_sk = load_ed25519_signing_key(&mech_key)?;
+
+            let witnesses = vec![
+                sign_adapter_witness(
+                    "lean_witness_1",
+                    WitnessRole::LeanParanoid,
+                    &lean_sk,
+                    ts,
+                    &target_model,
+                    head.weight_version,
+                    &digest,
+                ),
+                sign_adapter_witness(
+                    "mech_witness_1",
+                    WitnessRole::MechEval,
+                    &mech_sk,
+                    ts,
+                    &target_model,
+                    head.weight_version,
+                    &digest,
+                ),
+            ];
+            let req = DaemonRequest::Commit(CommitRequest {
+                request_id: format!("cli-{}-v{}", adapter_id, head.weight_version),
+                timescale: ts,
+                target_model,
+                base_weight_version: head.weight_version,
+                artifact_digest_hex: digest,
+                payload: SyncPayload::LoraAdapter {
+                    adapter_id: adapter_id.clone(),
+                    source_path: att_path.display().to_string(),
+                },
+                witnesses,
+            });
+            let mut stream = UnixStream::connect(&socket).await?;
+            let raw_req = serde_json::to_vec(&req)?;
+            write_frame(&mut stream, &raw_req).await?;
+            let resp_bytes = read_frame(&mut stream).await?;
+            let receipt = match serde_json::from_slice::<DaemonResponse>(&resp_bytes)? {
+                DaemonResponse::Committed(c) => c,
+                DaemonResponse::Error { code, message } => {
+                    return Err(DurerError::InvalidInput(format!(
+                        "commitd rejected commit ({code}): {message}"
+                    )));
+                }
+                other => {
+                    return Err(DurerError::InvalidInput(format!(
+                        "unexpected commitd response: {other:?}"
+                    )));
+                }
+            };
+            let record = AdapterReceiptRecord {
+                adapter_id,
+                artifact_digest_hex: receipt.artifact_digest_hex,
+                committed_version: receipt.committed_version,
+                base_weight_version: receipt.base_weight_version,
+                timescale: receipt.timescale.as_str().to_string(),
+                target_model: receipt.target_model,
+                merkle_root_hex: receipt.merkle_root_hex,
+                leaf_index: receipt.leaf_index,
+                inclusion_proof: receipt.inclusion_proof,
+                ring0_signature_hex: receipt.ring0_signature_hex,
+                sync_mode: receipt.sync_mode,
+                elapsed_ms: receipt.elapsed_ms,
+                ring0_pubkey_hex,
+            };
+            let out_json = serde_json::to_string_pretty(&record)? + "\n";
+            let rcpt_path = adapter_dir.join(DIR_RECEIPT_FILENAME);
+            fs::write(&rcpt_path, out_json.as_bytes())?;
+            print!("{out_json}");
+        }
+        Commands::Serve {
+            stdio,
+            host,
+            port,
+            allow_non_loopback,
+            upstream_url,
+            upstream_api_key,
+            commitd_socket,
+            pinned_model,
+        } => {
+            let cfg = EdgeConfig {
+                host,
+                port,
+                allow_non_loopback,
+                upstream_url,
+                upstream_api_key,
+                commitd_socket,
+                pinned_model,
+                ..EdgeConfig::default()
+            };
+            if stdio {
+                let state = EdgeState::new(cfg)?;
+                let stdin = io::stdin();
+                let stdout = io::stdout();
+                run_mcp_stdio(stdin.lock(), stdout.lock(), &state)?;
+            } else {
+                serve_http(cfg).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() {
+    let cli = Cli::parse();
+    if let Err(err) = run_command(cli.command).await {
+        eprintln!("durer-cli error ({}): {err}", err.code());
+        std::process::exit(1);
+    }
+}

@@ -4,6 +4,8 @@ members = [
     "daemon/durer",
     "daemon/durer-commitd",
     "daemon/durer-sandbox",
+    "daemon/durer-edge",
+    "daemon/durer-cli",
 ]
 
 [workspace.package]

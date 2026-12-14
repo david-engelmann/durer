@@ -324,6 +324,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "durer-cli"
+version = "0.4.0"
+dependencies = [
+ "clap",
+ "durer",
+ "durer-edge",
+ "ed25519-dalek",
+ "hex",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "durer-commitd"
 version = "0.4.0"
 dependencies = [
@@ -334,6 +348,22 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "libc",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "durer-edge"
+version = "0.4.0"
+dependencies = [
+ "axum",
+ "clap",
+ "durer",
  "reqwest",
  "serde",
  "serde_json",

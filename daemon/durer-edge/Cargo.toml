@@ -1,0 +1,23 @@
+[package]
+name = "durer-edge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+description = "Native Rust async MCP JSON-RPC 2.0 and Ring-0 pinned OpenAI-compatible Edge gateway for Durer"
+
+[dependencies]
+axum = "0.8"
+clap = { version = "4.6", features = ["derive"] }
+durer = { version = "0.4.0", path = "../durer" }
+reqwest = { version = "0.13", default-features = false, features = ["json", "http2"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.54", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tempfile = "3.27"
