@@ -10,7 +10,13 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from durer.sync_plugins._blake3 import blake3_digest, blake3_hex
+from durer._native import blake3_hex
+
+
+def blake3_digest(data: bytes) -> bytes:
+    """Return raw 32-byte BLAKE3 digest via compiled Rust `durer._native`."""
+    return bytes.fromhex(blake3_hex(data))
+
 
 COMMIT_DOMAIN_SEP = b"DURER-COMMIT-V1\x00"
 RECEIPT_DOMAIN_SEP = b"DURER-RECEIPT-V1\x00"

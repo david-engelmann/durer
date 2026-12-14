@@ -1,13 +1,14 @@
-"""Deterministic split manifest creation, zero-leakage verification, and selection."""
+"""Deterministic split manifest creation & zero-leakage guard backed by Rust `durer._native`."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 import random
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
+
+from durer import _native
 
 SPLIT_NAMES: tuple[str, ...] = ("train", "dev", "anchor", "test")
 
@@ -26,78 +27,25 @@ def build_split_manifest(
     anchor_size: int = 32,
     exclude_tail: int = 0,
 ) -> dict[str, Any]:
-    """Partition `train_examples` into disjoint `anchor`, `dev`, and `train`; isolate `test`.
-
-    The `anchor` and `dev` splits are carved strictly from `train_examples` so the
-    `test` split is never touched for checkpoint selection or KL anchoring.
-    """
-    n_train = len(train_examples)
-    n_test = len(test_examples)
-    if exclude_tail < 0 or exclude_tail > n_test:
-        raise ValueError(f"exclude_tail={exclude_tail} out of bounds for test size {n_test}")
-    if dev_size < 0 or anchor_size < 0:
-        raise ValueError("dev_size and anchor_size must be non-negative")
-    if n_train <= dev_size + anchor_size:
-        raise ValueError(
-            f"Train pool size ({n_train}) must exceed dev_size ({dev_size}) + "
-            f"anchor_size ({anchor_size})"
-        )
-
-    shuffled = list(range(n_train))
-    random.Random(seed).shuffle(shuffled)
-    anchor_indices = sorted(shuffled[:anchor_size])
-    dev_indices = sorted(shuffled[anchor_size : anchor_size + dev_size])
-    train_indices = sorted(shuffled[anchor_size + dev_size :])
-    test_indices = list(range(n_test - exclude_tail))
-
-    splits_indices = {
-        "train": train_indices,
-        "dev": dev_indices,
-        "anchor": anchor_indices,
-        "test": test_indices,
-    }
-    splits_ids = {
-        "train": [_canonical_id("train", i) for i in train_indices],
-        "dev": [_canonical_id("train", i) for i in dev_indices],
-        "anchor": [_canonical_id("train", i) for i in anchor_indices],
-        "test": [_canonical_id("test", i) for i in test_indices],
-    }
-
-    assert_no_split_leakage(splits_ids)
-
-    hash_payload = {
-        "task": task_name,
-        "seed": seed,
-        "dev_size": dev_size,
-        "anchor_size": anchor_size,
-        "exclude_tail": exclude_tail,
-        "n_train_pool": n_train,
-        "n_test_pool": n_test,
-        "splits_ids": splits_ids,
-    }
-    encoded = json.dumps(hash_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    manifest_sha256 = hashlib.sha256(encoded).hexdigest()
-
-    return {
-        **hash_payload,
-        "counts": {name: len(ids) for name, ids in splits_ids.items()},
-        "splits_indices": splits_indices,
-        "manifest_sha256": manifest_sha256,
-    }
+    """Partition `train_examples` into disjoint `anchor`, `dev`, and `train`; isolate `test`."""
+    if dev_size < 0 or anchor_size < 0 or exclude_tail < 0:
+        raise ValueError("dev_size, anchor_size, and exclude_tail must be non-negative")
+    raw = _native.build_split_manifest_json(
+        task_name,
+        len(train_examples),
+        len(test_examples),
+        seed,
+        dev_size,
+        anchor_size,
+        exclude_tail,
+    )
+    return json.loads(raw)
 
 
 def assert_no_split_leakage(splits_ids: dict[str, Sequence[str]]) -> None:
-    """Verify every pair of splits has strictly disjoint canonical IDs."""
-    seen: dict[str, str] = {}
-    for split_name in SPLIT_NAMES:
-        for item_id in splits_ids.get(split_name, ()):
-            prev = seen.get(item_id)
-            if prev is not None:
-                raise ValueError(
-                    f"Split leakage detected: {item_id!r} present in both "
-                    f"{prev!r} and {split_name!r}"
-                )
-            seen[item_id] = split_name
+    """Verify every pair of splits has strictly disjoint canonical IDs via compiled Rust."""
+    serializable = {k: list(v) for k, v in splits_ids.items()}
+    _native.assert_no_split_leakage_json(json.dumps(serializable))
 
 
 def write_split_manifest(manifest: dict[str, Any], path: str | Path) -> Path:

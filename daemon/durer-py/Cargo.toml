@@ -1,0 +1,18 @@
+[package]
+name = "durer-py"
+version = "0.4.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/david-engelmann/durer"
+authors = ["David Engelmann"]
+publish = false
+description = "PyO3 native Python extension exposing Durer's compiled Rust core as durer._native"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+durer = { version = "0.4.0", path = "../durer" }
+pyo3 = { version = "0.30", features = ["abi3-py311", "extension-module"] }
+serde_json = "1.0"

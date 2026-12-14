@@ -1,6 +1,6 @@
 """Phase 1 weight synchronization plugins (`verl` FSDP2 sparse diff + `vLLM` receipt resolver)."""
 
-from durer.sync_plugins._blake3 import blake3_digest, blake3_hex
+from durer._native import blake3_hex
 from durer.sync_plugins.adapter_attestation import (
     ATTESTATION_FILENAME,
     ATTESTATION_SCHEMA,
@@ -22,6 +22,7 @@ from durer.sync_plugins.vllm_lora_receipt_resolver import (
     DurerLoRAReceiptResolver,
     ReceiptVerificationError,
     ResolvedLoRA,
+    blake3_digest,
     verify_merkle_inclusion_proof,
 )
 

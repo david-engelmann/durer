@@ -1,19 +1,17 @@
-"""Paired McNemar sample-size and minimum-detectable-effect (MDE) calculator."""
+"""Paired McNemar sample-size and MDE calculator backed by Rust `durer._native`."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
-from statistics import NormalDist
 from typing import Any
+
+from durer import _native
 
 
 def discordant_rate_from_regression(delta: float, regression_rate: float = 0.015) -> float:
     """Compute total paired discordant rate `p_disc = delta + 2 * regression_rate`."""
-    if regression_rate < 0.0:
-        raise ValueError("regression_rate must be non-negative")
-    return min(1.0, max(0.0, float(delta) + 2.0 * float(regression_rate)))
+    return float(_native.discordant_rate_from_regression(float(delta), float(regression_rate)))
 
 
 def required_n(
@@ -23,18 +21,10 @@ def required_n(
     z_alpha: float = 2.0,
     power: float = 0.80,
 ) -> int:
-    """Connor (1987) paired McNemar required sample size for improvement `delta`."""
-    if delta <= 0.0 or delta >= 1.0:
-        raise ValueError("delta must lie in (0, 1)")
-    if discordant_rate < delta or discordant_rate > 1.0:
-        raise ValueError("discordant_rate must satisfy delta <= discordant_rate <= 1.0")
-    if not (0.0 < power < 1.0):
-        raise ValueError("power must lie in (0, 1)")
-
-    z_beta = NormalDist().inv_cdf(power)
-    var_h1 = max(discordant_rate - delta * delta, 1e-12)
-    num = z_alpha * math.sqrt(discordant_rate) + z_beta * math.sqrt(var_h1)
-    return math.ceil((num / delta) ** 2)
+    """Connor (1987) paired McNemar required sample size via compiled Rust."""
+    return int(
+        _native.required_n(float(delta), float(discordant_rate), float(z_alpha), float(power))
+    )
 
 
 def min_detectable_effect(
@@ -46,36 +36,15 @@ def min_detectable_effect(
     power: float = 0.80,
 ) -> float:
     """Smallest positive gain `delta` detectable with >= `power` at sample size `n`."""
-    if n < 2:
-        raise ValueError("n must be >= 2")
-    if not (0.0 < power < 1.0):
-        raise ValueError("power must lie in (0, 1)")
-
-    lo = 1e-6
-    hi = discordant_rate if discordant_rate is not None else 0.999
-    if discordant_rate is not None:
-        if not (0.0 < discordant_rate <= 1.0):
-            raise ValueError("discordant_rate must lie in (0, 1]")
-        hi_probe = min(discordant_rate, 0.999999)
-        if required_n(hi_probe, discordant_rate, z_alpha=z_alpha, power=power) > n:
-            return discordant_rate
-
-    for _ in range(80):
-        mid = 0.5 * (lo + hi)
-        p_disc = (
-            discordant_rate
-            if discordant_rate is not None
-            else discordant_rate_from_regression(mid, regression_rate=regression_rate)
+    return float(
+        _native.min_detectable_effect(
+            int(n),
+            float(discordant_rate) if discordant_rate is not None else None,
+            float(regression_rate),
+            float(z_alpha),
+            float(power),
         )
-        if p_disc < mid:
-            lo = mid
-            continue
-        req = required_n(mid, p_disc, z_alpha=z_alpha, power=power)
-        if req > n:
-            lo = mid
-        else:
-            hi = mid
-    return hi
+    )
 
 
 def power_report(
@@ -87,45 +56,16 @@ def power_report(
     z_alpha: float = 2.0,
     power: float = 0.80,
 ) -> dict[str, Any]:
-    """Compute MDE at `n` and `n=1287`, plus required `n` across standard target gains."""
-    mde_n = min_detectable_effect(
-        n,
-        discordant_rate=discordant_rate,
-        regression_rate=regression_rate,
-        z_alpha=z_alpha,
-        power=power,
+    """Compute MDE at `n` and `n=1287`, plus required `n` across +2..+5pp targets."""
+    raw = _native.power_report_json(
+        float(p0),
+        int(n),
+        float(discordant_rate) if discordant_rate is not None else None,
+        float(regression_rate),
+        float(z_alpha),
+        float(power),
     )
-    mde_1287 = min_detectable_effect(
-        1287,
-        discordant_rate=discordant_rate,
-        regression_rate=regression_rate,
-        z_alpha=z_alpha,
-        power=power,
-    )
-    required_by_delta: dict[str, int] = {}
-    for target_pct in (2.0, 3.0, 4.0, 5.0):
-        d = target_pct / 100.0
-        p_disc = (
-            discordant_rate
-            if discordant_rate is not None
-            else discordant_rate_from_regression(d, regression_rate=regression_rate)
-        )
-        if p_disc >= d:
-            required_by_delta[f"+{target_pct:.0f}pp"] = required_n(
-                d, p_disc, z_alpha=z_alpha, power=power
-            )
-
-    return {
-        "p0": p0,
-        "n": n,
-        "z_alpha": z_alpha,
-        "power": power,
-        "regression_rate": regression_rate if discordant_rate is None else None,
-        "discordant_rate": discordant_rate,
-        "mde_pct_pts": round(mde_n * 100.0, 2),
-        "mde_1287_pct_pts": round(mde_1287 * 100.0, 2),
-        "required_n": required_by_delta,
-    }
+    return json.loads(raw)
 
 
 def main(argv: list[str] | None = None) -> int:

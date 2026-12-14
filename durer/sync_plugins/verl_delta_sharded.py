@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from durer.sync_plugins._blake3 import blake3_hex
+from durer._native import blake3_hex
 
 
 @dataclass(frozen=True)

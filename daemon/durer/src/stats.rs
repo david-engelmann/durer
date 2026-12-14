@@ -17,7 +17,8 @@ pub const DEFAULT_MIN_N: usize = 30;
 pub const KL_BUDGET_SOURCE: &str = "empirical anchor-KL threshold (0.003362 nats; derived from 0.5*0.082^2 logit-shift envelope; Lean gate not executed)";
 
 /// Output of the paired 2-sigma + McNemar + KL promotion gate.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PromotionDecision {
     pub base_acc: f64,
     pub cand_acc: f64,

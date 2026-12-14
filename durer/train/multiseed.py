@@ -1,17 +1,14 @@
-"""Multi-seed GRPO/LoRA training, evaluation, and Stouffer + McNemar aggregation."""
+"""Multi-seed GRPO/LoRA training, eval, and Rust Stouffer + McNemar aggregation."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import math
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
-from durer.harness.micro_harness import exact_mcnemar_pvalue
+from durer import _native
 from durer.train.eval_gsm8k import evaluate_task
 from durer.train.gate import DEFAULT_KL_BUDGET, promotion_decision
 from durer.train.grpo import run_grpo
@@ -24,43 +21,13 @@ def combine_multiseed_decisions(
     min_seeds: int = 3,
     z_threshold: float = 2.0,
 ) -> dict[str, Any]:
-    """Aggregate per-seed gate decisions into spread, Stouffer z, and pooled McNemar test."""
-    if not seed_results:
-        raise ValueError("seed_results must be non-empty")
-
-    deltas = np.array([float(r["delta"]) for r in seed_results], dtype=np.float64)
-    z_vals = [float(r["z"]) for r in seed_results]
-    total_gain = sum(int(r["discordant_gain"]) for r in seed_results)
-    total_loss = sum(int(r["discordant_loss"]) for r in seed_results)
-    pooled_mcnemar_p = exact_mcnemar_pvalue(total_gain, total_loss)
-    disc_sum = total_gain + total_loss
-    pooled_z = float(total_gain - total_loss) / math.sqrt(float(disc_sum)) if disc_sum > 0 else 0.0
-    stouffer_z = sum(z_vals) / math.sqrt(float(len(z_vals)))
-    all_positive = bool(all(d > 0.0 for d in deltas))
-    all_kl_pass = bool(all(bool(r.get("kl_pass", False)) for r in seed_results))
-    n_seeds = len(seed_results)
-    promote = bool(
-        n_seeds >= min_seeds and all_positive and all_kl_pass and pooled_z >= z_threshold
+    """Aggregate per-seed gate decisions into spread, Stouffer z, and pooled McNemar via Rust."""
+    raw = _native.combine_multiseed_decisions_json(
+        json.dumps(list(seed_results)),
+        int(min_seeds),
+        float(z_threshold),
     )
-
-    return {
-        "n_seeds": n_seeds,
-        "min_seeds": min_seeds,
-        "mean_delta": float(np.mean(deltas)),
-        "std_delta": float(np.std(deltas, ddof=1)) if n_seeds > 1 else 0.0,
-        "min_delta": float(np.min(deltas)),
-        "max_delta": float(np.max(deltas)),
-        "all_positive_direction": all_positive,
-        "all_kl_pass": all_kl_pass,
-        "stouffer_z": stouffer_z,
-        "pooled_discordant_gain": total_gain,
-        "pooled_discordant_loss": total_loss,
-        "pooled_z": pooled_z,
-        "pooled_mcnemar_p": pooled_mcnemar_p,
-        "z_threshold": z_threshold,
-        "promote": promote,
-        "seeds": list(seed_results),
-    }
+    return json.loads(raw)
 
 
 def run_multiseed(

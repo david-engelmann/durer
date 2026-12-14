@@ -136,7 +136,7 @@ pub fn assert_no_split_leakage(
             for item_id in ids {
                 if let Some(prev) = seen.insert(item_id.as_str(), split_name) {
                     return Err(DurerError::InvalidInput(format!(
-                        "split leakage detected: '{item_id}' present in both '{prev}' and '{split_name}'"
+                        "Split leakage detected: '{item_id}' present in both '{prev}' and '{split_name}'"
                     )));
                 }
             }
