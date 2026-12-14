@@ -10,11 +10,27 @@
 //! assert!(verify_inclusion_proof(b"commit-v1", leaf_idx, tree.len(), &proof, &root));
 //! ```
 
+pub mod arch_registry;
+pub mod attestation;
 pub mod error;
 pub mod merkle;
 pub mod protocol;
+pub mod report;
+pub mod self_hpo;
+pub mod splits;
+pub mod static_gate;
+pub mod stats;
 pub mod witness;
 
+pub use arch_registry::{
+    LayerGroupSpec, ModelArchSpec, all_model_specs, get_model_spec, validate_apache2_license,
+};
+pub use attestation::{
+    ATTESTATION_FILENAME, ATTESTATION_SCHEMA, AdapterAttestation, AdapterReceiptRecord,
+    DIR_RECEIPT_FILENAME, VerifiedAdapterReceipt, blake3_hex, build_adapter_attestation,
+    hash_adapter_directory, sign_adapter_witness, verify_adapter_directory_receipt,
+    verify_receipt_inclusion,
+};
 pub use error::DurerError;
 pub use merkle::{
     MerkleTree, PersistentLedger, empty_root, hash_leaf, hash_node, verify_inclusion_proof,
@@ -22,6 +38,28 @@ pub use merkle::{
 pub use protocol::{
     CommitReceipt, CommitRequest, DaemonRequest, DaemonResponse, MAX_FRAME_BYTES, SyncPayload,
     Timescale, WitnessAttestation, WitnessRole, read_frame, write_frame,
+};
+pub use report::generate_html_report;
+pub use self_hpo::{
+    AIDE85Bandit, DRAFTING_ARMS, EDIT_SURFACES, FailureMemoryGate, GSMEArchive, GSMECell,
+    HarnessPatch, default_candidate_patches, is_valid_drafting_arm, is_valid_edit_surface,
+    validate_evolve_blocks,
+};
+pub use splits::{
+    SPLIT_NAMES, SplitManifest, assert_no_split_leakage, build_split_manifest, load_split_manifest,
+    sha256_hex, write_split_manifest,
+};
+pub use static_gate::{
+    BINARY32_UNIT_ROUNDOFF, CommitEnvelopeCert, MAX_LEAN_TOKENS, MatrixF32, PERMITTED_AXIOMS,
+    REQUIRED_KERNELS, StaticAuditResult, audit_comparator_config, audit_solution_source,
+    verify_commit_envelope_numerics, verify_lossless_rejection_sampling,
+};
+pub use stats::{
+    DEFAULT_KL_BUDGET, DEFAULT_MIN_N, KL_BUDGET_SOURCE, MultiSeedSummary, PowerReport,
+    PromotionDecision, combine_multiseed_decisions, discordant_rate_from_regression,
+    exact_mcnemar_pvalue, min_detectable_effect, normal_inv_cdf, paired_z_score, power_report,
+    promotion_decision_from_jsonl, promotion_decision_from_pairs, ratify_harness_promotion,
+    ratify_meta_editor_ignition, required_n,
 };
 pub use witness::{
     Keyring, canonical_commit_message, canonical_receipt_message, enforce_keyfile_permissions,
