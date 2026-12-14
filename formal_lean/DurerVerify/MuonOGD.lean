@@ -2,6 +2,7 @@
 -- Zero-sorry formalization of primal-dual Muon-OGD subspace orthogonality and weak duality.
 
 import Mathlib.Basic.Real.Basic
+import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Linarith
@@ -33,17 +34,31 @@ theorem dual_term_vanishes_on_orthogonal {m n k : ℕ}
   have hsplit :
       (∑ i : Fin m, ∑ j : Fin n, (∑ a : Fin k, ∑ b : Fin k, U i a * Λ a b * V j b) * Δ i j) =
         ∑ a : Fin k, ∑ b : Fin k, Λ a b * (∑ i : Fin m, ∑ j : Fin n, U i a * Δ i j * V j b) := by
-    simp_rw [Finset.sum_mul]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.sum_comm]
-    simp_rw [Finset.sum_comm (s := (Finset.univ : Finset (Fin m))) (t := (Finset.univ : Finset (Fin k)))]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    ring
+    calc
+      ∑ i : Fin m, ∑ j : Fin n, (∑ a : Fin k, ∑ b : Fin k, U i a * Λ a b * V j b) * Δ i j
+          = ∑ i : Fin m, ∑ j : Fin n, ∑ a : Fin k, ∑ b : Fin k,
+              Λ a b * (U i a * Δ i j * V j b) := by
+                simp_rw [Finset.sum_mul]
+                refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ =>
+                  Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by ring
+      _ = ∑ i : Fin m, ∑ a : Fin k, ∑ j : Fin n, ∑ b : Fin k,
+              Λ a b * (U i a * Δ i j * V j b) := by
+                refine Finset.sum_congr rfl fun i _ => ?_
+                exact Finset.sum_comm
+      _ = ∑ a : Fin k, ∑ i : Fin m, ∑ j : Fin n, ∑ b : Fin k,
+              Λ a b * (U i a * Δ i j * V j b) := by
+                exact Finset.sum_comm
+      _ = ∑ a : Fin k, ∑ i : Fin m, ∑ b : Fin k, ∑ j : Fin n,
+              Λ a b * (U i a * Δ i j * V j b) := by
+                refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun i _ => ?_
+                exact Finset.sum_comm
+      _ = ∑ a : Fin k, ∑ b : Fin k, ∑ i : Fin m, ∑ j : Fin n,
+              Λ a b * (U i a * Δ i j * V j b) := by
+                refine Finset.sum_congr rfl fun a _ => ?_
+                exact Finset.sum_comm
+      _ = ∑ a : Fin k, ∑ b : Fin k, Λ a b * (∑ i : Fin m, ∑ j : Fin n, U i a * Δ i j * V j b) := by
+                refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
+                simp_rw [← Finset.mul_sum]
   rw [hsplit]
   refine Finset.sum_eq_zero fun a _ => Finset.sum_eq_zero fun b _ => ?_
   rw [horth a b, mul_zero]

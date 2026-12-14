@@ -130,8 +130,8 @@ jobs:
           command: check advisories bans licenses sources
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
-          arguments: --manifest-path daemon/durer-py/Cargo.toml
-          command: check -c deny.toml advisories bans licenses sources
+          manifest-path: daemon/durer-py/Cargo.toml
+          command: check advisories bans licenses sources
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
