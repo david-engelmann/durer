@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "Durer"
+message: "If you use Durer in your research or engineering work, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: "Engelmann"
+    given-names: "David"
+version: "0.1.2"
+date-released: "2026-12-13"
+license: MIT
+repository-code: "https://github.com/david-engelmann/durer"
+url: "https://pypi.org/project/durer/"
+abstract: "Self-improvement loop with statistical promotion gates, Ring-0 Ed25519 commit control plane, and Mathlib v4.36.0 Lean 4 safety certificates."
+keywords:
+  - recursive-self-improvement
+  - meta-learning
+  - formal-verification
+  - lean4
+  - reinforcement-learning
+  - lora
+  - rust
+  - python
+  - vllm
+  - text2sql
