@@ -48,7 +48,7 @@ theorem pythagorean_orthogonal {d : ℕ} (a b : ℝ) (u v : Fin d → ℝ) (hort
 
 /-- Single harmonic CoDe-LoRA merge step preserves any uniform task-norm ceiling M >= 0. -/
 theorem harmonic_weighted_step_le_max {d : ℕ} (t M : ℝ) (wPrev deltaNull : Fin d → ℝ)
-    (ht : 1 ≤ t) (horth : dot wPrev deltaNull = 0)
+    (ht : 1 ≤ t) (_horth : dot wPrev deltaNull = 0)
     (hw : normSq wPrev ≤ M) (hd : normSq deltaNull ≤ M) :
     ((t - 1) / t) * normSq wPrev + (1 / t) * normSq deltaNull ≤ M := by
   have ht_pos : 0 < t := by linarith
@@ -69,7 +69,7 @@ theorem harmonic_weighted_step_le_max {d : ℕ} (t M : ℝ) (wPrev deltaNull : F
   linarith
 
 /-- Recursive squared Frobenius norm recurrence under harmonic `(t-1)/t` + `1/t` weighting. -/
-def harmonicNormRecurrence (vals : ℕ → ℝ) : ℕ → ℝ
+noncomputable def harmonicNormRecurrence (vals : ℕ → ℝ) : ℕ → ℝ
   | 0 => 0
   | n + 1 =>
       (((n : ℝ) / ((n : ℝ) + 1)) * harmonicNormRecurrence vals n) +

@@ -3,32 +3,36 @@
 
 namespace DurerVerify.PVGStackelberg
 
+universe u v
+
 /-- Completeness: helpful prover solves every task x and is accepted by verifier V. -/
-def Complete {X Z : Type*} (Correct : X → Z → Prop) (V : X → Z → Bool) (h : X → Z) : Prop :=
+def Complete {X : Type u} {Z : Type v}
+    (Correct : X → Z → Prop) (V : X → Z → Bool) (h : X → Z) : Prop :=
   ∀ x, Correct x (h x) ∧ V x (h x) = true
 
 /-- Soundness: verifier V rejects every incorrect proof output from any sneaky prover s. -/
-def Sound {X Z : Type*} (Correct : X → Z → Prop) (V : X → Z → Bool) : Prop :=
+def Sound {X : Type u} {Z : Type v}
+    (Correct : X → Z → Prop) (V : X → Z → Bool) : Prop :=
   ∀ s : X → Z, ∀ x, ¬ Correct x (s x) → V x (s x) = false
 
 /-- Stackelberg verifier-leading equilibrium condition (Kirchner et al., Theorem 1). -/
-def VerifierDominates {X Z : Type*}
+def VerifierDominates {X : Type u} {Z : Type v}
     (Correct : X → Z → Prop) (V : X → Z → Bool) (h : X → Z) : Prop :=
   (∀ x, Correct x (h x) ∧ V x (h x) = true) ∧
     (∀ s : X → Z, ∀ x, V x (s x) = true → Correct x (s x))
 
 /-- Equivalence of (Completeness AND Soundness) with verifier-leading Stackelberg dominance. -/
-theorem stackelberg_sound_complete_iff_equilibrium {X Z : Type*}
+theorem stackelberg_sound_complete_iff_equilibrium {X : Type u} {Z : Type v}
     (Correct : X → Z → Prop) (V : X → Z → Bool) (h : X → Z) :
     (Complete Correct V h ∧ Sound Correct V) ↔ VerifierDominates Correct V h := by
   constructor
   · rintro ⟨hcomp, hsound⟩
     refine ⟨hcomp, ?_⟩
     intro s x hv
-    by_contra hncorr
-    have hfalse : V x (s x) = false := hsound s x hncorr
-    rw [hv] at hfalse
-    cases hfalse
+    exact Classical.byContradiction fun hncorr => by
+      have hfalse : V x (s x) = false := hsound s x hncorr
+      rw [hv] at hfalse
+      cases hfalse
   · rintro ⟨hcomp, hsound⟩
     refine ⟨hcomp, ?_⟩
     intro s x hncorr
@@ -37,7 +41,7 @@ theorem stackelberg_sound_complete_iff_equilibrium {X Z : Type*}
     · exact absurd (hsound s x hv) hncorr
 
 /-- Any single sneaky exploit passing V immediately refutes Soundness. -/
-theorem sneaky_exploit_refutes_soundness {X Z : Type*}
+theorem sneaky_exploit_refutes_soundness {X : Type u} {Z : Type v}
     (Correct : X → Z → Prop) (V : X → Z → Bool)
     (hexploit : ∃ s : X → Z, ∃ x : X, ¬ Correct x (s x) ∧ V x (s x) = true) :
     ¬ Sound Correct V := by

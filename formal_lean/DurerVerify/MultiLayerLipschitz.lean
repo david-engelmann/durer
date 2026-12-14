@@ -23,7 +23,7 @@ theorem residual_product_ge_one (layers : List (ℝ × ℝ))
       norm_num
   | cons hd tl ih =>
       unfold chainLipProduct
-      have hhd := hnonneg hd (List.mem_cons_self _ _)
+      have hhd := hnonneg hd List.mem_cons_self
       have htl : ∀ p ∈ tl, 0 ≤ p.1 ∧ 0 ≤ p.2 := fun p hp =>
         hnonneg p (List.mem_cons_of_mem hd hp)
       have ih_ge : 1 ≤ chainLipProduct tl := ih htl
@@ -58,8 +58,8 @@ theorem residual_product_monotone :
       | cons hd2 tl2 =>
           unfold chainLipProduct
           have hhd_cmp := hle 0 (Nat.zero_lt_succ _) (Nat.zero_lt_succ _)
-          have hhd1_nn := hnn1 hd1 (List.mem_cons_self _ _)
-          have hhd2_nn := hnn2 hd2 (List.mem_cons_self _ _)
+          have hhd1_nn := hnn1 hd1 List.mem_cons_self
+          have hhd2_nn := hnn2 hd2 List.mem_cons_self
           have hlen_tl : tl1.length = tl2.length := Nat.succ.inj hlen
           have htl_nn1 : ∀ p ∈ tl1, 0 ≤ p.1 ∧ 0 ≤ p.2 := fun p hp =>
             hnn1 p (List.mem_cons_of_mem hd1 hp)
@@ -77,10 +77,10 @@ theorem residual_product_monotone :
             rw [ha]
             have hmul : hd2.1 * hd1.2 ≤ hd2.1 * hd2.2 := mul_le_mul_of_nonneg_left hl hhd2_nn.1
             linarith
-          have hfac1_nn : 0 ≤ 1 + hd1.1 * hd1.2 := by linarith [mul_nonneg hhd1_nn.1 hhd1_nn.2]
-          have htl2_nn : 0 ≤ chainLipProduct tl2 := by
-            linarith [residual_product_ge_one tl2 htl_nn2]
-          exact mul_le_mul hfac ih_tl htl2_nn hfac1_nn
+          have htl1_nn : 0 ≤ chainLipProduct tl1 := by
+            linarith [residual_product_ge_one tl1 htl_nn1]
+          have hfac2_nn : 0 ≤ 1 + hd2.1 * hd2.2 := by linarith [mul_nonneg hhd2_nn.1 hhd2_nn.2]
+          exact mul_le_mul hfac ih_tl htl1_nn hfac2_nn
 
 /-- Exact rational promotion gate envelope (min_n guard, discordant wins > losses, KL <= budget). -/
 structure PairedGateEnvelope where

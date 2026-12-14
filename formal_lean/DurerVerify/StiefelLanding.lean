@@ -9,10 +9,10 @@ import Mathlib.Tactic.Ring
 namespace DurerVerify.StiefelLanding
 
 /-- Universal Stiefel landing coefficient gamma = 1/3 (Plados, arXiv:2610.07750). -/
-def landingGamma : ℝ := 1 / 3
+noncomputable def landingGamma : ℝ := 1 / 3
 
 /-- Scalar Gram eigenvalue evolution g_{t+1} = g * (1 - eta * gamma * (g - 1))^2 under landing flow. -/
-def landingGram (eta gamma g : ℝ) : ℝ :=
+noncomputable def landingGram (eta gamma g : ℝ) : ℝ :=
   g * (1 - eta * gamma * (g - 1)) ^ 2
 
 theorem landing_fixed_point (eta gamma : ℝ) : landingGram eta gamma 1 = 1 := by
