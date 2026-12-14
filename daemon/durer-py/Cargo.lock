@@ -118,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "durer"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "blake3",
  "ed25519-dalek",
@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "durer-py"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "durer",
  "pyo3",

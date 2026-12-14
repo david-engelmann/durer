@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+### Changed
+- **Rust-First Control-Plane Overhaul (`daemon/`)**: Ported statistical gating (`stats.rs`, Connor 1987 power, Acklam normal inverse CDF, Lanczos exact McNemar), adapter BLAKE3/Ed25519 attestation & CAS receipt verification (`attestation.rs`, `sync_core.rs`), zero-regex Lean static AST gate & Binary32 `CommitEnvelopeCert` (`static_gate.rs`), leak-free split manifests (`splits.rs`), 7-model Apache-2.0 registry (`arch_registry.rs`), `AIDE85Bandit` / `GSMEArchive` / `Self-HPO` (`self_hpo.rs`), HTML5/SVG dashboard (`report.rs`), crash-safe `LoopLedger` + `Solution.lean` generator (`loop_core.rs`), synchronous UDS RPC client (`rpc_client.rs`), MCP/Origin edge protocol (`edge_protocol.rs`), and GSM8K normalization/scoring (`tasks_eval.rs`) into pure-Rust `durer` (zero new external crate dependencies).
+- **Native Edge Gateway & Unified Control-Plane CLI (`durer-edge`, `durer-cli`)**: Added Axum async Edge HTTP/MCP gateway (`durer-edge`) and unified native Rust control-plane CLI (`durer-cli`) with `gate`, `power`, `multiseed`, `splits`, `attest-adapter`, `verify-receipt`, `audit-lean`, `audit-comparator`, `report`, `arch`, `commit`, `serve`, `select-checkpoint`, `generate-solution-lean`, `export-skill`, `score-gsm8k`, and `verify-merkle`.
+- **Compiled PyO3/Maturin `durer._native` Extension & Stub Retirement**: Switched Python packaging to `maturin>=1.8,<2.0` (`daemon/durer-py`, `abi3-py311`, GIL-detached UDS RPC) so Python wrappers (`sync_plugins`, `train/{gate,power,splits,multiseed,select_checkpoint,certificate}`, `loop/{state,report,self_hpo}`, `arch_registry`, `prover_agent/static_gate`, `adapters/edge_rail`, `tasks/gsm8k`) call compiled Rust directly. Retired duplicated pure-Python/NumPy stubs (`durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/`, `durer/sync_plugins/_blake3.py`), bringing core libraries (`daemon/` + `durer/` + `formal_lean/`) to **54.0% Rust / 4.8% Lean 4 / 41.2% Python**.
+- **Cross-Platform Wheels & Multi-Stage Containers**: Updated `.github/workflows/release.yml` to build `sdist` + `manylinux2014` `abi3` wheels (`x86_64` & `aarch64`) via `maturin[zig]` and bundle `durer-commitd`, `durer-sandbox`, `durer-edge`, and `durer-cli` tarballs; converted `Dockerfile.python` to multi-stage Maturin wheel build and added `durer-edge` / `durer-cli` to `Dockerfile.ring0`.
+
+### Added
+- **Expanded 10-Module, 35-Theorem Lean 4.36.0 Formal Suite**: Added zero-`sorry` `Mathlib v4.36.0` formalizations `CoDeLoRA.lean`, `MuonOGD.lean`, `StiefelLanding.lean`, `PVGStackelberg.lean`, `MultiLayerLipschitz.lean`, and `TinyLoRASubspace.lean`, all checked via `#print axioms` (`propext`, `Quot.sound`, `Classical.choice` only) in `.github/workflows/lean.yml`.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added
