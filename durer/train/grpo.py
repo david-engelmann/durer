@@ -21,7 +21,6 @@ from durer.train.grpo_math import (
     token_level_pg_loss_weights,
 )
 from durer.train.kl import adapter_disabled, measure_anchor_kl, prepare_anchor_cache
-from durer.train.manifold_torch import build_manifold_optimizer
 from durer.train.splits import write_split_manifest
 from durer.train.tinylora_torch import DEFAULT_TINYLORA_TARGETS, TinyLoRAModel
 
@@ -167,6 +166,8 @@ def run_grpo(
     import torch
     import torch.nn.functional as F
     from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    from durer.train.manifold_torch import build_manifold_optimizer
 
     if objective not in {"grpo", "sft", "rft"}:
         raise ValueError(f"Unsupported objective: {objective!r}")

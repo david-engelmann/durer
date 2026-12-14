@@ -8,9 +8,9 @@ seed: 0
 dev_limit: 200
 test_limit: 1000
 anchor_size: 32
-eval_batch_size: 16
-eval_max_new_tokens: 192
-max_wall_min: 180
+eval_batch_size: 32
+eval_max_new_tokens: 256
+max_wall_min: 90
 certificate: lean
 
 train:
@@ -18,19 +18,19 @@ train:
   optimizer: muon_ogd
   rank: 8
   steps: 12
-  prompts_per_step: 4
-  group_size: 4
-  rollout_batch_size: 16
+  prompts_per_step: 8
+  group_size: 8
+  rollout_batch_size: 32
   micro_batch: 4
-  max_new_tokens: 192
-  temperature: 1.0
-  min_kept_groups: 1
-  max_resample_rounds: 3
-  lr: 5.0e-5
+  max_new_tokens: 256
+  temperature: 1.05
+  min_kept_groups: 4
+  max_resample_rounds: 4
+  lr: 3.0e-5
   lr_decay: cosine
   kl_beta: 2.0
-  kl_every: 4
-  save_every: 4
+  kl_every: 2
+  save_every: 2
   grad_clip: 1.0
 
 continual:

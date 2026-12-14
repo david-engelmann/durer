@@ -6,15 +6,14 @@ import json
 from pathlib import Path
 
 import numpy as np
-import torch
+import pytest
 import yaml
-from safetensors.numpy import load_file, save_file
 
 from durer.loop import LoopLedger, run_loop
-from durer.train.continual_torch import EvoEditFP32SideBranch, codelora_merge_peft_adapters
 
 
 def _write_peft_dir(path: Path, seed: int, *, rank: int = 4, alpha: int = 8) -> None:
+    safetensors_np = pytest.importorskip("safetensors.numpy")
     rng = np.random.default_rng(seed)
     path.mkdir(parents=True, exist_ok=True)
     (path / "adapter_config.json").write_text(
@@ -35,10 +34,14 @@ def _write_peft_dir(path: Path, seed: int, *, rank: int = 4, alpha: int = 8) -> 
             rng.standard_normal((32, rank)) * 0.05
         ).astype(np.float32),
     }
-    save_file(tensors, str(path / "adapter_model.safetensors"))
+    safetensors_np.save_file(tensors, str(path / "adapter_model.safetensors"))
 
 
 def test_codelora_merge_peft_adapters_respects_harmonic_norm_bound(tmp_path: Path) -> None:
+    pytest.importorskip("torch")
+    safetensors_np = pytest.importorskip("safetensors.numpy")
+    from durer.train.continual_torch import codelora_merge_peft_adapters
+
     a0 = tmp_path / "r1"
     a1 = tmp_path / "r2"
     a2 = tmp_path / "r3"
@@ -59,7 +62,7 @@ def test_codelora_merge_peft_adapters_respects_harmonic_norm_bound(tmp_path: Pat
     assert rep3["norm_bound_satisfied"] is True
     assert rep3["merged_frob_sq"] <= max(rep3["prev_frob_sq"], rep3["new_frob_sq"]) + 1e-5
 
-    merged = load_file(str(m123 / "adapter_model.safetensors"))
+    merged = safetensors_np.load_file(str(m123 / "adapter_model.safetensors"))
     assert merged["base_model.model.layers.0.self_attn.q_proj.lora_A.weight"].shape == (4, 32)
     assert merged["base_model.model.layers.0.self_attn.q_proj.lora_B.weight"].shape == (24, 4)
     for arr in merged.values():
@@ -67,6 +70,9 @@ def test_codelora_merge_peft_adapters_respects_harmonic_norm_bound(tmp_path: Pat
 
 
 def test_evoedit_fp32_side_branch_beats_bf16_inplace_merge() -> None:
+    torch = pytest.importorskip("torch")
+    from durer.train.continual_torch import EvoEditFP32SideBranch
+
     torch.manual_seed(42)
     d_out, d_in = 128, 256
     base_linear = torch.nn.Linear(d_in, d_out, bias=False).to(torch.bfloat16)
