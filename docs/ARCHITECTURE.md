@@ -84,8 +84,8 @@ sequenceDiagram
     C-->>R1: CommitResponse (SYNC_FAILED_ROLLED_BACK, weight_version unchanged)
   else Sync Failure -> Rollback Fails (Fail-Closed)
     V-->>C: 500 on /rollback_weights
-    Note over C,V: Serving stays PAUSED fail-closed; state = SYNC_ROLLBACK_FAILED_PAUSED
-    C-->>R1: Error (serving halted; operator recovery required)
+    Note over C,V: Serving stays PAUSED fail-closed (state = SYNC_ROLLBACK_FAILED_PAUSED)
+    C-->>R1: Error (serving halted — operator recovery required)
   end
 ```
 
