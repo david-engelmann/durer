@@ -8,9 +8,8 @@ RUN apt-get update \
     && pip3 install --break-system-packages --no-cache-dir "maturin>=1.8,<2.0"
 
 WORKDIR /src
-COPY pyproject.toml README.md LICENSE ./
-COPY daemon/durer ./daemon/durer
-COPY daemon/durer-py ./daemon/durer-py
+COPY Cargo.toml Cargo.lock pyproject.toml README.md LICENSE ./
+COPY daemon ./daemon
 COPY durer ./durer
 
 RUN maturin build --release --locked -o /wheels -i python3

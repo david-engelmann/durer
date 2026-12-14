@@ -1,12 +1,11 @@
-"""GSM8K task plugin: prompt formatting, numeric answer extraction, and dataset loading."""
+"""GSM8K task plugin backed by Rust `durer._native` numeric normalization and scoring."""
 
 from __future__ import annotations
 
 import random
-import re
-from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from durer import _native
 from durer.tasks.base import apply_chat_prompt, count_generated_tokens
 from durer.train.splits import apply_split_manifest, build_split_manifest
 
@@ -15,66 +14,27 @@ SYSTEM_INSTRUCTION = (
     "On the last line write the final answer as '#### <number>'."
 )
 
-_NUMBER_RE = re.compile(r"-?\$?\d[\d,]*(?:\.\d+)?")
-
 
 def normalize_number(s: str) -> str | None:
-    """Normalize a numeric string via Decimal (`18.50` -> `18.5`, `$1,234.0` -> `1234`)."""
-    cleaned = s.strip().replace(",", "").replace("$", "").replace(" ", "")
-    if not cleaned:
-        return None
-    try:
-        dec = Decimal(cleaned)
-    except InvalidOperation:
-        return None
-    if not dec.is_finite():
-        return None
-    if dec == 0:
-        return "0"
-    normalized = dec.normalize()
-    text = f"{normalized:f}"
-    if "." in text:
-        text = text.rstrip("0").rstrip(".")
-    return "0" if text == "-0" else text
+    """Normalize a numeric string (`18.50` -> `18.5`, `$1,234.0` -> `1234`) via Rust."""
+    res: str | None = _native.normalize_number(s)
+    return res
 
 
 def extract_reference_answer(answer_text: str) -> str:
-    """Extract and normalize the ground-truth numeric answer after `####`."""
-    if "####" not in answer_text:
-        raise ValueError("Reference answer missing '####' marker")
-    tail = answer_text.rsplit("####", 1)[1]
-    match = _NUMBER_RE.search(tail)
-    if match is None:
-        raise ValueError(f"No numeric answer found after '####' in {tail!r}")
-    norm = normalize_number(match.group(0))
-    if norm is None:
-        raise ValueError(f"Unparsable reference answer {match.group(0)!r}")
-    return norm
+    """Extract and normalize the ground-truth numeric answer after `####` via Rust."""
+    return str(_native.extract_reference_answer(answer_text))
 
 
 def extract_completion_answer(text: str) -> str | None:
-    """Extract normalized final number, stripping `</think>` reasoning tags if present."""
-    think_end = text.rfind("</think>")
-    if think_end != -1:
-        text = text[think_end + len("</think>") :]
-
-    if "####" in text:
-        tail = text.rsplit("####", 1)[1]
-        match = _NUMBER_RE.search(tail)
-        return normalize_number(match.group(0)) if match is not None else None
-
-    matches = _NUMBER_RE.findall(text)
-    if not matches:
-        return None
-    return normalize_number(matches[-1])
+    """Extract normalized final number, stripping `</think>` reasoning tags if present, via Rust."""
+    res: str | None = _native.extract_completion_answer(text)
+    return res
 
 
 def is_correct(completion: str, reference_answer_text: str) -> bool:
-    """Check whether a model completion matches the GSM8K reference answer."""
-    pred = extract_completion_answer(completion)
-    if pred is None:
-        return False
-    return pred == extract_reference_answer(reference_answer_text)
+    """Check whether a model completion matches the GSM8K reference answer via Rust."""
+    return bool(_native.is_gsm8k_correct(completion, reference_answer_text))
 
 
 def build_messages(question: str) -> list[dict[str, str]]:

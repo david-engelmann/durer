@@ -1,4 +1,4 @@
-"""Universal Edge Adapter Rail: MCP (stdio & 2026-07-28 HTTP), OpenAI proxy, shim exporter."""
+"""Universal Edge Adapter Rail: thin ASGI/HTTP/stdio wrapper backed by compiled Rust."""
 
 from __future__ import annotations
 
@@ -6,14 +6,13 @@ import asyncio
 import json
 import sys
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, TextIO
 
 import httpx
 
-from durer import __version__
+from durer import __version__, _native
 from durer.arch_registry import ARCH_REGISTRY
 from durer.sync_plugins.adapter_attestation import query_commitd_head
 from durer.tasks import list_tasks
@@ -31,14 +30,8 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def is_origin_allowed(origin: str | None, allowed_origins: frozenset[str]) -> bool:
-    """Validate Origin header against loopback allowlist (DNS rebinding protection)."""
-    if origin is None:
-        return True
-    stripped = origin.strip().rstrip("/")
-    for allowed in allowed_origins:
-        if stripped == allowed or stripped.startswith(f"{allowed}:"):
-            return True
-    return False
+    """Validate Origin header against loopback allowlist via Rust `durer._native`."""
+    return bool(_native.is_origin_allowed(origin, sorted(allowed_origins)))
 
 
 def _build_version_resolver(
@@ -59,100 +52,15 @@ def handle_mcp_jsonrpc(
     get_weight_version: Callable[[], int],
     upstream_configured: bool = False,
 ) -> dict[str, Any]:
-    """Dispatch stateless MCP JSON-RPC 2.0 requests (`initialize`, `tools/list`, `tools/call`)."""
-    req_id = payload.get("id")
-    method = payload.get("method")
-    params = payload.get("params") or {}
-
-    if method == "initialize":
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {
-                "protocolVersion": "2026-07-28",
-                "serverInfo": {"name": "durer-mcp", "version": __version__},
-                "capabilities": {"tools": {}},
-            },
-        }
-
-    if method == "tools/list":
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {
-                "tools": [
-                    {
-                        "name": "durer.head",
-                        "description": "Return latest Ring-0 committed weight_version.",
-                        "inputSchema": {"type": "object", "properties": {}},
-                    },
-                    {
-                        "name": "durer.arch_list",
-                        "description": "List registered Apache-2.0 open-weight checkpoints.",
-                        "inputSchema": {"type": "object", "properties": {}},
-                    },
-                    {
-                        "name": "durer.tasks",
-                        "description": "List registered Durer evaluation/training task plugins.",
-                        "inputSchema": {"type": "object", "properties": {}},
-                    },
-                    {
-                        "name": "durer.status",
-                        "description": (
-                            "Return Durer Edge gateway status, Ring-0 weight_version, and tasks."
-                        ),
-                        "inputSchema": {"type": "object", "properties": {}},
-                    },
-                ]
-            },
-        }
-
-    if method == "tools/call":
-        tool_name = params.get("name")
-        if tool_name == "durer.head":
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "content": [{"type": "text", "text": f"weight_version={get_weight_version()}"}]
-                },
-            }
-        if tool_name == "durer.arch_list":
-            models = {k: asdict(v) for k, v in ARCH_REGISTRY.items()}
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {"content": [{"type": "json", "json": models}]},
-            }
-        if tool_name == "durer.tasks":
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {"content": [{"type": "json", "json": {"tasks": list_tasks()}}]},
-            }
-        if tool_name == "durer.status":
-            status_obj = {
-                "version": __version__,
-                "weight_version": get_weight_version(),
-                "upstream_configured": upstream_configured,
-                "tasks": list_tasks(),
-            }
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {"content": [{"type": "json", "json": status_obj}]},
-            }
-        return {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "error": {"code": -32601, "message": f"Unknown tool: {tool_name!r}"},
-        }
-
-    return {
-        "jsonrpc": "2.0",
-        "id": req_id,
-        "error": {"code": -32601, "message": f"Unknown method: {method!r}"},
-    }
+    """Dispatch stateless MCP JSON-RPC 2.0 requests via compiled Rust `durer._native`."""
+    resp_json = _native.handle_mcp_jsonrpc_json(
+        json.dumps(payload),
+        __version__,
+        int(get_weight_version()),
+        bool(upstream_configured),
+        list(list_tasks()),
+    )
+    return dict(json.loads(resp_json))
 
 
 def run_mcp_stdio(
@@ -463,7 +371,7 @@ def make_edge_http_server(
     allow_remote: bool = False,
 ) -> ThreadingHTTPServer:
     """Bind a loopback-enforced `ThreadingHTTPServer` wrapping `EdgeASGIApp`."""
-    if not allow_remote and host.strip() not in LOOPBACK_HOSTS:
+    if not allow_remote and not _native.is_loopback_host(host):
         raise ValueError(
             f"Refusing non-loopback Edge host {host!r} without allow_remote=True "
             "(ADR/Edge security policy binds strictly to loopback by default)"
@@ -557,11 +465,4 @@ def serve_edge_http(
 
 def export_portable_skill_md(name: str, description: str, body: str) -> str:
     """One-way shim exporter emitting SKILL.md with `disable-model-invocation: true` guard."""
-    return (
-        "---\n"
-        f"name: {name}\n"
-        f"description: {description}\n"
-        "disable-model-invocation: true\n"
-        "---\n\n"
-        f"{body.strip()}\n"
-    )
+    return str(_native.export_portable_skill_md(name, description, body))

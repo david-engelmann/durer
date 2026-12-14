@@ -1,4 +1,4 @@
-"""Select the latest checkpoint within the Challenge.lean KL budget for promotion gating."""
+"""Select the latest checkpoint within the Challenge.lean KL budget via compiled Rust."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 from typing import Any
 
+from durer import _native
 from durer.train.gate import DEFAULT_KL_BUDGET
 
 
@@ -16,43 +17,13 @@ def select_checkpoint(
     kl_budget: float = DEFAULT_KL_BUDGET,
 ) -> dict[str, Any] | None:
     """Return the latest checkpoint step whose measured `anchor_kl <= kl_budget` and dir exists."""
-    root = Path(run_dir)
-    metrics_path = root / "metrics.jsonl"
-    if not metrics_path.exists():
-        return None
-
-    best: dict[str, Any] | None = None
-    with metrics_path.open(encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            row = json.loads(line)
-            anchor_kl = row.get("anchor_kl")
-            if anchor_kl is None:
-                continue
-            kl_val = float(anchor_kl)
-            step = int(row["step"])
-            ckpt_dir = root / f"step_{step:04d}"
-            if kl_val <= kl_budget and ckpt_dir.is_dir():
-                if best is None or step > int(best["step"]):
-                    best = {
-                        "step": step,
-                        "adapter_dir": str(ckpt_dir),
-                        "anchor_kl": kl_val,
-                    }
-    return best
+    raw = _native.select_checkpoint_json(str(run_dir), float(kl_budget))
+    return dict(json.loads(raw)) if raw is not None else None
 
 
 def final_info(run_dir: str | Path) -> dict[str, Any]:
     """Return final checkpoint path and `last_anchor_kl` from `summary.json`."""
-    root = Path(run_dir)
-    summary_path = root / "summary.json"
-    summary = json.loads(summary_path.read_text(encoding="utf-8"))
-    return {
-        "adapter_dir": str(root / "final"),
-        "anchor_kl": summary.get("last_anchor_kl"),
-    }
+    return dict(json.loads(_native.final_info_json(str(run_dir))))
 
 
 def main(argv: list[str] | None = None) -> int:

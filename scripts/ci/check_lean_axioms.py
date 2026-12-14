@@ -48,6 +48,10 @@ THEOREMS = (
     "DurerVerify.MultiLayerLipschitz.residual_product_monotone",
     "DurerVerify.MultiLayerLipschitz.equal_models_never_promoted",
     "DurerVerify.MultiLayerLipschitz.retention_regression_blocks_promotion",
+    "DurerVerify.TinyLoRASubspace.sumSq_nonneg",
+    "DurerVerify.TinyLoRASubspace.tinylora_zero_v",
+    "DurerVerify.TinyLoRASubspace.tinylora_scale",
+    "DurerVerify.TinyLoRASubspace.tinylora_cauchy_schwarz",
 )
 
 SOLUTION_THEOREMS = (

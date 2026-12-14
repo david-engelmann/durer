@@ -4,13 +4,16 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
 use durer::{
-    ATTESTATION_FILENAME, AdapterReceiptRecord, CommitRequest, DIR_RECEIPT_FILENAME, DaemonRequest,
-    DaemonResponse, DurerError, MAX_LEAN_TOKENS, PromotionDecision, SyncPayload, Timescale,
-    WitnessRole, all_model_specs, audit_comparator_config, audit_solution_source, blake3_hex,
-    build_adapter_attestation, build_split_manifest, combine_multiseed_decisions,
-    enforce_keyfile_permissions, generate_html_report, get_model_spec, power_report,
+    ATTESTATION_FILENAME, AdapterReceiptRecord, CommitRequest, DEFAULT_KL_BUDGET,
+    DIR_RECEIPT_FILENAME, DaemonRequest, DaemonResponse, DurerError, MAX_LEAN_TOKENS,
+    PromotionDecision, SyncPayload, Timescale, WitnessRole, all_model_specs,
+    audit_comparator_config, audit_solution_source, blake3_hex, build_adapter_attestation,
+    build_selection_report, build_split_manifest, combine_multiseed_decisions,
+    enforce_keyfile_permissions, export_portable_skill_md, generate_html_report,
+    generate_solution_lean, get_model_spec, is_gsm8k_correct, power_report,
     promotion_decision_from_jsonl, read_frame, sign_adapter_witness,
-    verify_adapter_directory_receipt, write_frame, write_split_manifest,
+    verify_adapter_directory_receipt, verify_merkle_inclusion_hex, write_frame,
+    write_split_manifest,
 };
 use durer_edge::{EdgeConfig, EdgeState, query_commitd_head, run_mcp_stdio, serve_http};
 use ed25519_dalek::SigningKey;
@@ -192,6 +195,53 @@ enum Commands {
         commitd_socket: Option<PathBuf>,
         #[arg(long)]
         pinned_model: Option<String>,
+    },
+    /// Select latest KL-budgeted checkpoint from metrics.jsonl and write selection.json.
+    SelectCheckpoint {
+        #[arg(long)]
+        run_dir: PathBuf,
+        #[arg(long, default_value_t = DEFAULT_KL_BUDGET)]
+        kl_budget: f64,
+        #[arg(long)]
+        no_write: bool,
+    },
+    /// Generate a static-gate-compliant Solution.lean certificate from certificate_metrics.json.
+    GenerateSolutionLean {
+        #[arg(long)]
+        metrics: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Export a one-way portable SKILL.md shim with disable-model-invocation guard.
+    ExportSkill {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        description: String,
+        #[arg(long)]
+        body_file: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Deterministic pure-Rust GSM8K completion scoring against a reference answer.
+    ScoreGsm8k {
+        #[arg(long)]
+        completion: String,
+        #[arg(long)]
+        reference: String,
+    },
+    /// Verify an RFC-6962 BLAKE3 Merkle inclusion proof offline.
+    VerifyMerkle {
+        #[arg(long)]
+        leaf_file: PathBuf,
+        #[arg(long)]
+        leaf_index: u64,
+        #[arg(long)]
+        tree_size: u64,
+        #[arg(long)]
+        expected_root_hex: String,
+        #[arg(long, value_delimiter = ',')]
+        audit_path_hex: Vec<String>,
     },
 }
 
@@ -530,6 +580,87 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
                 run_mcp_stdio(stdin.lock(), stdout.lock(), &state)?;
             } else {
                 serve_http(cfg).await?;
+            }
+        }
+        Commands::SelectCheckpoint {
+            run_dir,
+            kl_budget,
+            no_write,
+        } => {
+            let report = build_selection_report(&run_dir, kl_budget, !no_write)?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Commands::GenerateSolutionLean { metrics, out } => {
+            let raw = fs::read_to_string(&metrics)?;
+            let metrics_val: serde_json::Value = serde_json::from_str(&raw)?;
+            let src = generate_solution_lean(&metrics_val, out.as_deref())?;
+            print!("{src}");
+        }
+        Commands::ExportSkill {
+            name,
+            description,
+            body_file,
+            out,
+        } => {
+            let body = fs::read_to_string(&body_file)?;
+            let skill = export_portable_skill_md(&name, &description, &body);
+            if let Some(dest) = out {
+                if let Some(parent) = dest.parent()
+                    && !parent.as_os_str().is_empty()
+                {
+                    fs::create_dir_all(parent)?;
+                }
+                fs::write(dest, skill.as_bytes())?;
+            }
+            print!("{skill}");
+        }
+        Commands::ScoreGsm8k {
+            completion,
+            reference,
+        } => {
+            let ok = is_gsm8k_correct(&completion, &reference)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "correct": ok,
+                    "predicted": durer::extract_completion_answer(&completion),
+                    "reference": durer::extract_reference_answer(&reference)?,
+                }))?
+            );
+            if !ok {
+                return Err(DurerError::InvalidInput(
+                    "GSM8K answer mismatch".to_string(),
+                ));
+            }
+        }
+        Commands::VerifyMerkle {
+            leaf_file,
+            leaf_index,
+            tree_size,
+            expected_root_hex,
+            audit_path_hex,
+        } => {
+            let leaf_bytes = fs::read(&leaf_file)?;
+            let verified = verify_merkle_inclusion_hex(
+                &leaf_bytes,
+                leaf_index,
+                tree_size,
+                &audit_path_hex,
+                &expected_root_hex,
+            );
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "verified": verified,
+                    "leaf_index": leaf_index,
+                    "tree_size": tree_size,
+                    "expected_root_hex": expected_root_hex,
+                }))?
+            );
+            if !verified {
+                return Err(DurerError::LedgerCorrupted(
+                    "Merkle inclusion proof verification failed".to_string(),
+                ));
             }
         }
     }

@@ -1,39 +1,29 @@
-"""Append-only JSONL loop ledger for crash-safe resumption of `durer loop`."""
+"""Append-only JSONL loop ledger backed by compiled Rust `durer._native.PyLoopLedger`."""
 
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from durer._native import PyLoopLedger
+
 
 class LoopLedger:
-    """Persists per-stage completion records in `<run_dir>/ledger.jsonl`."""
+    """Persists per-stage completion records in `<run_dir>/ledger.jsonl` via Rust."""
 
     def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._inner = PyLoopLedger(str(path))
+        self.path = Path(self._inner.path_str)
 
     def load_entries(self) -> list[dict[str, Any]]:
         """Read all valid JSONL entries currently stored in `ledger.jsonl`."""
-        if not self.path.exists():
-            return []
-        entries: list[dict[str, Any]] = []
-        for raw in self.path.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line:
-                continue
-            entries.append(json.loads(line))
-        return entries
+        return list(json.loads(self._inner.load_entries_json()))
 
     def completed_map(self) -> dict[tuple[int, str], dict[str, Any]]:
         """Return mapping `(round_idx, stage) -> entry` for all completed stages."""
-        completed: dict[tuple[int, str], dict[str, Any]] = {}
-        for entry in self.load_entries():
-            if entry.get("status") != "failed":
-                completed[(int(entry["round"]), str(entry["stage"]))] = entry
-        return completed
+        rows = json.loads(self._inner.completed_map_json())
+        return {(int(r), str(s)): dict(entry) for r, s, entry in rows}
 
     def record(
         self,
@@ -45,15 +35,14 @@ class LoopLedger:
         artifacts: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Append one atomic JSONL record and flush immediately."""
-        entry: dict[str, Any] = {
-            "round": int(round_idx),
-            "stage": str(stage),
-            "status": status,
-            "timestamp": datetime.now(UTC).isoformat(),
-            "metrics": metrics or {},
-            "artifacts": artifacts or {},
-        }
-        with self.path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry, sort_keys=True) + "\n")
-            fh.flush()
-        return entry
+        return dict(
+            json.loads(
+                self._inner.record_json(
+                    int(round_idx),
+                    stage,
+                    status,
+                    json.dumps(metrics) if metrics is not None else None,
+                    json.dumps(artifacts) if artifacts is not None else None,
+                )
+            )
+        )
