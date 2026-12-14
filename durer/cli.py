@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
@@ -91,6 +92,96 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Override config out_root (e.g. Google Drive persistent dir)",
     )
+    loop_parser.add_argument(
+        "--lean-verify",
+        action="store_true",
+        help="Compile generated Solution.lean via `lake env lean` and block promotion on failure",
+    )
+    loop_parser.add_argument(
+        "--commitd-socket",
+        type=Path,
+        default=None,
+        help="Unix socket path for Ring-0 durer-commitd receipt minting",
+    )
+    loop_parser.add_argument(
+        "--lean-witness-key",
+        type=Path,
+        default=None,
+        help="Ring-1 LeanParanoid Ed25519 signing key path (.sk)",
+    )
+    loop_parser.add_argument(
+        "--mech-witness-key",
+        type=Path,
+        default=None,
+        help="Ring-1 MechEval Ed25519 signing key path (.sk)",
+    )
+
+    serve_parser = sub.add_parser(
+        "serve",
+        help="Start Edge Rail OpenAI-compatible HTTP proxy and/or MCP JSON-RPC server",
+    )
+    serve_parser.add_argument("--host", default="127.0.0.1", help="Bind host (default 127.0.0.1)")
+    serve_parser.add_argument("--port", type=int, default=8080, help="Bind port (default 8080)")
+    serve_parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Allow binding beyond loopback interfaces",
+    )
+    serve_parser.add_argument(
+        "--upstream",
+        default=None,
+        help="Upstream OpenAI-compatible base URL (e.g. http://127.0.0.1:8000)",
+    )
+    serve_parser.add_argument(
+        "--upstream-api-key-env",
+        default=None,
+        help="Environment variable name holding upstream Bearer token",
+    )
+    serve_parser.add_argument(
+        "--pinned-model",
+        default=None,
+        help="Optional model/LoRA name forwarded to upstream OpenAI server",
+    )
+    serve_parser.add_argument(
+        "--commitd-socket",
+        type=Path,
+        default=None,
+        help="Unix socket path for querying Ring-0 committed weight_version",
+    )
+    serve_parser.add_argument(
+        "--stdio",
+        action="store_true",
+        help="Run newline-delimited MCP JSON-RPC 2.0 on stdin/stdout instead of HTTP",
+    )
+
+    sub.add_parser("tasks", help="List registered verifiable evaluation/training tasks")
+
+    eval_parser = sub.add_parser("eval", help="Evaluate a model/adapter on a registered task split")
+    eval_parser.add_argument("--task", default="gsm8k", help="Registered task name")
+    eval_parser.add_argument("--model", default="Qwen/Qwen3-0.6B", help="Model ID or path")
+    eval_parser.add_argument("--split", choices=("dev", "test", "anchor"), default="dev")
+    eval_parser.add_argument("--limit", type=int, default=200)
+    eval_parser.add_argument("--seed", type=int, default=0)
+    eval_parser.add_argument("--adapter", default=None, help="Optional adapter directory path")
+    eval_parser.add_argument("--adapter-type", choices=("tinylora", "lora"), default="lora")
+    eval_parser.add_argument("--batch-size", type=int, default=16)
+    eval_parser.add_argument("--max-new-tokens", type=int, default=None)
+    eval_parser.add_argument("--out", type=Path, required=True, help="Output eval directory")
+    eval_parser.add_argument("--resume", action="store_true")
+
+    report_parser = sub.add_parser(
+        "report",
+        help="Generate a self-contained HTML5 dashboard for a Durer loop or artifact directory",
+    )
+    report_parser.add_argument("--run-dir", type=Path, required=True, help="Run or artifact dir")
+    report_parser.add_argument("--out", type=Path, default=None, help="Optional output HTML path")
+
+    init_task_parser = sub.add_parser(
+        "init-task",
+        help="Scaffold a starter JSONL dataset and loop YAML configuration for a custom task",
+    )
+    init_task_parser.add_argument("--name", required=True, help="Short slug for the custom task")
+    init_task_parser.add_argument("--out", type=Path, required=True, help="Target output directory")
     return parser
 
 
@@ -178,9 +269,125 @@ def main(argv: list[str] | None = None) -> int:
             resume=args.resume,
             dry_run=args.dry_run,
             certificate=args.certificate,
+            lean_verify=True if args.lean_verify else None,
+            commitd_socket=args.commitd_socket,
+            lean_witness_key=args.lean_witness_key,
+            mech_witness_key=args.mech_witness_key,
             out_root_base=args.out_root,
         )
         print(json.dumps(summary, indent=2))
+        return 0
+
+    if args.command == "serve":
+        from durer.adapters.edge_rail import create_edge_app, run_mcp_stdio, serve_edge_http
+
+        if args.stdio:
+            return run_mcp_stdio(
+                commitd_socket=args.commitd_socket,
+                upstream_configured=bool(args.upstream),
+            )
+        api_key = os.environ.get(args.upstream_api_key_env) if args.upstream_api_key_env else None
+        app = create_edge_app(
+            upstream_url=args.upstream,
+            upstream_api_key=api_key,
+            commitd_socket=args.commitd_socket,
+            pinned_model=args.pinned_model,
+        )
+        serve_edge_http(app, host=args.host, port=args.port, allow_remote=args.allow_remote)
+        return 0
+
+    if args.command == "tasks":
+        from durer.tasks import list_tasks
+
+        for task_name in list_tasks():
+            print(task_name)
+        return 0
+
+    if args.command == "eval":
+        from durer.train.eval_gsm8k import evaluate_task
+
+        summary = evaluate_task(
+            model_id=args.model,
+            task_name=args.task,
+            split=args.split,
+            limit=args.limit,
+            seed=args.seed,
+            adapter_path=args.adapter,
+            adapter_type=args.adapter_type,
+            batch_size=args.batch_size,
+            max_new_tokens=args.max_new_tokens,
+            out_dir=args.out,
+            resume=args.resume,
+        )
+        print(json.dumps(summary, indent=2))
+        return 0
+
+    if args.command == "report":
+        from durer.loop.report import generate_html_report
+
+        html_path = generate_html_report(args.run_dir, out_html=args.out)
+        print(json.dumps({"report_html": str(html_path)}, indent=2))
+        return 0
+
+    if args.command == "init-task":
+        import yaml
+
+        slug = args.name.strip().lower().replace(" ", "_")
+        target_dir = args.out
+        target_dir.mkdir(parents=True, exist_ok=True)
+        jsonl_path = target_dir / f"{slug}.jsonl"
+        starter_rows = [
+            {
+                "question": f"Example task {i + 1}: compute {12 + i} * 3 - {i}",
+                "answer": f"#### {(12 + i) * 3 - i}",
+            }
+            for i in range(5)
+        ]
+        jsonl_path.write_text(
+            "\n".join(json.dumps(r) for r in starter_rows) + "\n", encoding="utf-8"
+        )
+        cfg_path = target_dir / f"loop_{slug}.yaml"
+        starter_cfg = {
+            "run_id": f"{slug}_rft",
+            "out_root": "runs/loop",
+            "model": "Qwen/Qwen3-0.6B",
+            "task": "arithmetic",
+            "adapter_type": "lora",
+            "rounds": 1,
+            "seeds": [0, 1, 2],
+            "dev_limit": 200,
+            "test_limit": 500,
+            "anchor_size": 32,
+            "certificate": "lean",
+            "train": {
+                "objective": "rft",
+                "steps": 16,
+                "lr": 7e-6,
+                "kl_beta": 2.0,
+                "rank": 8,
+            },
+            "gate": {
+                "z_threshold": 2.0,
+                "kl_budget": 0.003362,
+                "select_kl_margin": 0.85,
+                "min_n": 30,
+            },
+        }
+        cfg_path.write_text(yaml.safe_dump(starter_cfg, sort_keys=False), encoding="utf-8")
+        print(
+            json.dumps(
+                {
+                    "task_slug": slug,
+                    "dataset_jsonl": str(jsonl_path),
+                    "loop_config": str(cfg_path),
+                    "next_steps": [
+                        f"durer loop --config {cfg_path} --dry-run",
+                        "python -m durer.train.power --p0 0.55 --n 500",
+                    ],
+                },
+                indent=2,
+            )
+        )
         return 0
 
     parser.print_help()
