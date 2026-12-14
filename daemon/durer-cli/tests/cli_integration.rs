@@ -120,4 +120,87 @@ fn cli_runs_gate_power_splits_audit_arch_and_report() {
         .unwrap();
     assert!(rep_out.status.success());
     assert!(loop_dir.join("report.html").is_file());
+
+    // 7. select-checkpoint subcommand
+    let ckpt_dir = dir.path().join("train_ckpt");
+    fs::create_dir_all(ckpt_dir.join("step_0010")).unwrap();
+    fs::write(
+        ckpt_dir.join("metrics.jsonl"),
+        "{\"step\":10,\"anchor_kl\":0.001}\n",
+    )
+    .unwrap();
+    fs::write(
+        ckpt_dir.join("summary.json"),
+        "{\"last_anchor_kl\":0.001}\n",
+    )
+    .unwrap();
+    let sel_out = Command::new(cli_bin())
+        .args(["select-checkpoint", "--run-dir", ckpt_dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(sel_out.status.success());
+    let sel_json: Value = serde_json::from_slice(&sel_out.stdout).unwrap();
+    assert_eq!(sel_json["selected"]["step"], 10);
+
+    // 8. generate-solution-lean + audit-lean roundtrip
+    let metrics_path = dir.path().join("cert_metrics.json");
+    fs::write(
+        &metrics_path,
+        r#"{
+            "measured_spectral_bound": 0.005,
+            "eta_spectral_max": 0.05,
+            "measured_anchor_kl": 0.0012,
+            "kl_budget": 0.003362,
+            "null_space_residual": 0.0,
+            "eps_null_max": 1e-5,
+            "max_logit_shift": 0.04
+        }"#,
+    )
+    .unwrap();
+    let sol_path = dir.path().join("Solution.lean");
+    let sol_out = Command::new(cli_bin())
+        .args([
+            "generate-solution-lean",
+            "--metrics",
+            metrics_path.to_str().unwrap(),
+            "--out",
+            sol_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(sol_out.status.success());
+    let sol_audit = Command::new(cli_bin())
+        .args(["audit-lean", "--file", sol_path.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(sol_audit.status.success());
+
+    // 9. score-gsm8k + export-skill
+    let gsm_out = Command::new(cli_bin())
+        .args([
+            "score-gsm8k",
+            "--completion",
+            "<think>work</think>\n#### $1,234.00",
+            "--reference",
+            "reasoning\n#### 1234",
+        ])
+        .output()
+        .unwrap();
+    assert!(gsm_out.status.success());
+    let body_file = dir.path().join("body.md");
+    fs::write(&body_file, "Verify Lean certificates.").unwrap();
+    let skill_out = Command::new(cli_bin())
+        .args([
+            "export-skill",
+            "--name",
+            "durer-gate",
+            "--description",
+            "Verify gate",
+            "--body-file",
+            body_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(skill_out.status.success());
+    assert!(String::from_utf8_lossy(&skill_out.stdout).contains("disable-model-invocation: true"));
 }

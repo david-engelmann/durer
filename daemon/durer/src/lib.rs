@@ -12,14 +12,19 @@
 
 pub mod arch_registry;
 pub mod attestation;
+pub mod edge_protocol;
 pub mod error;
+pub mod loop_core;
 pub mod merkle;
 pub mod protocol;
 pub mod report;
+pub mod rpc_client;
 pub mod self_hpo;
 pub mod splits;
 pub mod static_gate;
 pub mod stats;
+pub mod sync_core;
+pub mod tasks_eval;
 pub mod witness;
 
 pub use arch_registry::{
@@ -31,7 +36,16 @@ pub use attestation::{
     hash_adapter_directory, sign_adapter_witness, verify_adapter_directory_receipt,
     verify_receipt_inclusion,
 };
+pub use edge_protocol::{
+    DEFAULT_ALLOWED_ORIGINS, LOOPBACK_HOSTS, REGISTERED_TASKS, export_portable_skill_md,
+    handle_mcp_jsonrpc_value, is_loopback_host, is_origin_allowed,
+};
 pub use error::DurerError;
+pub use loop_core::{
+    FinalCheckpointInfo, LoopLedger, SelectedCheckpoint, build_selection_report,
+    collect_certificate_file_hashes, evaluate_certificate_envelope, final_info,
+    float_to_rational_expr, generate_solution_lean, select_checkpoint, utc_now_rfc3339,
+};
 pub use merkle::{
     MerkleTree, PersistentLedger, empty_root, hash_leaf, hash_node, verify_inclusion_proof,
 };
@@ -40,6 +54,7 @@ pub use protocol::{
     Timescale, WitnessAttestation, WitnessRole, read_frame, write_frame,
 };
 pub use report::generate_html_report;
+pub use rpc_client::{commit_adapter_to_commitd_sync, query_commitd_head_sync, unix_rpc_call};
 pub use self_hpo::{
     AIDE85Bandit, DRAFTING_ARMS, EDIT_SURFACES, FailureMemoryGate, GSMEArchive, GSMECell,
     HarnessPatch, default_candidate_patches, is_valid_drafting_arm, is_valid_edit_surface,
@@ -60,6 +75,14 @@ pub use stats::{
     exact_mcnemar_pvalue, min_detectable_effect, normal_inv_cdf, paired_z_score, power_report,
     promotion_decision_from_jsonl, promotion_decision_from_pairs, ratify_harness_promotion,
     ratify_meta_editor_ignition, required_n,
+};
+pub use sync_core::{
+    ResolvedLora, SparseShardDeltaRaw, adapter_receipt_record_from_commit, apply_shard_delta_raw,
+    compute_shard_delta_raw, digest_adapter_attestation_file, resolve_cas_lora_receipt,
+    two_bucket_pack_sizes, verify_merkle_inclusion_hex,
+};
+pub use tasks_eval::{
+    extract_completion_answer, extract_reference_answer, is_gsm8k_correct, normalize_number,
 };
 pub use witness::{
     Keyring, canonical_commit_message, canonical_receipt_message, enforce_keyfile_permissions,

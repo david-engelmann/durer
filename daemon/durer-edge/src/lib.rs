@@ -12,39 +12,14 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use durer::{
-    DaemonRequest, DaemonResponse, DurerError, MAX_FRAME_BYTES, all_model_specs,
-    audit_solution_source, read_frame, verify_adapter_directory_receipt, write_frame,
+    DEFAULT_ALLOWED_ORIGINS, DaemonRequest, DaemonResponse, DurerError, MAX_FRAME_BYTES,
+    REGISTERED_TASKS, all_model_specs, handle_mcp_jsonrpc_value, is_loopback_host,
+    is_origin_allowed, read_frame, write_frame,
 };
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tokio::net::{TcpListener, UnixStream};
-
-pub const DEFAULT_ALLOWED_ORIGINS: [&str; 4] = [
-    "http://127.0.0.1",
-    "http://localhost",
-    "https://127.0.0.1",
-    "https://localhost",
-];
-
-pub const REGISTERED_TASKS: [&str; 4] = ["gsm8k", "text2sql", "arithmetic", "code_pytest"];
-
-/// Validate whether a bind host is restricted to loopback interfaces.
-pub fn is_loopback_host(host: &str) -> bool {
-    matches!(host, "127.0.0.1" | "localhost" | "::1")
-}
-
-/// Validate an HTTP `Origin` header against the allowlist (DNS rebinding guard).
-pub fn is_origin_allowed(origin: Option<&str>, allowed_origins: &[String]) -> bool {
-    let Some(raw) = origin else {
-        return true;
-    };
-    let trimmed = raw.trim().trim_end_matches('/');
-    allowed_origins.iter().any(|allowed| {
-        let base = allowed.trim_end_matches('/');
-        trimmed == base || trimmed.starts_with(&format!("{base}:"))
-    })
-}
 
 /// Runtime configuration for `durer-edge` HTTP and MCP stdio modes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -212,199 +187,14 @@ fn parse_head_response(bytes: &[u8]) -> Result<HeadInfo, DurerError> {
 
 /// Dispatch stateless MCP JSON-RPC 2.0 requests (`initialize`, `tools/list`, `tools/call`).
 pub fn handle_mcp_jsonrpc(req: &Value, state: &EdgeState, weight_version: u64) -> Value {
-    let req_id = req.get("id").cloned().unwrap_or(Value::Null);
-    let method = req.get("method").and_then(Value::as_str).unwrap_or("");
-    let params = req
-        .get("params")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-
-    match method {
-        "initialize" => json!({
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {
-                "protocolVersion": "2026-07-28",
-                "serverInfo": {
-                    "name": "durer-mcp",
-                    "version": env!("CARGO_PKG_VERSION"),
-                },
-                "capabilities": { "tools": {} }
-            }
-        }),
-        "tools/list" => json!({
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "result": {
-                "tools": [
-                    {
-                        "name": "durer.head",
-                        "description": "Return latest Ring-0 committed weight_version.",
-                        "inputSchema": {"type": "object", "properties": {}}
-                    },
-                    {
-                        "name": "durer.arch_list",
-                        "description": "List registered Apache-2.0 open-weight checkpoints.",
-                        "inputSchema": {"type": "object", "properties": {}}
-                    },
-                    {
-                        "name": "durer.tasks",
-                        "description": "List registered Durer evaluation/training task plugins.",
-                        "inputSchema": {"type": "object", "properties": {}}
-                    },
-                    {
-                        "name": "durer.status",
-                        "description": "Return Durer Edge gateway status, Ring-0 weight_version, and tasks.",
-                        "inputSchema": {"type": "object", "properties": {}}
-                    },
-                    {
-                        "name": "durer.audit_lean",
-                        "description": "Run out-of-process static AST & token security audit on Lean 4 source.",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "source": {"type": "string"},
-                                "allow_axioms": {"type": "boolean"}
-                            },
-                            "required": ["source"]
-                        }
-                    },
-                    {
-                        "name": "durer.verify_receipt",
-                        "description": "Verify an adapter directory Ed25519 receipt and all attested BLAKE3 digests.",
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {
-                                "adapter_dir": {"type": "string"},
-                                "ring0_pubkey_hex": {"type": "string"}
-                            },
-                            "required": ["adapter_dir", "ring0_pubkey_hex"]
-                        }
-                    }
-                ]
-            }
-        }),
-        "tools/call" => {
-            let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params
-                .get("arguments")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
-
-            match tool_name {
-                "durer.head" => json!({
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {
-                        "content": [{
-                            "type": "text",
-                            "text": format!("weight_version={weight_version}")
-                        }]
-                    }
-                }),
-                "durer.arch_list" => {
-                    let mut models = Map::new();
-                    for spec in all_model_specs() {
-                        if let Ok(val) = serde_json::to_value(spec) {
-                            models.insert(spec.model_id.to_string(), val);
-                        }
-                    }
-                    json!({
-                        "jsonrpc": "2.0",
-                        "id": req_id,
-                        "result": {
-                            "content": [{"type": "json", "json": models}]
-                        }
-                    })
-                }
-                "durer.tasks" => json!({
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {
-                        "content": [{"type": "json", "json": {"tasks": REGISTERED_TASKS}}]
-                    }
-                }),
-                "durer.status" => json!({
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "result": {
-                        "content": [{
-                            "type": "json",
-                            "json": {
-                                "version": env!("CARGO_PKG_VERSION"),
-                                "weight_version": weight_version,
-                                "upstream_configured": state.config.upstream_url.is_some(),
-                                "tasks": REGISTERED_TASKS,
-                            }
-                        }]
-                    }
-                }),
-                "durer.audit_lean" => {
-                    let Some(source) = args.get("source").and_then(Value::as_str) else {
-                        return json!({
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "error": {"code": -32602, "message": "Missing required string parameter 'source'"}
-                        });
-                    };
-                    let allow_axioms = args
-                        .get("allow_axioms")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false);
-                    let audit = audit_solution_source(source, durer::MAX_LEAN_TOKENS, allow_axioms);
-                    json!({
-                        "jsonrpc": "2.0",
-                        "id": req_id,
-                        "result": {
-                            "content": [{"type": "json", "json": audit}]
-                        }
-                    })
-                }
-                "durer.verify_receipt" => {
-                    let Some(ad_dir) = args.get("adapter_dir").and_then(Value::as_str) else {
-                        return json!({
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "error": {"code": -32602, "message": "Missing required string parameter 'adapter_dir'"}
-                        });
-                    };
-                    let Some(pk) = args.get("ring0_pubkey_hex").and_then(Value::as_str) else {
-                        return json!({
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "error": {"code": -32602, "message": "Missing required string parameter 'ring0_pubkey_hex'"}
-                        });
-                    };
-                    match verify_adapter_directory_receipt(pk, Path::new(ad_dir), None, None) {
-                        Ok(verified) => json!({
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "result": {
-                                "content": [{"type": "json", "json": verified}]
-                            }
-                        }),
-                        Err(err) => json!({
-                            "jsonrpc": "2.0",
-                            "id": req_id,
-                            "error": {"code": -32001, "message": err.to_string()}
-                        }),
-                    }
-                }
-                _ => json!({
-                    "jsonrpc": "2.0",
-                    "id": req_id,
-                    "error": {"code": -32601, "message": format!("Unknown tool: '{tool_name}'")}
-                }),
-            }
-        }
-        _ => json!({
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "error": {"code": -32601, "message": format!("Unknown method: '{method}'")}
-        }),
-    }
+    let tasks: Vec<String> = REGISTERED_TASKS.iter().map(|s| (*s).to_string()).collect();
+    handle_mcp_jsonrpc_value(
+        req,
+        env!("CARGO_PKG_VERSION"),
+        weight_version,
+        state.config.upstream_url.is_some(),
+        &tasks,
+    )
 }
 
 /// Serve newline-delimited MCP JSON-RPC 2.0 over stdio (logs never written to stdout) (`TST-016`).

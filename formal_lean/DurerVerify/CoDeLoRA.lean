@@ -3,6 +3,7 @@
 
 import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -38,7 +39,6 @@ theorem normSq_linear_combo {d : ℕ} (a b : ℝ) (u v : Fin d → ℝ) :
     intro i
     ring
   simp_rw [hterm, Finset.sum_add_distrib, ← Finset.mul_sum]
-  ring
 
 /-- Pythagorean identity when residual delta lies in the null space orthogonal to accumulated weights. -/
 theorem pythagorean_orthogonal {d : ℕ} (a b : ℝ) (u v : Fin d → ℝ) (horth : dot u v = 0) :

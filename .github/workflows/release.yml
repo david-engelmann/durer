@@ -28,13 +28,25 @@ jobs:
           AUTH_B64="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n\r')"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-unknown-linux-gnu
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
-      - name: Install build tooling
-        run: pip install build
-      - name: Build sdist and wheel
-        run: python -m build
+      - name: Install Maturin + Zig cross-build tooling
+        run: pip install "maturin[zig]>=1.8,<2.0"
+      - name: Build sdist and manylinux2014 abi3 wheels (x86_64 + aarch64)
+        run: |
+          maturin sdist --out dist
+          maturin build --release --locked --zig --compatibility manylinux2014 --out dist -i python3.12
+          maturin build --release --locked --zig --compatibility manylinux2014 --target aarch64-unknown-linux-gnu --out dist -i python3.12
+          ls -la dist/
+      - name: Smoke-test compiled wheel in isolated venv
+        run: |
+          python3 -m venv /tmp/wheel-smoke
+          /tmp/wheel-smoke/bin/pip install dist/*manylinux*x86_64*.whl
+          /tmp/wheel-smoke/bin/python -c "import durer, durer._native; print(durer.__version__, durer._native.blake3_hex(b'durer'))"
       - name: Publish to PyPI via Trusted Publisher OIDC
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
@@ -132,13 +144,13 @@ jobs:
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      - name: Build release Ring-0 daemons
-        run: cargo build --release --locked -p durer-commitd -p durer-sandbox
+      - name: Build release Ring-0 & control-plane daemons
+        run: cargo build --release --locked -p durer-commitd -p durer-sandbox -p durer-edge -p durer-cli
       - name: Package archive and SHA-256 checksum
         run: |
           STAGE="durer-ring0-${{ matrix.target }}"
           mkdir -p "${STAGE}"
-          cp target/release/durer-commitd target/release/durer-sandbox "${STAGE}/"
+          cp target/release/durer-commitd target/release/durer-sandbox target/release/durer-edge target/release/durer-cli "${STAGE}/"
           tar -czf "${STAGE}.tar.gz" "${STAGE}"
           python3 -c "import hashlib, pathlib; d = hashlib.sha256(pathlib.Path('${STAGE}.tar.gz').read_bytes()).hexdigest(); pathlib.Path('${STAGE}.tar.gz.sha256').write_text(f'{d}  ${STAGE}.tar.gz\n', encoding='utf-8')"
       - name: Upload binaries to GitHub Release

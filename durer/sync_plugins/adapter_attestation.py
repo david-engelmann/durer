@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import socket
-import struct
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -76,34 +74,20 @@ def sign_adapter_witness(
     }
 
 
-def _unix_rpc_call(socket_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
-    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.connect(str(socket_path))
-        sock.sendall(struct.pack(">I", len(raw)) + raw)
-
-        hdr = b""
-        while len(hdr) < 4:
-            chunk = sock.recv(4 - len(hdr))
-            if not chunk:
-                raise ReceiptVerificationError("Unexpected EOF reading commitd frame header")
-            hdr += chunk
-        (resp_len,) = struct.unpack(">I", hdr)
-        body = b""
-        while len(body) < resp_len:
-            chunk = sock.recv(resp_len - len(body))
-            if not chunk:
-                raise ReceiptVerificationError("Unexpected EOF reading commitd frame body")
-            body += chunk
-    return json.loads(body.decode("utf-8"))
+def _unix_rpc_call(socket_path: str | Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Send one framed JSON RPC request to `durer-commitd` via compiled Rust."""
+    try:
+        return dict(json.loads(_native.unix_rpc_call_json(str(socket_path), json.dumps(payload))))
+    except (ValueError, OSError) as exc:
+        raise ReceiptVerificationError(str(exc)) from exc
 
 
 def query_commitd_head(socket_path: str | Path) -> dict[str, Any]:
-    """Fetch current committed `weight_version` and Merkle head from `durer-commitd`."""
-    resp = _unix_rpc_call(Path(socket_path), {"op": "GetHead"})
-    if resp.get("status") != "Head":
-        raise ReceiptVerificationError(f"commitd GetHead failed: {resp}")
-    return resp
+    """Fetch current committed `weight_version` and Merkle head from `durer-commitd` via Rust."""
+    try:
+        return json.loads(_native.query_commitd_head_json(str(socket_path)))
+    except (ValueError, OSError) as exc:
+        raise ReceiptVerificationError(str(exc)) from exc
 
 
 def commit_adapter_to_commitd(
@@ -119,53 +103,23 @@ def commit_adapter_to_commitd(
     base_weight_version: int | None = None,
     ring0_pubkey_hex: str | None = None,
 ) -> tuple[dict[str, Any], Path]:
-    """Submit dual-witnessed adapter attestation to `durer-commitd` and save receipt."""
-    sock_p = Path(socket_path)
-    att_p = Path(attestation_path)
-    if base_weight_version is None:
-        head = query_commitd_head(sock_p)
-        base_weight_version = int(head["weight_version"])
-
-    req = {
-        "op": "Commit",
-        "request_id": request_id,
-        "timescale": timescale,
-        "target_model": target_model,
-        "base_weight_version": base_weight_version,
-        "artifact_digest_hex": artifact_digest_hex,
-        "payload": {
-            "kind": "LoraAdapter",
-            "adapter_id": adapter_id,
-            "source_path": str(att_p),
-        },
-        "witnesses": list(witnesses),
-    }
-    resp = _unix_rpc_call(sock_p, req)
-    if resp.get("status") != "Committed":
-        raise ReceiptVerificationError(f"commitd rejected adapter commit: {resp}")
-
-    receipt_record: dict[str, Any] = {
-        "adapter_id": adapter_id,
-        "artifact_digest_hex": resp["artifact_digest_hex"],
-        "committed_version": resp["committed_version"],
-        "base_weight_version": resp["base_weight_version"],
-        "timescale": resp["timescale"],
-        "target_model": resp["target_model"],
-        "merkle_root_hex": resp["merkle_root_hex"],
-        "leaf_index": resp["leaf_index"],
-        "inclusion_proof": resp["inclusion_proof"],
-        "ring0_signature_hex": resp["ring0_signature_hex"],
-        "sync_mode": resp["sync_mode"],
-        "elapsed_ms": resp["elapsed_ms"],
-    }
-    if ring0_pubkey_hex is not None:
-        receipt_record["ring0_pubkey_hex"] = ring0_pubkey_hex
-
-    receipt_path = att_p.parent / DIR_RECEIPT_FILENAME
-    receipt_path.write_text(
-        json.dumps(receipt_record, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    return receipt_record, receipt_path
+    """Submit dual-witnessed adapter attestation to `durer-commitd` and save receipt via Rust."""
+    try:
+        rec_json, rcpt_path = _native.commit_adapter_to_commitd_json(
+            str(socket_path),
+            request_id,
+            adapter_id,
+            str(attestation_path),
+            artifact_digest_hex,
+            target_model,
+            json.dumps(list(witnesses)),
+            timescale,
+            base_weight_version,
+            ring0_pubkey_hex,
+        )
+    except (ValueError, OSError) as exc:
+        raise ReceiptVerificationError(str(exc)) from exc
+    return json.loads(rec_json), Path(rcpt_path)
 
 
 def verify_adapter_directory_receipt(
