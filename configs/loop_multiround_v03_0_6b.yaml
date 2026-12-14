@@ -1,0 +1,50 @@
+run_id: v03_multiround_qwen3_0_6b_text2sql_muon_codelora
+out_root: runs/loop
+model: Qwen/Qwen3-0.6B
+task: text2sql
+adapter_type: lora
+rounds: 2
+seed: 0
+dev_limit: 200
+test_limit: 1000
+anchor_size: 32
+eval_batch_size: 16
+eval_max_new_tokens: 192
+max_wall_min: 180
+certificate: lean
+
+train:
+  objective: rft
+  optimizer: muon_ogd
+  rank: 8
+  steps: 12
+  prompts_per_step: 4
+  group_size: 4
+  rollout_batch_size: 16
+  micro_batch: 4
+  max_new_tokens: 192
+  temperature: 1.0
+  min_kept_groups: 1
+  max_resample_rounds: 3
+  lr: 5.0e-5
+  lr_decay: cosine
+  kl_beta: 2.0
+  kl_every: 4
+  save_every: 4
+  grad_clip: 1.0
+
+continual:
+  merge_mode: codelora
+
+retention:
+  task: code_pytest
+  split: test
+  limit: 40
+  max_drop: 0.05
+
+gate:
+  z_threshold: 2.0
+  kl_budget: 0.003362
+  select_kl_margin: 0.85
+  min_n: 500
+  anchor_max_new_tokens: 64
