@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: GitHub Discussions
+    url: https://github.com/david-engelmann/durer/discussions
+    about: Ask questions, share ideas, or discuss architecture and benchmarks.
+  - name: Security Advisories
+    url: https://github.com/david-engelmann/durer/security/advisories/new
+    about: Privately report a security vulnerability in Ring-0 isolation, receipts, or the formal gate.
