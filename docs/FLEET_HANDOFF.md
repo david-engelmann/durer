@@ -1,11 +1,11 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-14T01:15:00Z"
+updated_utc: "2026-12-14T02:16:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "v0.1.1 Release: Promoted 3-Seed text2sql RFT, Mathlib v4.36.0 Lean CI, Visual Architecture & Zero-Secret OIDC Publishing"
+current_phase: "v0.1.2 Release: ASCII Durer Naming, Promoted 3-Seed text2sql RFT, Lean CI, Visual Architecture & OIDC Publishing"
 completed_prs:
   - PR-001
   - PR-002
@@ -32,12 +32,12 @@ remaining_ops_prs:
   - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh; Colab L4 host is kernel 6.6.159+ without vllm)
 ci_status: "green on main"
 published_versions:
-  crates_io: "0.1.1 (durer, durer-commitd, durer-sandbox) via zero-secret OIDC Trusted Publishing"
-  pypi: "0.1.1 (durer) via zero-secret OIDC Trusted Publishing"
+  crates_io: "0.1.2 (durer, durer-commitd, durer-sandbox) via zero-secret OIDC Trusted Publishing"
+  pypi: "0.1.2 (durer) via zero-secret OIDC Trusted Publishing"
 release_notes: "Zero-secret OIDC Trusted Publishing is configured for both PyPI (GitHub environment `pypi`, `pypa/gh-action-pypi-publish`) and crates.io (`durer`, `durer-commitd`, `durer-sandbox`; GitHub environment `crates`, `rust-lang/crates-io-auth-action`). release.yml is idempotent (skips already-published versions)."
 ---
 
-# Dürer Fleet Handoff & Autonomous Worker Protocol
+# Durer Fleet Handoff & Autonomous Worker Protocol
 
 This file is the canonical cold-start state record for any autonomous coding agent (e.g., Grokbot) or human engineer resuming work on `durer`.
 
@@ -47,7 +47,7 @@ This file is the canonical cold-start state record for any autonomous coding age
 
 1. Read `docs/FLEET_HANDOFF.md` (this file), `docs/ROADMAP.md`, and `docs/specs/README.md`.
 2. Inspect `git status -s` and `git log -n 5 --oneline`.
-3. `v0.1.1` is released to PyPI, crates.io, and GitHub Releases via zero-secret OIDC Trusted Publishing. Remaining hardware ops item: `PR-003` (live Linux `>= 6.7` + GPU vLLM cluster verification via `scripts/smoke/linux_vllm_smoke.sh`). See `docs/ROADMAP.md`.
+3. `v0.1.2` is released to PyPI, crates.io, and GitHub Releases via zero-secret OIDC Trusted Publishing. Remaining hardware ops item: `PR-003` (live Linux `>= 6.7` + GPU vLLM cluster verification via `scripts/smoke/linux_vllm_smoke.sh`). See `docs/ROADMAP.md`.
 4. Verify `make lint && make test` before making any release tag or cluster deployment.
 
 ---
@@ -62,7 +62,7 @@ This file is the canonical cold-start state record for any autonomous coding age
 3. **macOS Unix Socket `sun_path` 104-Byte Limit**:
    - Bind `AF_UNIX` test sockets inside `/tmp/durer-*` rather than pytest `tmp_path`.
 4. **crates.io Ordered Publishing**:
-   - `durer-commitd` depends on `durer = { version = "0.1.1", path = "../durer" }`.
+   - `durer-commitd` depends on `durer = { version = "0.1.2", path = "../durer" }`.
    - Always publish `durer` first, wait ~30s for index propagation, then publish `durer-commitd` and `durer-sandbox`.
 5. **Zero-Secret OIDC Trusted Publishing (`pypi` & `crates.io`)**:
    - **PyPI (`durer`)**: Trusted Publisher registered on `pypi.org` (`Owner: david-engelmann`, `Repo: durer`, `Workflow: release.yml`, `Environment: pypi`); GitHub environment `pypi` is provisioned.

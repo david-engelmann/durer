@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a defect in Dürer Ring-0 daemons, confinement, or Python sync plugins
+about: Report a defect in Durer Ring-0 daemons, confinement, or Python sync plugins
 title: "[bug] "
 labels: bug
 ---

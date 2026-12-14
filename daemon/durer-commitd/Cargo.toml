@@ -8,13 +8,13 @@ authors.workspace = true
 readme = "../../README.md"
 keywords = ["ai", "security", "daemon", "merkle", "vllm"]
 categories = ["command-line-utilities", "cryptography"]
-description = "Immutable Ring-0 commit supervisor and transactional vLLM weight-sync daemon for Dürer RSI"
+description = "Immutable Ring-0 commit supervisor and transactional vLLM weight-sync daemon for Durer RSI"
 
 [dependencies]
 axum = "0.8"
 blake3 = { version = "1.8", default-features = false, features = ["std", "pure"] }
 clap = { version = "4.6", features = ["derive"] }
-durer = { version = "0.1.1", path = "../durer" }
+durer = { version = "0.1.2", path = "../durer" }
 ed25519-dalek = "3.0"
 hex = "0.4"
 libc = "0.2"

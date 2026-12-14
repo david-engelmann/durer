@@ -4,7 +4,7 @@ profile: durer-spec-v1
 status: accepted
 ---
 
-# Dürer Specification Suite Index
+# Durer Specification Suite Index
 
 All engineering documents under `docs/specs/` enforce single-direction traceability (`REQ-*` → `CTR-*` → `TST-*`) verified in CI by `tests/test_spec_traceability.py`.
 

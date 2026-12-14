@@ -8,7 +8,7 @@ authors.workspace = true
 readme = "../../README.md"
 keywords = ["ai", "security", "cryptography", "merkle", "ed25519"]
 categories = ["cryptography", "science"]
-description = "Core Ring-0 protocol, Ed25519 dual-witness verification, and RFC-6962 BLAKE3 Merkle ledger for Dürer RSI"
+description = "Core Ring-0 protocol, Ed25519 dual-witness verification, and RFC-6962 BLAKE3 Merkle ledger for Durer RSI"
 
 [dependencies]
 blake3 = { version = "1.8", default-features = false, features = ["std", "pure"] }

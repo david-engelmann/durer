@@ -1,4 +1,4 @@
-"""Per-layer operator, norm, and symmetry group descriptors for Dürer's 2026 foundation stack."""
+"""Per-layer operator, norm, and symmetry group descriptors for Durer's 2026 foundation stack."""
 
 from __future__ import annotations
 

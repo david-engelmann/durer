@@ -1,4 +1,4 @@
-# Dürer Real-Model Training & Evaluation Results (`text2sql` RFT & GSM8K)
+# Durer Real-Model Training & Evaluation Results (`text2sql` RFT & GSM8K)
 
 Observed runs on `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-1.7B` (`openai/gsm8k`, `main`), executed 2026-12-11 across Apple M3 Max (`MPS`, `bfloat16`) and Google Colab (`NVIDIA L4`, `CUDA 13.0`, `bfloat16`).
 

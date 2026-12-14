@@ -47,7 +47,7 @@ theorem finite_step_le_asymptotic (env : DecayEnvelope) (n : ℕ) :
   have hrhs : env.eps0 * (1 / (1 - env.gamma)) = env.eps0 / (1 - env.gamma) := by ring
   linarith
 
-/-- Standard Dürer 200-step sleep cycle envelope: 0.002 + 0.0012 / (1 - 0.985) = 0.082 logits. -/
+/-- Standard Durer 200-step sleep cycle envelope: 0.002 + 0.0012 / (1 - 0.985) = 0.082 logits. -/
 noncomputable def defaultSleepEnvelope : DecayEnvelope where
   eps0 := 12 / 10000
   gamma := 985 / 1000

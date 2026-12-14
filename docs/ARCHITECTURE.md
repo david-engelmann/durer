@@ -1,10 +1,10 @@
-# Dürer Architecture & Verification Blueprint
+# Durer Architecture & Verification Blueprint
 
 <p align="center">
-  <img src="assets/four-ring-architecture.png" alt="Dürer Four-Ring Zero-Trust Architecture" width="100%"/>
+  <img src="assets/four-ring-architecture.png" alt="Durer Four-Ring Zero-Trust Architecture" width="100%"/>
 </p>
 
-Dürer (`durer`) separates untrusted heuristic discovery (**Rings 2–3**) from safety evaluation, Lean 4 envelope verification, and cryptographic weight commitment (**Rings 0–1**). Interactive Mermaid specifications below mirror the implemented control plane and closed loop.
+Durer (`durer`) separates untrusted heuristic discovery (**Rings 2–3**) from safety evaluation, Lean 4 envelope verification, and cryptographic weight commitment (**Rings 0–1**). Interactive Mermaid specifications below mirror the implemented control plane and closed loop.
 
 ---
 

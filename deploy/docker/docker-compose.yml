@@ -1,4 +1,4 @@
-# Dürer Four-Ring Docker Compose Isolation Stack
+# Durer Four-Ring Docker Compose Isolation Stack
 # Note: Ring-1 and Ring-3 have zero network interfaces (network_mode: none).
 # Ring-0 <-> Ring-2 communicates strictly over an internal Docker network with zero internet egress.
 

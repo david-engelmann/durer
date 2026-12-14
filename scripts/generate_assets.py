@@ -104,7 +104,7 @@ def build_four_ring_svg() -> str:
     # Header
     parts.append(
         f'  <text x="56" y="54" font-family="{SANS}" font-size="28" font-weight="700" '
-        'fill="#e6edf3">Dürer Four-Ring Zero-Trust Architecture</text>\n'
+        'fill="#e6edf3">Durer Four-Ring Zero-Trust Architecture</text>\n'
     )
     parts.append(
         f'  <text x="56" y="82" font-family="{SANS}" font-size="15" '
