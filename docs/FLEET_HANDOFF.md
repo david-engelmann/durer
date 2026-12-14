@@ -34,7 +34,7 @@ ci_status: "green on main"
 published_versions:
   crates_io: "0.1.0 (durer, durer-commitd, durer-sandbox) published 2026-12-12"
   pypi: "0.1.0 (durer) published 2026-12-12 via Trusted Publisher OIDC"
-release_notes: "CARGO_REGISTRY_TOKEN is an unscoped, non-expiring crates.io token stored only as a GitHub Actions secret; rotate to a scoped token if ever exposed. release.yml is idempotent (skips already-published versions)."
+release_notes: "Zero-secret OIDC Trusted Publishing is configured for both PyPI (GitHub environment `pypi`, `pypa/gh-action-pypi-publish`) and crates.io (`durer`, `durer-commitd`, `durer-sandbox`; GitHub environment `crates`, `rust-lang/crates-io-auth-action`). release.yml is idempotent (skips already-published versions)."
 ---
 
 # Dürer Fleet Handoff & Autonomous Worker Protocol
@@ -64,8 +64,9 @@ This file is the canonical cold-start state record for any autonomous coding age
 4. **crates.io Ordered Publishing**:
    - `durer-commitd` depends on `durer = { version = "0.1.0", path = "../durer" }`.
    - Always publish `durer` first, wait ~30s for index propagation, then publish `durer-commitd` and `durer-sandbox`.
-5. **PyPI Trusted Publisher**:
-   - Pending publisher `durer` is registered on `pypi.org` (`Owner: david-engelmann`, `Repo: durer`, `Workflow: release.yml`, `Environment: pypi`). GitHub environment `pypi` is provisioned.
+5. **Zero-Secret OIDC Trusted Publishing (`pypi` & `crates.io`)**:
+   - **PyPI (`durer`)**: Trusted Publisher registered on `pypi.org` (`Owner: david-engelmann`, `Repo: durer`, `Workflow: release.yml`, `Environment: pypi`); GitHub environment `pypi` is provisioned.
+   - **crates.io (`durer`, `durer-commitd`, `durer-sandbox`)**: GitHub Actions Trusted Publishers registered on `crates.io` (`Owner: david-engelmann`, `Repo: durer`, `Workflow: release.yml`, `Environment: crates`); GitHub environment `crates` is provisioned and `.github/workflows/release.yml` mints short-lived OIDC tokens via `rust-lang/crates-io-auth-action` (revoked in `post`).
 6. **Spec Traceability & Zero-IDE-Files Gate (`tests/test_spec_traceability.py`)**:
    - Every `.md` file under `docs/specs/` MUST have canonical YAML frontmatter (`id`, `profile`, `status`).
    - All 17 `CTR-*` contracts MUST map to valid `REQ-*` IDs and have `>= 1` `TST-*`.

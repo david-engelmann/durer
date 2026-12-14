@@ -20,12 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--certificate {none,lean}` metrics extractor (`lora_A`/`lora_B` paired spectral norm) and zero-`sorry` `Solution.lean` generator (`durer/train/certificate.py`) verified against `DurerVerify.Gate`, `durer-commitd` vLLM HTTP contract tests (`tests/test_vllm_contract.py`), Linux GPU smoke script (`scripts/smoke/linux_vllm_smoke.sh`), pinned Colab requirements (`scripts/colab/requirements-colab.txt`), `runtime_versions()` telemetry, and `make launch-check`.
 
 ### Changed / Fixed
+- Migrated crates.io publishing (`durer`, `durer-commitd`, `durer-sandbox`) in `.github/workflows/release.yml` from static `CARGO_REGISTRY_TOKEN` to short-lived OIDC Trusted Publishing (`rust-lang/crates-io-auth-action` + GitHub `crates` environment), matching PyPI Trusted Publishing.
 - Resolved D3 Option A by rebuilding `formal_lean/` on pure `mathlib v4.36.0` (removing broken/case-colliding `TorchLean`/`FloatLib`/`LeanCert`/`SymLean` deps), replacing all `sorry` and placeholder `axiom`s with proved geometric-decay, FP32-vs-BF16 roundoff separation, lossless rejection sampling, and rational `SafeWeightCommit` + negative canary theorems.
 - Bumped `getrandom` to `0.4` (`getrandom::fill`), upgraded `ed25519-dalek` to `3.0.0` (resolving `RUSTSEC-2026-0620`), switched `verify_hex` to `verify_strict` against small-order / non-canonical signatures, and merged/closed all Dependabot PRs.
 - Added Darwin Kernel `< 24` `platform_version` marker to `pyproject.toml` so macOS 14 automatically installs `torch<2.15` (bisected last-good `2.14.1`, first-bad `2.15.0`) while Linux resolves latest PyTorch cleanly.
 - Eliminated `paired_z_score` `+inf` via `ZeroVarianceError`, added `exact_mcnemar_pvalue`, enforced `min_n=30` in `durer/train/gate.py`, and measured candidate anchor KL directly inside the gate (`anchor_kl_source: "measured"`).
 - Removed the broken `durer[lean]` optional extra from `pyproject.toml` (`pantograph` on PyPI is an unrelated HTML5 canvas package) and documented manual PyPantograph installation at pinned commit `a098035e29f7910a627b8440145b51246ec38484` (fixes metadata in next `0.1.1` release).
-- Updated `docs/ROADMAP.md` and `README.md` status sections honestly (`PR-018` and `PR-019` Option A complete; `PR-003` and `PR-021` GPU runs pending execution).
+- Updated `docs/ROADMAP.md` and `README.md` status sections honestly (`PR-018`, `PR-019` Option A, and `PR-021` 3-seed `text2sql` RFT complete; `PR-003` live Linux `>= 6.7` + vLLM smoke pending).
 
 ## [0.1.0] - 2026-12-11
 
