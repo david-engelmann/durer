@@ -21,7 +21,6 @@ from durer.sync_plugins.adapter_attestation import (
 )
 from durer.tasks import SyntheticArithmeticTask, get_task
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
-from durer.train.continual_torch import codelora_merge_peft_adapters
 from durer.train.eval_gsm8k import evaluate_task
 from durer.train.gate import DEFAULT_KL_BUDGET, promotion_decision
 from durer.train.grpo import run_grpo
@@ -901,6 +900,8 @@ def run_loop(
                             encoding="utf-8",
                         )
                     else:
+                        from durer.train.continual_torch import codelora_merge_peft_adapters
+
                         merge_report = codelora_merge_peft_adapters(
                             active_adapter_path,
                             cand_adapter_path,

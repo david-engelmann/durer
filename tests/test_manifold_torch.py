@@ -6,10 +6,15 @@ import math
 
 import numpy as np
 import pytest
-import torch
 
-from durer.meta_learn.manifold_optim import ns5_polar
-from durer.train.manifold_torch import MuonOGD, build_manifold_optimizer, ns5_polar_torch
+torch = pytest.importorskip("torch")
+
+from durer.meta_learn.manifold_optim import ns5_polar  # noqa: E402
+from durer.train.manifold_torch import (  # noqa: E402
+    MuonOGD,
+    build_manifold_optimizer,
+    ns5_polar_torch,
+)
 
 
 def test_ns5_polar_torch_matches_numpy_reference() -> None:
