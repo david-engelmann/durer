@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: "Engelmann"
     given-names: "David"
-version: "0.1.2"
-date-released: "2026-12-13"
+version: "0.4.0"
+date-released: "2026-12-14"
 license: MIT
 repository-code: "https://github.com/david-engelmann/durer"
 url: "https://pypi.org/project/durer/"

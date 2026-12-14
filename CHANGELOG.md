@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
+### Added
+- **Live Edge Serving Gateway (`PR-023`)**: Upgraded `durer/adapters/edge_rail.py` (`EdgeASGIApp` + `create_edge_app`) into an OpenAI-compatible upstream proxy (`/v1/chat/completions`, `/v1/responses`, `/v1/models`) injecting Ring-0 `X-Durer-Weight-Version` / `durer_weight_version` headers and `durer-commitd` head lookup, added `durer.tasks` / `durer.status` MCP tools and newline-delimited `run_mcp_stdio`, enforced loopback-only binding in `make_edge_http_server` / `serve_edge_http`, and added `durer serve` (`tests/test_edge_serve.py`).
+- **CLI-Wired Ring-1 Witnessing & Live Lean Blocker (`PR-024`)**: Added `durer/loop/witness.py` (`Ring1AdapterAuditor`, `inspect_adapter_mech_audit`, `build_local_witness_provider`) signing `LeanParanoid` (`lean_witness_1`) and `MechEval` (`mech_witness_1`) Ed25519 attestations over verified adapters, plus `--lean-verify`, `--commitd-socket`, `--lean-witness-key`, and `--mech-witness-key` in `durer loop` (`tests/test_ring1_loop_wiring.py`).
+- **Sandboxed `code_pytest`, HTML5 Dashboard & Developer CLI (`PR-025`)**: Added AST-guarded isolated `-I` subprocess Python coding task (`durer/tasks/code_pytest.py` across 15 deterministic algorithmic families), self-contained single-file HTML5/SVG dashboard (`durer/loop/report.py` -> `durer report`), and `durer tasks` / `durer eval` / `durer init-task` (`tests/test_code_pytest_and_cli.py`).
+- **PyTorch `MuonOGD` & Stiefel `ManifoldLoRA` (`PR-026`)**: Added `ns5_polar_torch`, `MuonOGD`, and `build_manifold_optimizer` in `durer/train/manifold_torch.py` integrated into `durer/train/grpo.py` and `durer loop` via `optimizer_type` (`adam`, `muon_ogd`, `manifold_lora`) (`tests/test_manifold_torch.py`).
+- **PyTorch `CoDe-LoRA` & `EvoEdit` FP32 Side-Branch (`PR-027`)**: Added `codelora_merge_peft_adapters` and `EvoEditFP32SideBranch` in `durer/train/continual_torch.py` wired into `durer loop` via `continual.merge_mode: "codelora"` (`tests/test_continual_torch.py`).
+- **Cross-Task Retention Anchor Gate & Multi-Round Config (`PR-028`)**: Added cross-task `retention` evaluation gate and `configs/loop_multiround_v03_0_6b.yaml` (`text2sql` + `code_pytest` retention + `codelora`) to block forgetting regressions (`tests/test_retention_gate.py`).
+- **Live `Self-HPO` + `GSME` Co-Evolution & `round_lr_decay` (`PR-029`)**: Added `durer/loop/self_hpo.py` (`HarnessPatch`, `SelfHPOController`) wired before training (`h_step`) alongside geometric `round_lr_decay` (`tests/test_self_hpo.py`).
+- **White-Box PyTorch SVD & Contrastive Logit Auditor (`PR-030`)**: Added `durer/train/mech_audit_torch.py` (`audit_adapter_svd_concentration`, `audit_contrastive_logit_amplification`) integrated into `Ring1AdapterAuditor` (`tests/test_mech_audit_torch.py`).
+- **Async OpenAI/`vLLM` Rollout Backend (`PR-031`)**: Added concurrent `AsyncOpenAIRolloutClient` with retry/backoff (`durer/train/rollout_backend.py`) wired into `durer/train/grpo.py` and `durer loop` (`tests/test_rollout_backend.py`).
+- **Prebuilt Release Binaries, GHCR Container Publishing & Expanded CI (`PR-032`)**: Expanded `.github/workflows/ci.yml` CPU-torch zero-skip test matrix (`100` Python tests total locally) and added cross-platform Ring-0 tarballs + `.sha256` + scanned `ghcr.io` container pushes to `.github/workflows/release.yml`.
+
 ## [0.1.2] - 2026-12-13
 
 ### Changed / Fixed
