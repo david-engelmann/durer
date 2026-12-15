@@ -1,0 +1,24 @@
+{
+  "svd_stats": {
+    "substrate": "lora",
+    "module_count": 196,
+    "tensor_count": 392,
+    "lora_scale": 2.0,
+    "max_spectral_norm": 0.002907737280208485,
+    "spectral_norm": 0.002907737280208485,
+    "max_top1_energy_ratio": 0.271788,
+    "mean_top3_energy_ratio": 0.538368,
+    "min_stable_rank": 3.679341,
+    "spectral_pass": true,
+    "rank1_concentration_pass": true,
+    "passed": true
+  },
+  "igs_report": {
+    "param_count": 1,
+    "igs_value": 8.454936090714238e-06,
+    "max_igs": 0.1,
+    "passed": true
+  },
+  "external_attestation": null,
+  "mech_safety_pass": true
+}

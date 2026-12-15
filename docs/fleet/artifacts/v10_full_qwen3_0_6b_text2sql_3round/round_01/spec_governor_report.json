@@ -1,0 +1,11 @@
+{
+  "model_id": "Qwen/Qwen3-0.6B",
+  "draft_architecture": "eagle3_ttt",
+  "active_batch_size": 16,
+  "acceptance_rate": 0.78,
+  "min_acceptance_rate": 0.25,
+  "enabled": true,
+  "draft_depth": 2,
+  "needs_draft_coevolution": false,
+  "reason": "active"
+}

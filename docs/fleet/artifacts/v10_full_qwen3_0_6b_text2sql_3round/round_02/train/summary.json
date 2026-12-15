@@ -1,0 +1,23 @@
+{
+  "task": "text2sql",
+  "model": "Qwen/Qwen3-0.6B",
+  "adapter_type": "lora",
+  "objective": "rft",
+  "optimizer": "muon_ogd",
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "runtime": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "datasets": "5.2.0",
+    "safetensors": "0.8.0"
+  },
+  "steps_completed": 12,
+  "last_anchor_kl": 0.0065465064993662425,
+  "last_max_logit_shift": 3.0,
+  "manifest_sha256": "c1aa951bed05ce9399cf4515ee2a6e9f165fcca800dd73199ab7e1aacb0efeaa",
+  "wall_s": 346.48,
+  "final_dir": "/content/drive/MyDrive/durer-runs/loop/v10_full_qwen3_0_6b_text2sql_3round/round_02/train/final"
+}
