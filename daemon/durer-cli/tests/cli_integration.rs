@@ -212,4 +212,33 @@ fn cli_runs_gate_power_splits_audit_arch_and_report() {
         .unwrap();
     assert!(skill_out.status.success());
     assert!(String::from_utf8_lossy(&skill_out.stdout).contains("disable-model-invocation: true"));
+
+    // 10. sparse-diff subcommand
+    let base_raw = dir.path().join("base.bin");
+    let upd_raw = dir.path().join("upd.bin");
+    let bundle_p = dir.path().join("sparse_bundle.json");
+    let mut b_buf = vec![0u8; 32];
+    b_buf[0..4].copy_from_slice(&1.0f32.to_le_bytes());
+    let mut u_buf = b_buf.clone();
+    u_buf[12..16].copy_from_slice(&4.5f32.to_le_bytes());
+    fs::write(&base_raw, &b_buf).unwrap();
+    fs::write(&upd_raw, &u_buf).unwrap();
+    let sd_out = Command::new(cli_bin())
+        .args([
+            "sparse-diff",
+            "--base",
+            base_raw.to_str().unwrap(),
+            "--updated",
+            upd_raw.to_str().unwrap(),
+            "--shard-id",
+            "layer.0",
+            "--out",
+            bundle_p.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(sd_out.status.success());
+    let sd_json: Value = serde_json::from_slice(&sd_out.stdout).unwrap();
+    assert_eq!(sd_json["total_changed_bytes"], 4);
+    assert!(bundle_p.is_file());
 }

@@ -21,6 +21,7 @@ pub mod protocol;
 pub mod report;
 pub mod rpc_client;
 pub mod self_hpo;
+pub mod spec_governor;
 pub mod splits;
 pub mod static_gate;
 pub mod stats;
@@ -66,6 +67,12 @@ pub use self_hpo::{
     HarnessPatch, default_candidate_patches, is_valid_drafting_arm, is_valid_edit_surface,
     validate_evolve_blocks,
 };
+pub use spec_governor::{
+    DEFAULT_IS_CLIP_HIGH, DEFAULT_IS_CLIP_LOW, DEFAULT_MIN_ACCEPTANCE_RATE,
+    DEFAULT_OFF_POLICY_KL_THRESHOLD, MAX_SPEC_BATCH_CONCURRENCY, MAX_SPEC_DRAFT_DEPTH,
+    OffPolicyBatchMask, SequenceOffPolicyMask, SpeculativeDecision, compute_off_policy_kl_mask,
+    evaluate_speculative_governor,
+};
 pub use splits::{
     SPLIT_NAMES, SplitManifest, assert_no_split_leakage, build_split_manifest, load_split_manifest,
     sha256_hex, write_split_manifest,
@@ -84,9 +91,10 @@ pub use stats::{
     ratify_harness_promotion, ratify_meta_editor_ignition, required_n, sequential_e_process,
 };
 pub use sync_core::{
-    ResolvedLora, SparseShardDeltaRaw, adapter_receipt_record_from_commit, apply_shard_delta_raw,
-    compute_shard_delta_raw, digest_adapter_attestation_file, resolve_cas_lora_receipt,
-    two_bucket_pack_sizes, verify_merkle_inclusion_hex,
+    ResolvedLora, SPARSE_DELTA_BUNDLE_SCHEMA, SparseDeltaBundle, SparseShardDeltaRaw,
+    adapter_receipt_record_from_commit, apply_shard_delta_raw, compute_shard_delta_raw,
+    digest_adapter_attestation_file, read_and_verify_sparse_delta_bundle, resolve_cas_lora_receipt,
+    two_bucket_pack_sizes, verify_merkle_inclusion_hex, write_sparse_delta_bundle,
 };
 pub use tasks_eval::{
     extract_completion_answer, extract_reference_answer, is_gsm8k_correct, normalize_number,

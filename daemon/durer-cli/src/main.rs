@@ -9,11 +9,11 @@ use durer::{
     MAX_LEAN_TOKENS, PromotionDecision, SyncPayload, Timescale, WitnessRole, all_model_specs,
     audit_comparator_config, audit_solution_source, blake3_hex, build_adapter_attestation,
     build_selection_report, build_split_manifest, combine_multiseed_decisions,
-    enforce_keyfile_permissions, export_portable_skill_md, generate_html_report,
-    generate_solution_lean, get_model_spec, is_gsm8k_correct, paired_e_value, power_report,
-    promotion_decision_from_jsonl, read_frame, sign_adapter_witness,
+    compute_shard_delta_raw, enforce_keyfile_permissions, export_portable_skill_md,
+    generate_html_report, generate_solution_lean, get_model_spec, is_gsm8k_correct, paired_e_value,
+    power_report, promotion_decision_from_jsonl, read_frame, sign_adapter_witness,
     verify_adapter_directory_receipt, verify_merkle_inclusion_hex, write_frame,
-    write_split_manifest,
+    write_sparse_delta_bundle, write_split_manifest,
 };
 use durer_edge::{EdgeConfig, EdgeState, query_commitd_head, run_mcp_stdio, serve_http};
 use ed25519_dalek::SigningKey;
@@ -251,6 +251,23 @@ enum Commands {
         expected_root_hex: String,
         #[arg(long, value_delimiter = ',')]
         audit_path_hex: Vec<String>,
+    },
+    /// Compute and package a bit-exact SparseDeltaBundle over two raw tensor shard files.
+    SparseDiff {
+        #[arg(long)]
+        base: PathBuf,
+        #[arg(long)]
+        updated: PathBuf,
+        #[arg(long, default_value = "shard_0")]
+        shard_id: String,
+        #[arg(long, default_value = "float32")]
+        dtype: String,
+        #[arg(long, default_value_t = 4)]
+        itemsize: usize,
+        #[arg(long, default_value_t = 67_108_864)]
+        max_bucket_bytes: usize,
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 
@@ -679,6 +696,46 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
                     "Merkle inclusion proof verification failed".to_string(),
                 ));
             }
+        }
+        Commands::SparseDiff {
+            base,
+            updated,
+            shard_id,
+            dtype,
+            itemsize,
+            max_bucket_bytes,
+            out,
+        } => {
+            let base_bytes = fs::read(&base)?;
+            let updated_bytes = fs::read(&updated)?;
+            if base_bytes.len() != updated_bytes.len() || base_bytes.len() % itemsize != 0 {
+                return Err(DurerError::InvalidInput(format!(
+                    "Incompatible shard byte sizes {} vs {} for itemsize={itemsize}",
+                    base_bytes.len(),
+                    updated_bytes.len()
+                )));
+            }
+            let elems = base_bytes.len() / itemsize;
+            let delta = compute_shard_delta_raw(
+                &shard_id,
+                &[elems],
+                &dtype,
+                itemsize,
+                &base_bytes,
+                &updated_bytes,
+            )?;
+            let bundle = write_sparse_delta_bundle(&[delta], max_bucket_bytes, &out)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "schema": bundle.schema,
+                    "bundle_path": out,
+                    "bundle_digest_hex": bundle.bundle_digest_hex,
+                    "shard_digests": bundle.shard_digests,
+                    "total_changed_bytes": bundle.total_changed_bytes,
+                    "bucket_indices": bundle.bucket_indices,
+                }))?
+            );
         }
     }
     Ok(())

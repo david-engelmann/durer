@@ -3,22 +3,24 @@ use std::path::Path;
 
 use durer::{
     AIDE85Bandit, CommitEnvelopeCert, DurerError, FailureMemoryGate, GSMEArchive, GSMECell,
-    LoopLedger, MatrixF32, PromotionDecision, Timescale, all_model_specs, apply_shard_delta_raw,
-    assert_no_split_leakage, audit_comparator_config, audit_solution_source, azr_proposer_reward,
-    blake3_hex, build_adapter_attestation, build_split_manifest, canonical_commit_message,
-    canonical_receipt_message, combine_multiseed_decisions, commit_adapter_to_commitd_sync,
-    compute_shard_delta_raw, default_candidate_patches, discordant_rate_from_regression,
-    evaluate_certificate_envelope, evaluate_frontier_stats, exact_mcnemar_pvalue,
+    LoopLedger, MatrixF32, PromotionDecision, SparseShardDeltaRaw, Timescale, all_model_specs,
+    apply_shard_delta_raw, assert_no_split_leakage, audit_comparator_config, audit_solution_source,
+    azr_proposer_reward, blake3_hex, build_adapter_attestation, build_split_manifest,
+    canonical_commit_message, canonical_receipt_message, combine_multiseed_decisions,
+    commit_adapter_to_commitd_sync, compute_off_policy_kl_mask, compute_shard_delta_raw,
+    default_candidate_patches, discordant_rate_from_regression, evaluate_certificate_envelope,
+    evaluate_frontier_stats, evaluate_speculative_governor, exact_mcnemar_pvalue,
     export_portable_skill_md, extract_completion_answer, extract_reference_answer, final_info,
     generate_html_report, generate_solution_lean, get_model_spec, handle_mcp_jsonrpc_value,
     hash_adapter_directory, is_gsm8k_correct, is_loopback_host, is_origin_allowed,
     min_detectable_effect, mix_curriculum_provenance, normalize_number, paired_e_value,
     paired_z_score, power_report, promotion_decision_from_jsonl, promotion_decision_from_pairs,
-    query_commitd_head_sync, ratify_harness_promotion, ratify_meta_editor_ignition, required_n,
-    resolve_cas_lora_receipt, select_checkpoint, sequential_e_process, sha256_hex,
-    two_bucket_pack_sizes, unix_rpc_call, validate_apache2_license, validate_evolve_blocks,
-    verify_adapter_directory_receipt, verify_commit_envelope_numerics,
-    verify_lossless_rejection_sampling, verify_merkle_inclusion_hex,
+    query_commitd_head_sync, ratify_harness_promotion, ratify_meta_editor_ignition,
+    read_and_verify_sparse_delta_bundle, required_n, resolve_cas_lora_receipt, select_checkpoint,
+    sequential_e_process, sha256_hex, two_bucket_pack_sizes, unix_rpc_call,
+    validate_apache2_license, validate_evolve_blocks, verify_adapter_directory_receipt,
+    verify_commit_envelope_numerics, verify_lossless_rejection_sampling,
+    verify_merkle_inclusion_hex, write_sparse_delta_bundle,
 };
 use pyo3::exceptions::{PyFileNotFoundError, PyValueError};
 use pyo3::prelude::*;
@@ -742,6 +744,60 @@ fn py_two_bucket_pack_sizes(
 }
 
 #[pyfunction]
+#[pyo3(name = "write_sparse_delta_bundle_json")]
+fn py_write_sparse_delta_bundle_json(
+    shards_json: &str,
+    max_bucket_bytes: usize,
+    out_path: &str,
+) -> PyResult<String> {
+    let shards: Vec<SparseShardDeltaRaw> =
+        serde_json::from_str(shards_json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let bundle = write_sparse_delta_bundle(&shards, max_bucket_bytes, Path::new(out_path))
+        .map_err(map_err)?;
+    serde_json::to_string(&bundle).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "read_and_verify_sparse_delta_bundle_json")]
+fn py_read_and_verify_sparse_delta_bundle_json(path: &str) -> PyResult<String> {
+    let bundle = read_and_verify_sparse_delta_bundle(Path::new(path)).map_err(map_err)?;
+    serde_json::to_string(&bundle).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "evaluate_speculative_governor_json", signature = (model_id, active_batch_size, acceptance_rate, min_acceptance_rate=0.25))]
+fn py_evaluate_speculative_governor_json(
+    model_id: &str,
+    active_batch_size: usize,
+    acceptance_rate: f64,
+    min_acceptance_rate: f64,
+) -> PyResult<String> {
+    let dec = evaluate_speculative_governor(
+        model_id,
+        active_batch_size,
+        acceptance_rate,
+        min_acceptance_rate,
+    )
+    .map_err(map_err)?;
+    serde_json::to_string(&dec).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "compute_off_policy_kl_mask_json", signature = (logp_policy, logp_rollout, max_seq_kl=0.5, clip_low=0.8, clip_high=1.28))]
+fn py_compute_off_policy_kl_mask_json(
+    logp_policy: Vec<Vec<f64>>,
+    logp_rollout: Vec<Vec<f64>>,
+    max_seq_kl: f64,
+    clip_low: f64,
+    clip_high: f64,
+) -> PyResult<String> {
+    let mask =
+        compute_off_policy_kl_mask(&logp_policy, &logp_rollout, max_seq_kl, clip_low, clip_high)
+            .map_err(map_err)?;
+    serde_json::to_string(&mask).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
 #[pyo3(name = "unix_rpc_call_json")]
 fn py_unix_rpc_call_json(
     py: Python<'_>,
@@ -1104,6 +1160,13 @@ fn _native(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_azr_proposer_reward, m)?)?;
     m.add_function(wrap_pyfunction!(py_evaluate_frontier_stats_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_mix_curriculum_provenance_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_write_sparse_delta_bundle_json, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        py_read_and_verify_sparse_delta_bundle_json,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(py_evaluate_speculative_governor_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_compute_off_policy_kl_mask_json, m)?)?;
     m.add_class::<PyAIDE85Bandit>()?;
     m.add_class::<PyFailureMemoryGate>()?;
     m.add_class::<PyGSMEArchive>()?;
