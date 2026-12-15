@@ -181,12 +181,16 @@ def build_manifold_optimizer(
     weight_decay: float = 0.0,
     protected_subspaces: dict[int, tuple[torch.Tensor, torch.Tensor]] | None = None,
 ) -> Optimizer:
-    """Construct `adam`, `muon_ogd`, or `manifold_lora` (Stiefel `lora_B` + `MuonOGD`)."""
+    """Construct `adam`, `muon_ogd`, `manifold_lora` (Stiefel `lora_B` + `MuonOGD`), or `soap`."""
     named_list = [(name, p) for name, p in named_params if p.requires_grad]
     params_only = [p for _, p in named_list]
 
     if optimizer_type == "adam":
         return torch.optim.Adam(params_only, lr=lr)
+    if optimizer_type == "soap":
+        from durer.train.sleep_torch import SOAPOptimizer
+
+        return SOAPOptimizer(params_only, lr=lr, weight_decay=weight_decay)
     if optimizer_type == "muon_ogd":
         return MuonOGD(
             params_only,

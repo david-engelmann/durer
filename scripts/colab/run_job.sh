@@ -12,17 +12,13 @@ shift
 
 # Preserve Colab's preinstalled CUDA torch while installing pinned training dependencies.
 pip install -q -r scripts/colab/requirements-colab.txt
-if command -v cargo >/dev/null 2>&1; then
-  pip install -q -e . --no-deps
-else
-  pip install -q --no-deps --only-binary=:all: "durer>=0.5.0"
-  python -c '
-import pathlib, shutil, sysconfig
-for key in ("platlib", "purelib"):
-    sp = pathlib.Path(sysconfig.get_paths()[key]) / "durer"
-    for so in sp.glob("_native*.so"):
-        shutil.copy2(so, pathlib.Path("durer") / so.name)
-'
+if ! python -c "import durer._native as n; assert hasattr(n, 'evaluate_sleep_trigger_json')" >/dev/null 2>&1; then
+  if ! command -v cargo >/dev/null 2>&1; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
+  pip install -q "maturin>=1.8,<2.0"
+  pip install -q -e . --no-deps --no-build-isolation
 fi
 python -c "import durer, durer._native; print('durer:', durer.__version__, 'native blake3:', durer._native.blake3_hex(b'durer')[:12])"
 
@@ -196,6 +192,20 @@ case "$JOB" in
   loop-v03-multiround)
     python -m durer.cli loop \
       --config configs/loop_multiround_v03_0_6b.yaml \
+      --out-root "$OUT_ROOT/loop" \
+      --resume \
+      "$@"
+    ;;
+  loop-v06-multiround)
+    python -m durer.cli loop \
+      --config configs/loop_multiround_v06_0_6b.yaml \
+      --out-root "$OUT_ROOT/loop" \
+      --resume \
+      "$@"
+    ;;
+  loop-v10-full)
+    python -m durer.cli loop \
+      --config configs/loop_v10_full_0_6b.yaml \
       --out-root "$OUT_ROOT/loop" \
       --resume \
       "$@"
