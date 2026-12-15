@@ -27,7 +27,7 @@ train:
   min_kept_groups: 4
   max_resample_rounds: 4
   lr: 3.0e-5
-  round_lr_decay: 0.45
+  round_lr_decay: 0.55
   lr_decay: cosine
   kl_beta: 2.0
   kl_every: 2
