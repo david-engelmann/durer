@@ -1,0 +1,36 @@
+{
+  "run_id": "v03_multiround_qwen3_0_6b_text2sql_muon_codelora",
+  "out_dir": "/content/drive/MyDrive/durer-runs/loop/v03_multiround_qwen3_0_6b_text2sql_muon_codelora",
+  "ledger_path": "/content/drive/MyDrive/durer-runs/loop/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/ledger.jsonl",
+  "model": "Qwen/Qwen3-0.6B",
+  "task": "text2sql",
+  "dry_run": false,
+  "certificate": "lean",
+  "rounds_requested": 2,
+  "rounds_completed": 2,
+  "active_adapter_path": "/content/drive/MyDrive/durer-runs/loop/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/round_01/train/step_0004",
+  "active_adapter_type": "lora",
+  "wall_s": 1769.31,
+  "rounds": [
+    {
+      "round": 1,
+      "base_dev_acc": 0.475,
+      "cand_dev_acc": 0.505,
+      "base_test_acc": 0.539,
+      "cand_test_acc": 0.572,
+      "test_evaluated": true,
+      "promoted": true,
+      "adapter_dir": "/content/drive/MyDrive/durer-runs/loop/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/round_01/train/step_0004"
+    },
+    {
+      "round": 2,
+      "base_dev_acc": 0.62,
+      "cand_dev_acc": 0.63,
+      "base_test_acc": 0.572,
+      "cand_test_acc": 0.578,
+      "test_evaluated": true,
+      "promoted": false,
+      "adapter_dir": "/content/drive/MyDrive/durer-runs/loop/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/round_01/train/step_0004"
+    }
+  ]
+}
