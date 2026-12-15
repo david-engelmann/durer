@@ -92,21 +92,17 @@ python3 -m build --no-isolation --outdir /tmp/durer-dist && rm -rf /tmp/durer-di
 
 ---
 
-## 4. Complete Module Map (Phases 1–6)
+## 4. Module Map (`v0.5.0`)
 
-- **Ring 0 Rust (`daemon/`)**: `durer` (`protocol.rs`, `witness.rs`, `merkle.rs`), `durer-commitd` (`peercred.rs`, `vllm_tx.rs`, `mock_vllm.rs`, `server.rs`), `durer-sandbox` (`landlock.rs`, `seccomp.rs`, `cgroup.rs`, `runner.rs`).
-- **Phase 1 Sync & Registry**: `durer/arch_registry/registry.py`, `durer/sync_plugins/{_blake3,verl_delta_sharded,vllm_lora_receipt_resolver}.py`, `durer/cli.py`.
-- **Phase 2 Formal Gate**: `formal_lean/DurerVerify/{Challenge,ModularLipschitz,NullSpaceFP32,FastPathKL}.lean`, `deploy/docker/Dockerfile.lean4`, `durer/prover_agent/{static_gate,lsp_mcp_loogle,pantograph_mcts,witness_signer}.py`.
-- **Phase 3 Substrates & Manifolds**: `durer/substrates/{perceiver_d2l,tinylora_svf,evoedit_fp32,codelora_wise}.py`, `durer/meta_learn/manifold_optim.py` (`ns5_polar`, `muon_ogd_step`, `stiefel_landing_step`, `SOAPOptimizer`).
-- **Phase 4 Meta-Eval & MechDiff**: `durer/meta_eval/{pvg_stackelberg,azr_stp_selfplay,meta_rewarding}.py`, `durer/meta_eval/mech_diff/auditor.py` (`MechEvalWitnessSigner`).
-- **Phase 5 Equivariance, Sleep & Speculative**: `durer/meta_learn/{gmt_hybrid,pylo_elo}.py`, `durer/substrates/{sleep_consolidate,spec_coeval}.py`.
-- **Phase 6 Ring-3 Harness & Edge Rail**: `durer/harness/micro_harness.py`, `durer/adapters/edge_rail.py`.
-- **Real Training, Tasks, Splits & Orchestration (`durer/tasks/`, `durer/train/`, `durer/loop/`)**:
-  - `durer/tasks/`: `Task` protocol & registry (`base.py`, `gsm8k.py`, `arithmetic.py`).
-  - `durer/train/`: `device.py`, `splits.py`, `power.py`, `kl.py`, `grpo_math.py`, `tinylora_torch.py`, `eval_gsm8k.py`, `grpo.py`, `select_checkpoint.py`, `gate.py`, `multiseed.py` (with `gsm8k.py` as thin re-export).
-  - `durer/loop/`: `LoopLedger` (`state.py`) and `run_loop` (`runner.py`), exposed as `durer loop --config ... [--resume] [--dry-run]`.
-  - **Trained adapter receipts & polish**: `durer verify-receipt --pubkey ... --adapter-dir ...` (`durer/sync_plugins/adapter_attestation.py`, `ADR-0009`), `certificate.py` (`--certificate {none,lean}`), `scripts/smoke/linux_vllm_smoke.sh`, and `make launch-check`.
-- **Reference implementations (NumPy)**: `durer/substrates/`, `durer/meta_learn/`, `durer/meta_eval/`, `durer/harness/micro_harness.py`.
+- **Rust Control Plane & PyO3 Core (`daemon/`)**:
+  - `daemon/durer`: `arch_registry.rs`, `attestation.rs`, `edge_protocol.rs`, `error.rs`, `loop_core.rs`, `merkle.rs`, `protocol.rs`, `report.rs`, `rpc_client.rs`, `self_hpo.rs`, `splits.rs`, `static_gate.rs`, `stats.rs`, `sync_core.rs`, `tasks_eval.rs`, `witness.rs`, plus integration test `tests/e2e_core.rs`.
+  - `daemon/durer-commitd` (`peercred.rs`, `vllm_tx.rs`, `mock_vllm.rs`, `server.rs`), `daemon/durer-sandbox` (`landlock.rs`, `seccomp.rs`, `cgroup.rs`, `runner.rs`), `daemon/durer-edge` (`src/lib.rs`, `tests/edge_gateway.rs`), `daemon/durer-cli` (`src/main.rs`, `tests/cli_integration.rs`), `daemon/durer-py` (PyO3 `abi3-py311` `durer._native` extension).
+- **Lean 4.36.0 Formal Suite (`formal_lean/`)**: `DurerVerify/{Challenge,ModularLipschitz,NullSpaceFP32,FastPathKL,CoDeLoRA,MuonOGD,StiefelLanding,PVGStackelberg,MultiLayerLipschitz,TinyLoRASubspace}.lean`, `deploy/docker/Dockerfile.lean4`, `durer/prover_agent/{static_gate,lsp_mcp_loogle,pantograph_mcts,witness_signer,lean_env}.py`.
+- **Thin Python Delegates & PyTorch/Task Layer (`durer/`)**:
+  - `durer/sync_plugins/{adapter_attestation,verl_delta_sharded,vllm_lora_receipt_resolver}.py`, `durer/adapters/edge_rail.py`, `durer/arch_registry/registry.py`, `durer/cli.py`.
+  - `durer/tasks/`: `Task` protocol & registry (`base.py`, `gsm8k.py`, `text2sql.py`, `code_pytest.py`, `arithmetic.py`, `jsonl_task.py`).
+  - `durer/train/`: `device.py`, `splits.py`, `power.py`, `kl.py`, `grpo_math.py`, `tinylora_torch.py`, `eval_gsm8k.py`, `grpo.py`, `manifold_torch.py`, `continual_torch.py`, `mech_audit_torch.py`, `rollout_backend.py`, `select_checkpoint.py`, `gate.py`, `certificate.py`, `multiseed.py`.
+  - `durer/loop/`: `LoopLedger` (`state.py`), `SelfHPOController` (`self_hpo.py`), `Ring1AdapterAuditor` (`witness.py`), `generate_html_report` (`report.py`), `run_loop` (`runner.py`).
 - **Deployment Isolation (`deploy/`)**: `deploy/docker/{Dockerfile.ring0,Dockerfile.python,Dockerfile.lean4,seccomp-ring3.json,docker-compose.yml}`, `deploy/k8s/{kustomization,namespaces,runtime-classes,network-policies,workloads}.yaml`.
 
 ---

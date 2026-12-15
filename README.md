@@ -107,7 +107,14 @@ bash scripts/colab/run_job.sh loop-gsm8k
 | `seed_2` | `step_0012` | `0.536 -> 0.578` | `+4.20 pts` | `46 / 4` | `6.04` (`p=4.46e-10`) | `0.002626` (PASS) | `true` (`safe` + negative canary) | **`true`** |
 | **Multi-Seed** | — | `0.536 -> 0.5767` | **`+4.07 pts`** | **`135 / 13`** | **Stouffer `10.21` / Pooled `10.03`** | **`all_kl_pass: true`** | All 3 checked in `lean.yml` | **`true`** |
 
-### 2. Earlier GSM8K TinyLoRA Baselines (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
+### 2. Multi-Round `MuonOGD` + Cross-Task Retention (`PR-028`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, NVIDIA A100 `bfloat16`)
+
+| Round | Active Base | Effective LR | `test` (`base -> cand`) | Δ vs Base | Wins / Losses | `z` (`>= 2.0`) | Gate Anchor KL (`<= 0.003362`) | `code_pytest` Retention (`n=40`) | Outcome |
+| :--- | :--- | ---: | ---: | ---: | :---: | ---: | ---: | :--- | :--- |
+| **1** | `Qwen/Qwen3-0.6B` (`step_0004`) | `3.0e-5` | `0.539 -> 0.572` | **`+3.30 pts`** | `39 / 6` | **`4.98`** (`p=5.42e-7`) | `0.001614` (PASS) | `0.325 -> 0.325` (`Δ=0.0`, PASS) | **`true`** (`round_01/Solution.lean` in CI) |
+| **2** | `round_01/train/step_0004` | `1.05e-5` | `0.572 -> 0.578` | `+0.60 pts` | `11 / 5` | `1.50` (`p=0.210`) | `0.002465` (PASS) | Blocked prior to merge | **`false`** (`z < 2.0`; Round 1 kept) |
+
+### 3. Earlier GSM8K TinyLoRA Baselines (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
 
 | Checkpoint | Accuracy | Δ vs Base | Anchor KL (`<= 0.003362`) | Gate (`promote`) | Notes |
 | :--- | ---: | ---: | ---: | :--- | :--- |
@@ -123,10 +130,17 @@ Full metrics, reward trajectories, and methodology are in [`docs/fleet/TRAINING_
 ### Local Development & Verification
 
 ```bash
-# Rust Ring-0 workspace (includes 1,000 fault-injected sync cycles & confinement tests)
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+# Rust Ring-0 & control-plane workspace (includes 1,000 fault-injected sync cycles & confinement tests)
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy --manifest-path daemon/durer-py/Cargo.toml --locked -- -D warnings
 cargo deny check advisories bans licenses sources
+cargo deny --manifest-path daemon/durer-py/Cargo.toml check advisories bans licenses sources
+
+# Native Rust control-plane CLI (`durer-cli`)
+durer-cli gate --base base.jsonl --cand cand.jsonl --anchor-kl 0.0012
+durer-cli audit-lean --file formal_lean/DurerVerify/Challenge.lean
+durer-cli serve --commitd-socket /run/durer/commitd.sock
 
 # Python package & cross-language E2E tests
 pip install -e ".[dev,train]"
@@ -156,18 +170,17 @@ kubectl apply -k deploy/k8s/
 ## Documentation & Specifications
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Interactive Mermaid system diagrams (Four-Ring boundary, transactional `vLLM` sync sequence, `durer loop` state machine, and `τ₀–τ₅` substrate routing).
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, honest reality check, and atomic PR queue (`PR-001`–`PR-022`).
-- [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Promoted 3-seed `text2sql` RFT results, GSM8K TinyLoRA baselines, and gate/certificate telemetry.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, ground-truth audit, and atomic PR queue (`PR-001`–`PR-032`).
+- [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Promoted 3-seed `text2sql` RFT results, `PR-028` A100 multi-round `MuonOGD` + retention run, and GSM8K TinyLoRA baselines.
+- [`docs/fleet/LINUX_COLAB_SMOKE_LOG.md`](docs/fleet/LINUX_COLAB_SMOKE_LOG.md) — Prebuilt `v0.5.0` Linux `x86_64` Rust binary verification (`durer-commitd`, `durer-cli`) and `6.6.159+` container Landlock readout.
 - [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md) — Team task JSONL & verifier onboarding guide (`D1`).
 - [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `BDD-002`, and `ADR-0001`..`ADR-0009` enforcing single-direction `REQ -> CTR -> TST` traceability across tests.
 - [`SECURITY.md`](SECURITY.md) — Four-ring threat model and non-negotiable invariants.
 - [`CHANGELOG.md`](CHANGELOG.md) — Release history.
 
-## Architecture Roadmap
+## Four-Pillar Summary (`v0.5.0`)
 
-1. **Phase 1 (Integrated — M1):** Ring-0 `durer` / `durer-commitd` / `durer-sandbox`, RFC-6962 `BLAKE3` Merkle ledger, strict Ed25519 dual-witness gate, transactional `mock-vllm` sync, `verl_delta_sharded`, `vllm_lora_receipt_resolver`, Docker & K8s isolation manifests, and CI container forbidden-path scan.
-2. **Phase 2 (Integrated — Mathlib v4.36.0 Envelope Certificates):** Statistical paired 2σ + exact McNemar + live-KL gate active; pure `mathlib v4.36.0` `formal_lean` suite (`ModularLipschitz`, `NullSpaceFP32`, `FastPathKL`, `Challenge`) + zero-`sorry` `#print axioms` checks + 50-vector adversarial static gate + per-candidate `Solution.lean` verification (`lean.yml`).
-3. **Phase 3 (PyTorch Trainer + NumPy Substrates):** PyTorch `TinyLoRAModel` & PEFT `LoRA` GRPO/DAPO in `durer/train/`, plus NumPy reference substrates (`T2L`/`D2L`, `TinyLoRA`/`SVF`, FP32 `EvoEdit`, `CoDe-LoRA`, `SCoL`/`Cartridges`) & `Muon-OGD` / Stiefel / `SOAP`.
-4. **Phase 4 (Reference Meta-Eval):** NumPy reference Stackelberg PVG, `AZR` + `STP` self-play, anchored `Meta-Rewarding`, and white-box `Delta-Crosscoder` / `CLT` / `EAP-IG` audits.
-5. **Phase 5 (Reference Equivariant Meta-Learning):** NumPy reference `GMT-Hybrid`, `BiMuon`, `PES` + `ELO`, and speculative batch-32 shutoff.
-6. **Phase 6 (Integrated Loop/Adapters + Reference Micro-Harness):** Pluggable `durer/tasks/`, isolated `durer/train/splits.py`, `durer loop` unattended orchestrator, Edge `MCP 2026-07-28` / OpenAI proxy, plus NumPy reference `Self-HPO` + `GSME`.
+1. **Pillar I — Multi-Timescale Training & Manifolds (`durer/train/`)**: PyTorch `TinyLoRAModel`, PEFT `LoRA` (`RFT`/`DAPO`/`GRPO`), `MuonOGD`, Stiefel `ManifoldLoRA`, `CoDe-LoRA` harmonic merge, and `EvoEditFP32SideBranch` continually protected against forgetting.
+2. **Pillar II — Statistical & Mechanistic Evaluation (`daemon/durer::stats`, `durer/train/`)**: Paired `2σ` (`z >= 2.0`), exact McNemar `p`, live-measured anchor KL ($\le 0.003362$ nats), cross-task retention gates, SVD concentration & contrastive logit auditing, and `Self-HPO` + `GSME` archive selection (`daemon/durer::self_hpo`).
+3. **Pillar III — Lean 4.36.0 Formal Gate (`formal_lean/DurerVerify/`)**: 10-module, 35-theorem `Mathlib v4.36.0` verification library + out-of-process AST/token static gate (`daemon/durer::static_gate`) + per-candidate rational `Solution.lean` certificates kernel-checked with `#print axioms` in `.github/workflows/lean.yml`.
+4. **Pillar IV — Ring-0 Control Plane & Edge Rail (`daemon/`, `durer-edge`, `durer-cli`, `durer._native`)**: Compiled Rust Ed25519 dual-witness commit supervisor (`durer-commitd`), fail-closed Landlock/seccomp/bwrap runner (`durer-sandbox`), Axum/stdio MCP 2026-07-28 + pinned OpenAI proxy (`durer-edge`), unified Rust CLI (`durer-cli`), and PyO3 `durer._native` bindings.

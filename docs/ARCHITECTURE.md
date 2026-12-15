@@ -18,14 +18,14 @@ flowchart TB
   end
 
   subgraph R3["Ring 3 (UID 10030+ · Networkless Ephemeral Sandbox)"]
-    H["Micro-Harness (durer/harness)\nSelf-HPO + GSME + EVOLVE-BLOCK"]
+    H["Micro-Harness (daemon/durer::self_hpo + durer/loop/self_hpo.py)\nSelf-HPO + GSME + EVOLVE-BLOCK"]
     SB["durer-sandbox\nbwrap + Landlock ABI >= 4 + seccomp (no AF_UNIX) + 0-swap cgroups v2"]
   end
 
   subgraph R1["Ring 1 (UID 10010 · Networkless · Read-Only Specs)"]
     GATE["Statistical & KL Gate (durer/train/gate.py)\nPaired z >= 2.0 · McNemar p · Live KL <= 0.003362"]
     LEAN["Lean 4.36.0 + Mathlib Gate\nChallenge.lean · Solution.lean · #print axioms · LeanParanoidWitnessSigner"]
-    MECH["Mechanistic Evaluation (durer/meta_eval)\nPVG · AZR+STP · Delta-Crosscoder · MechEvalWitnessSigner"]
+    MECH["Mechanistic Evaluation (durer/train/mech_audit_torch.py + Ring1AdapterAuditor)\nSVD Concentration · Contrastive Logit Amplification · Ed25519"]
   end
 
   subgraph R0["Ring 0 (UID 10000 · Mode 0600 Keys · Immutable TCB)"]
@@ -121,9 +121,7 @@ stateDiagram-v2
 
 | Timescale | Mechanism | Payload / Regime | Implementation Status |
 | :--- | :--- | :--- | :--- |
-| **`τ₀` (`<1 s`)** | `PerceiverD2LHypernetwork` (`T2L`/`D2L`) + `SRWMFastWeight` | Variable-length context / episodic fast weights | Reference NumPy (`durer/substrates/perceiver_d2l.py`) |
-| **`τ₁` (`~s`)** | `TinyLoRAModel` (`2–26 B`) / `SVFAdapter` | Verifiable on-policy RL (`DAPO` / `RFT` / `GRPO`) | Integrated PyTorch (`durer/train/tinylora_torch.py`, `durer/train/grpo.py`) + Reference (`tinylora_svf.py`) |
-| **`τ₂` (`~90 s`)** | `EvoEditFP32Branch` recursive null-space projection | Surgical fixes strictly offloaded to FP32 side-branch | Reference NumPy (`durer/substrates/evoedit_fp32.py`) + Lean proof (`NullSpaceFP32.lean`) |
-| **`τ₃` (Min)** | `PEFT LoRA` (`r=8`) / `CoDe-LoRA` + `ArrowRouter` + `WISE` | Continual multi-domain expansion with `1/√t` bound | Integrated PyTorch LoRA (`durer/train/grpo.py`) + Reference (`codelora_wise.py`) |
-| **`τ₄` (Hours)** | `SCoL` / `Prompt Pursuit` / `Cartridges` | Sleep-time consolidation split from episodic retrieval | Reference NumPy (`durer/substrates/sleep_consolidate.py`) + `ADR-0005` |
-| **`τ₅` (Coupled)** | `MTP` / `EAGLE-3.1` + batch-32 speculation shutoff | Lossless rejection sampling + concurrency governor | Reference NumPy (`durer/substrates/spec_coeval.py`) + Lean proof (`FastPathKL.lean`) |
+| **`τ₁` (`~s`)** | `TinyLoRAModel` (`2–26 B`) | Verifiable on-policy RL (`DAPO` / `RFT` / `GRPO`) | Integrated PyTorch (`durer/train/tinylora_torch.py`, `durer/train/grpo.py`) + Lean proof (`TinyLoRASubspace.lean`) |
+| **`τ₂` (`~90 s`)** | `EvoEditFP32SideBranch` recursive null-space projection | Surgical fixes strictly offloaded to FP32 side-branch | Integrated PyTorch (`durer/train/continual_torch.py`) + Lean proof (`NullSpaceFP32.lean`) |
+| **`τ₃` (Min)** | `PEFT LoRA` (`r=8`) / `CoDe-LoRA` + `MuonOGD` + `ManifoldLoRA` | Continual multi-domain expansion with `1/√t` bound & Stiefel landing | Integrated PyTorch (`durer/train/manifold_torch.py`, `durer/train/continual_torch.py`) + Lean proofs (`CoDeLoRA.lean`, `MuonOGD.lean`, `StiefelLanding.lean`) |
+| **`τ₄` / `τ₅`** | `SCoL` / `FastPathKL` / Rejection Sampling & Softmax Bounds | Distributional KL stability (`0.003362` nats) & lossless speculative sampling | Pure Rust numerical envelope (`daemon/durer::static_gate`) + Lean proofs (`FastPathKL.lean`, `Challenge.lean`) |
