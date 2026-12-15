@@ -5,10 +5,13 @@ PYTHON ?= python3
 
 fmt:
 	$(CARGO) fmt --all
+	$(CARGO) fmt --manifest-path daemon/durer-py/Cargo.toml
 
 lint:
 	$(CARGO) fmt --all -- --check
-	$(CARGO) clippy --workspace --all-targets -- -D warnings
+	$(CARGO) fmt --manifest-path daemon/durer-py/Cargo.toml -- --check
+	$(CARGO) clippy --workspace --all-targets --locked -- -D warnings
+	$(CARGO) clippy --manifest-path daemon/durer-py/Cargo.toml --locked -- -D warnings
 	ruff check durer tests scripts
 	ruff format --check durer tests scripts/ci
 
@@ -52,9 +55,12 @@ train-grpo:
 
 launch-check:
 	$(CARGO) fmt --all -- --check
-	$(CARGO) clippy --workspace --all-targets -- -D warnings
-	$(CARGO) test --workspace
+	$(CARGO) fmt --manifest-path daemon/durer-py/Cargo.toml -- --check
+	$(CARGO) clippy --workspace --all-targets --locked -- -D warnings
+	$(CARGO) clippy --manifest-path daemon/durer-py/Cargo.toml --locked -- -D warnings
+	$(CARGO) test --workspace --locked
 	$(CARGO) deny check advisories bans licenses sources
+	$(CARGO) deny --manifest-path daemon/durer-py/Cargo.toml check advisories bans licenses sources
 	.venv/bin/ruff check durer tests scripts
 	.venv/bin/ruff format --check durer tests scripts/ci
 	$(VENV_PY) -m pytest -q -rs

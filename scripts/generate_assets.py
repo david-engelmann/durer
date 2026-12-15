@@ -132,7 +132,7 @@ def build_four_ring_svg() -> str:
     parts.append(_card(82, 162, 495, 80, fill="#0d1117", stroke="#30363d", rx=8))
     parts.append(
         f'  <text x="100" y="190" font-family="{MONO}" font-size="13" font-weight="700" '
-        'fill="#e6edf3">durer/harness (Self-HPO + GSME)</text>\n'
+        'fill="#e6edf3">durer::self_hpo + durer/loop (GSME)</text>\n'
     )
     parts.append(
         f'  <text x="100" y="214" font-family="{SANS}" font-size="12" '
@@ -180,7 +180,7 @@ def build_four_ring_svg() -> str:
     parts.append(_card(82, 354, 495, 92, fill="#0d1117", stroke="#30363d", rx=8))
     parts.append(
         f'  <text x="100" y="382" font-family="{MONO}" font-size="13" font-weight="700" '
-        'fill="#e6edf3">durer/train/gate.py + durer/meta_eval</text>\n'
+        'fill="#e6edf3">durer/train/gate.py + mech_audit_torch</text>\n'
     )
     parts.append(
         f'  <text x="100" y="405" font-family="{SANS}" font-size="12" '
