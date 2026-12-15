@@ -22,6 +22,7 @@ pub mod protocol;
 pub mod report;
 pub mod rpc_client;
 pub mod self_hpo;
+pub mod sleep_consolidation;
 pub mod spec_governor;
 pub mod splits;
 pub mod static_gate;
@@ -75,6 +76,11 @@ pub use self_hpo::{
     HarnessPatch, default_candidate_patches, is_valid_drafting_arm, is_valid_edit_surface,
     validate_evolve_blocks,
 };
+pub use sleep_consolidation::{
+    DEFAULT_IPO_BETA, DEFAULT_SLEEP_CYCLE_STEPS, EPISODIC_PAYLOAD_KINDS, IpoPairMetrics,
+    MemoryRoutingDecision, SLEEP_DEFLATION_TRIGGER, SleepTriggerDecision,
+    compute_ipo_preference_loss, evaluate_sleep_trigger, route_memory_payload,
+};
 pub use spec_governor::{
     DEFAULT_IS_CLIP_HIGH, DEFAULT_IS_CLIP_LOW, DEFAULT_MIN_ACCEPTANCE_RATE,
     DEFAULT_OFF_POLICY_KL_THRESHOLD, MAX_SPEC_BATCH_CONCURRENCY, MAX_SPEC_DRAFT_DEPTH,
@@ -86,9 +92,12 @@ pub use splits::{
     sha256_hex, write_split_manifest,
 };
 pub use static_gate::{
-    BINARY32_UNIT_ROUNDOFF, CommitEnvelopeCert, MAX_LEAN_TOKENS, MatrixF32, PERMITTED_AXIOMS,
-    REQUIRED_KERNELS, StaticAuditResult, audit_comparator_config, audit_solution_source,
-    verify_commit_envelope_numerics, verify_lossless_rejection_sampling,
+    BINARY32_UNIT_ROUNDOFF, CommitEnvelopeCert, ExternalLeanAttestation, KNOWN_PARANOID_KERNELS,
+    KernelCheckOutcome, LEAN_ATTESTATION_SCHEMA, MAX_LEAN_TOKENS, MatrixF32,
+    PARANOID_MULTI_KERNELS, PERMITTED_AXIOMS, ParanoidReplayReport, REQUIRED_KERNELS,
+    StaticAuditResult, audit_comparator_config, audit_solution_source, evaluate_paranoid_replay,
+    sign_external_lean_attestation, verify_commit_envelope_numerics,
+    verify_external_lean_attestation, verify_lossless_rejection_sampling,
 };
 pub use stats::{
     DEFAULT_BET_GRID, DEFAULT_EVALUE_ALPHA, DEFAULT_KL_BUDGET, DEFAULT_MIN_N, EValueReport,

@@ -10,7 +10,10 @@ from typing import Any
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from durer.prover_agent.lean_env import SubprocessLeanTacticEnv
-from durer.prover_agent.static_gate import audit_solution_source
+from durer.prover_agent.static_gate import (
+    audit_solution_source,
+    verify_external_lean_attestation,
+)
 from durer.sync_plugins.adapter_attestation import sign_adapter_witness
 from durer.train.mech_audit_torch import (
     audit_adapter_svd_concentration,
@@ -122,6 +125,12 @@ class Ring1AdapterAuditor:
                     raise ValueError(f"Solution.lean kernel verification failed: {err}")
         elif self.lean_verify:
             raise ValueError("lean_verify=True requires a generated Solution.lean certificate")
+
+        ext_lean_path = ctx.get("external_lean_attestation_path")
+        if ext_lean_path:
+            verified_lean = verify_external_lean_attestation(ext_lean_path)
+            if str(verified_lean.get("artifact_digest_hex")) != str(ctx["artifact_digest_hex"]):
+                raise ValueError("External LeanParanoid attestation artifact_digest_hex mismatch")
 
         inspect_adapter_mech_audit(
             adapter_dir,

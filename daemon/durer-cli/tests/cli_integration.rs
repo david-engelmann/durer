@@ -241,4 +241,49 @@ fn cli_runs_gate_power_splits_audit_arch_and_report() {
     let sd_json: Value = serde_json::from_slice(&sd_out.stdout).unwrap();
     assert_eq!(sd_json["total_changed_bytes"], 4);
     assert!(bundle_p.is_file());
+
+    // 11. route-memory + verify-paranoid subcommands
+    let rm_out = Command::new(cli_bin())
+        .args(["route-memory", "--kind", "exact_fact"])
+        .output()
+        .unwrap();
+    assert!(rm_out.status.success());
+    let rm_json: Value = serde_json::from_slice(&rm_out.stdout).unwrap();
+    assert_eq!(rm_json["route"], "cas_retrieval");
+    assert_eq!(rm_json["allow_parametric_bake"], false);
+
+    let lean_sk = durer::generate_ed25519_signing_key().unwrap();
+    let lean_att = durer::sign_external_lean_attestation(
+        &lean_sk,
+        "paraproof-cli-test",
+        "leanprover/lean4:v4.36.0",
+        &"a".repeat(64),
+        &"b".repeat(64),
+        &["lean4_official".to_string(), "nanoda".to_string()],
+        &["propext".to_string()],
+        true,
+        true,
+    )
+    .unwrap();
+    let lean_att_path = dir.path().join("lean_paranoid.json");
+    fs::write(
+        &lean_att_path,
+        serde_json::to_string_pretty(&lean_att).unwrap(),
+    )
+    .unwrap();
+    let vp_out = Command::new(cli_bin())
+        .args([
+            "verify-paranoid",
+            "--attestation",
+            lean_att_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        vp_out.status.success(),
+        "verify-paranoid failed: {}",
+        String::from_utf8_lossy(&vp_out.stderr)
+    );
+    let vp_json: Value = serde_json::from_slice(&vp_out.stdout).unwrap();
+    assert_eq!(vp_json["overall_pass"], true);
 }

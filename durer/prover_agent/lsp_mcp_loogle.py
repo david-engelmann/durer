@@ -52,6 +52,18 @@ _DEFAULT_PREMISES: tuple[PremiseEntry, ...] = (
         signature="Executable Binary32 linear layer anchor perturbation norm",
         tags=("torchlean", "frobenius", "ieee32", "nullspace"),
     ),
+    PremiseEntry(
+        name="DurerVerify.SleepConsolidation.sleep_reset_restores_cycle_budget",
+        module="DurerVerify.SleepConsolidation",
+        signature="Sleep reset <= 0.002 preserves 0.082 asymptotic logit ceiling",
+        tags=("sleep", "soap", "lyapunov", "cycle", "budget"),
+    ),
+    PremiseEntry(
+        name="DurerVerify.SleepConsolidation.episodic_never_baked_parametrically",
+        module="DurerVerify.SleepConsolidation",
+        signature="ADR-0005 episodic payloads route strictly to CAS retrieval",
+        tags=("adr0005", "episodic", "cas", "retrieval", "sleep"),
+    ),
 )
 
 _LEAN49_TO_436_RENAMES: dict[str, str] = {
@@ -86,6 +98,11 @@ class LooglePremiseIndex:
                 scored.append((score, entry))
         scored.sort(key=lambda pair: (-pair[0], pair[1].name))
         return [entry for _, entry in scored[:limit]]
+
+    @property
+    def legacy_renames(self) -> dict[str, str]:
+        """Return a copy of the Lean 4.9 -> v4.36.0 identifier drift table."""
+        return dict(_LEAN49_TO_436_RENAMES)
 
     def remap_legacy_lemma(self, name: str) -> str:
         """Translate Lean 4.9.0-rc1 Mathlib identifiers emitted by Goedel-Prover-V2 to v4.36.0."""

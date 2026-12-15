@@ -7,11 +7,35 @@ unrelated HTML5 canvas package). Install PyPantograph directly at pinned SHA:
 
 from __future__ import annotations
 
+import json
+import re
+import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from durer.prover_agent.lsp_mcp_loogle import LooglePremiseIndex
 from durer.prover_agent.static_gate import audit_solution_source
+
+_THINK_CLOSE_RE = re.compile(r"</think>", re.IGNORECASE)
+_LEAN_FENCE_RE = re.compile(r"```(?:lean4?|lean)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
+
+
+def strip_think_tags(text: str) -> str:
+    """Remove Qwen3 / Goedel-Prover-V2 `<think>...</think>` reasoning preamble."""
+    matches = list(_THINK_CLOSE_RE.finditer(text))
+    if matches:
+        return text[matches[-1].end() :].strip()
+    return text.strip()
+
+
+def extract_lean_code_block(text: str) -> str:
+    """Extract the Lean proof body from a fenced code block after stripping think tags."""
+    cleaned = strip_think_tags(text)
+    match = _LEAN_FENCE_RE.search(cleaned)
+    if match:
+        return match.group(1).strip()
+    return cleaned
 
 
 class ProverBackend(Protocol):
@@ -97,7 +121,91 @@ class PantographMCTS:
 
     def _apply_drift_remapping(self, script: str) -> str:
         out = script
-        for old_name in ("Real.exp_le_one_of_nonpos", "norm_num_eval"):
-            if old_name in out:
-                out = out.replace(old_name, self.loogle.remap_legacy_lemma(old_name))
+        for old_name, new_name in self.loogle.legacy_renames.items():
+            if old_name != new_name and old_name in out:
+                out = out.replace(old_name, new_name)
         return out
+
+
+class GoedelProverV2OpenAIBackend:
+    """ProverBackend querying a Goedel-Prover-V2-8B/32B OpenAI-compatible HTTP endpoint."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str = "http://127.0.0.1:8000/v1",
+        model: str = "Goedel-LM/Goedel-Prover-V2-8B",
+        api_key: str | None = None,
+        timeout_s: float = 30.0,
+        temperature: float = 0.0,
+        max_tokens: int = 1024,
+        post_fn: Callable[[str, dict[str, Any], dict[str, str], float], dict[str, Any]]
+        | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.api_key = api_key
+        self.timeout_s = float(timeout_s)
+        self.temperature = float(temperature)
+        self.max_tokens = int(max_tokens)
+        self._post_fn = post_fn
+
+    def _default_post(
+        self,
+        url: str,
+        payload: dict[str, Any],
+        headers: dict[str, str],
+        timeout_s: float,
+    ) -> dict[str, Any]:
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def propose_tactics(
+        self,
+        goal: str,
+        premises: list[str],
+        compiler_feedback: str | None,
+    ) -> list[str]:
+        """Request candidate Lean 4 proof scripts and strip reasoning preambles."""
+        premise_lines = "\n".join(f"- {p}" for p in premises) if premises else "- (none)"
+        feedback_block = f"\nCompiler feedback:\n{compiler_feedback}\n" if compiler_feedback else ""
+        prompt = (
+            "Synthesize a Lean v4.36.0 proof tactic sequence using only propext, "
+            "Quot.sound, and Classical.choice (no sorry, no native_decide, no Nat.sub).\n"
+            f"Goal:\n{goal}\n"
+            f"Available Loogle premises:\n{premise_lines}\n"
+            f"{feedback_block}"
+            "Return the Lean code inside a ```lean code fence."
+        )
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+        }
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+
+        post = self._post_fn or self._default_post
+        response = post(
+            f"{self.base_url}/chat/completions",
+            payload,
+            headers,
+            self.timeout_s,
+        )
+        choices = response.get("choices") or []
+        scripts: list[str] = []
+        for choice in choices:
+            msg = choice.get("message") or {}
+            content = str(msg.get("content") or choice.get("text") or "")
+            extracted = extract_lean_code_block(content)
+            if extracted:
+                scripts.append(extracted)
+        return scripts

@@ -2,9 +2,12 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+use ed25519_dalek::{SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
+use crate::attestation::blake3_hex;
 use crate::error::DurerError;
+use crate::witness::{sign_hex, validate_blake3_hex, verify_hex};
 
 /// Maximum token budget accepted by the out-of-process Lean 4 static scanner.
 pub const MAX_LEAN_TOKENS: usize = 5_000_000;
@@ -17,6 +20,23 @@ pub const PERMITTED_AXIOMS: [&str; 3] = ["Classical.choice", "Quot.sound", "prop
 
 /// Required kernel checker name in `comparator.json`.
 pub const REQUIRED_KERNELS: [&str; 1] = ["lean4_official"];
+
+/// Canonical schema version for interoperable `--paranoid` Lean attestations (`paraproof`).
+pub const LEAN_ATTESTATION_SCHEMA: &str = "durer-lean-paranoid-v1";
+
+const LEAN_PARANOID_DOMAIN_SEP: &[u8] = b"durer-lean-paranoid-v1:";
+
+/// Default required independent kernels for multi-kernel `--paranoid` replay.
+pub const PARANOID_MULTI_KERNELS: [&str; 3] = ["lean4_official", "nanoda", "lean4lean"];
+
+/// Known independent Lean 4 kernel checkers supported by the `--paranoid` gate.
+pub const KNOWN_PARANOID_KERNELS: [&str; 5] = [
+    "lean4_official",
+    "nanoda",
+    "lean4lean",
+    "con_leche",
+    "con_ron",
+];
 
 /// Result of static AST/token/comparator/numerical gating on a Lean 4 artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -582,6 +602,242 @@ pub fn verify_commit_envelope_numerics(
     })
 }
 
+/// Outcome of running a single independent Lean 4 kernel checker during `--paranoid` replay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KernelCheckOutcome {
+    pub kernel: String,
+    pub accepted: bool,
+    pub elapsed_ms: u64,
+    pub detail: Option<String>,
+}
+
+/// Aggregated report from multi-kernel `--paranoid` replay and anti-vacuity canary gating.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParanoidReplayReport {
+    pub kernels_checked: Vec<String>,
+    pub kernels_passed: Vec<String>,
+    pub missing_kernels: Vec<String>,
+    pub rejected_kernels: Vec<String>,
+    pub axioms_used: Vec<String>,
+    pub disallowed_axioms: Vec<String>,
+    pub negative_canary_rejected: bool,
+    pub passed: bool,
+}
+
+/// Evaluate unanimous acceptance across required independent Lean 4 kernels, strict 3-axiom
+/// allowlist, and mandatory anti-vacuity negative canary rejection (`paraproof` interop).
+pub fn evaluate_paranoid_replay(
+    outcomes: &[KernelCheckOutcome],
+    required_kernels: &[&str],
+    axioms_used: &[&str],
+    negative_canary_rejected: bool,
+) -> Result<ParanoidReplayReport, DurerError> {
+    if outcomes.is_empty() {
+        return Err(DurerError::InvalidInput(
+            "paranoid replay requires at least one kernel outcome".to_string(),
+        ));
+    }
+
+    let req: Vec<String> = if required_kernels.is_empty() {
+        PARANOID_MULTI_KERNELS
+            .iter()
+            .map(|k| (*k).to_string())
+            .collect()
+    } else {
+        required_kernels.iter().map(|k| (*k).to_string()).collect()
+    };
+
+    let mut kernels_checked = Vec::with_capacity(outcomes.len());
+    let mut kernels_passed = Vec::new();
+    let mut rejected_kernels = Vec::new();
+    for out in outcomes {
+        let name = out.kernel.trim().to_string();
+        if name.is_empty() {
+            return Err(DurerError::InvalidInput(
+                "kernel name must be non-empty".to_string(),
+            ));
+        }
+        kernels_checked.push(name.clone());
+        if out.accepted {
+            kernels_passed.push(name);
+        } else {
+            rejected_kernels.push(name);
+        }
+    }
+
+    let passed_set: BTreeSet<&str> = kernels_passed.iter().map(String::as_str).collect();
+    let mut missing_kernels = Vec::new();
+    for r in &req {
+        if !passed_set.contains(r.as_str()) {
+            missing_kernels.push(r.clone());
+        }
+    }
+
+    let permitted: BTreeSet<&str> = PERMITTED_AXIOMS.iter().copied().collect();
+    let mut axioms_clean = Vec::with_capacity(axioms_used.len());
+    let mut disallowed_axioms = Vec::new();
+    for &ax in axioms_used {
+        let trimmed = ax.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        axioms_clean.push(trimmed.to_string());
+        if !permitted.contains(trimmed) {
+            disallowed_axioms.push(trimmed.to_string());
+        }
+    }
+
+    let passed = rejected_kernels.is_empty()
+        && missing_kernels.is_empty()
+        && disallowed_axioms.is_empty()
+        && negative_canary_rejected;
+
+    Ok(ParanoidReplayReport {
+        kernels_checked,
+        kernels_passed,
+        missing_kernels,
+        rejected_kernels,
+        axioms_used: axioms_clean,
+        disallowed_axioms,
+        negative_canary_rejected,
+        passed,
+    })
+}
+
+/// Signed external Lean `--paranoid` witness attestation (`paraproof` / Ring-1 interoperable).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalLeanAttestation {
+    pub schema: String,
+    pub verifier_id: String,
+    pub verifier_pubkey_hex: String,
+    pub lean_toolchain: String,
+    pub artifact_digest_hex: String,
+    pub solution_blake3_hex: String,
+    pub kernels_passed: Vec<String>,
+    pub axioms_used: Vec<String>,
+    pub negative_canary_rejected: bool,
+    pub overall_pass: bool,
+    pub signature_hex: String,
+}
+
+fn canonical_lean_attestation_message(att: &ExternalLeanAttestation) -> Vec<u8> {
+    let payload = serde_json::json!({
+        "artifact_digest_hex": att.artifact_digest_hex,
+        "axioms_used": att.axioms_used,
+        "kernels_passed": att.kernels_passed,
+        "lean_toolchain": att.lean_toolchain,
+        "negative_canary_rejected": att.negative_canary_rejected,
+        "overall_pass": att.overall_pass,
+        "schema": att.schema,
+        "solution_blake3_hex": att.solution_blake3_hex,
+        "verifier_id": att.verifier_id,
+        "verifier_pubkey_hex": att.verifier_pubkey_hex,
+    });
+    let digest = blake3_hex(payload.to_string().as_bytes());
+    let mut msg = Vec::with_capacity(LEAN_PARANOID_DOMAIN_SEP.len() + digest.len());
+    msg.extend_from_slice(LEAN_PARANOID_DOMAIN_SEP);
+    msg.extend_from_slice(digest.as_bytes());
+    msg
+}
+
+/// Sign an external `durer-lean-paranoid-v1` attestation (`paraproof` / Ring-1 interoperable).
+#[allow(clippy::too_many_arguments)]
+pub fn sign_external_lean_attestation(
+    signing_key: &SigningKey,
+    verifier_id: &str,
+    lean_toolchain: &str,
+    artifact_digest_hex: &str,
+    solution_blake3_hex: &str,
+    kernels_passed: &[String],
+    axioms_used: &[String],
+    negative_canary_rejected: bool,
+    overall_pass: bool,
+) -> Result<ExternalLeanAttestation, DurerError> {
+    validate_blake3_hex(artifact_digest_hex)?;
+    validate_blake3_hex(solution_blake3_hex)?;
+    let verifier_pubkey_hex = hex::encode(signing_key.verifying_key().to_bytes());
+    let mut att = ExternalLeanAttestation {
+        schema: LEAN_ATTESTATION_SCHEMA.to_string(),
+        verifier_id: verifier_id.to_string(),
+        verifier_pubkey_hex,
+        lean_toolchain: lean_toolchain.to_string(),
+        artifact_digest_hex: artifact_digest_hex.to_string(),
+        solution_blake3_hex: solution_blake3_hex.to_string(),
+        kernels_passed: kernels_passed.to_vec(),
+        axioms_used: axioms_used.to_vec(),
+        negative_canary_rejected,
+        overall_pass,
+        signature_hex: String::new(),
+    };
+    let msg = canonical_lean_attestation_message(&att);
+    att.signature_hex = sign_hex(signing_key, &msg);
+    Ok(att)
+}
+
+/// Verify an external `durer-lean-paranoid-v1` attestation file or JSON string fail-closed.
+pub fn verify_external_lean_attestation(
+    path_or_json: &str,
+) -> Result<ExternalLeanAttestation, DurerError> {
+    let trimmed = path_or_json.trim();
+    let raw = if trimmed.starts_with('{') {
+        trimmed.to_string()
+    } else {
+        let p = Path::new(trimmed);
+        if !p.is_file() {
+            return Err(DurerError::NotFound(format!(
+                "External LeanParanoid attestation not found: {}",
+                p.display()
+            )));
+        }
+        fs::read_to_string(p)?
+    };
+    let att: ExternalLeanAttestation = serde_json::from_str(&raw)?;
+    if att.schema != LEAN_ATTESTATION_SCHEMA {
+        return Err(DurerError::InvalidSignature(format!(
+            "Unsupported LeanParanoid attestation schema '{}'",
+            att.schema
+        )));
+    }
+    validate_blake3_hex(&att.artifact_digest_hex)?;
+    validate_blake3_hex(&att.solution_blake3_hex)?;
+
+    let pk_bytes = hex::decode(att.verifier_pubkey_hex.trim())
+        .map_err(|e| DurerError::InvalidSignature(format!("invalid verifier pubkey hex: {e}")))?;
+    let pk_arr: [u8; 32] = pk_bytes.try_into().map_err(|_| {
+        DurerError::InvalidSignature("expected 32-byte verifier pubkey".to_string())
+    })?;
+    let vk = VerifyingKey::from_bytes(&pk_arr)
+        .map_err(|e| DurerError::InvalidSignature(format!("invalid Ed25519 pubkey: {e}")))?;
+
+    let msg = canonical_lean_attestation_message(&att);
+    verify_hex(&vk, &msg, &att.signature_hex)?;
+
+    if !att.overall_pass {
+        return Err(DurerError::InvalidSignature(
+            "External LeanParanoid attestation recorded overall_pass=false".to_string(),
+        ));
+    }
+    if !att.negative_canary_rejected {
+        return Err(DurerError::InvalidSignature(
+            "External LeanParanoid attestation failed negative_canary_rejected check".to_string(),
+        ));
+    }
+    if att.kernels_passed.is_empty() {
+        return Err(DurerError::InvalidSignature(
+            "External LeanParanoid attestation recorded zero passing kernels".to_string(),
+        ));
+    }
+    let permitted: BTreeSet<&str> = PERMITTED_AXIOMS.iter().copied().collect();
+    for ax in &att.axioms_used {
+        if !permitted.contains(ax.as_str()) {
+            return Err(DurerError::StaticGate(format!(
+                "External LeanParanoid attestation used disallowed axiom '{ax}'"
+            )));
+        }
+    }
+    Ok(att)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -657,5 +913,106 @@ mod tests {
                 .iter()
                 .any(|v| v == "vacuous_envelope_failed_negative_canary")
         );
+    }
+
+    #[test]
+    fn paranoid_replay_and_external_lean_attestation_enforce_unanimous_fail_closed() {
+        use crate::witness::generate_ed25519_signing_key;
+
+        let outcomes = vec![
+            KernelCheckOutcome {
+                kernel: "lean4_official".to_string(),
+                accepted: true,
+                elapsed_ms: 120,
+                detail: None,
+            },
+            KernelCheckOutcome {
+                kernel: "nanoda".to_string(),
+                accepted: true,
+                elapsed_ms: 45,
+                detail: None,
+            },
+            KernelCheckOutcome {
+                kernel: "lean4lean".to_string(),
+                accepted: true,
+                elapsed_ms: 60,
+                detail: None,
+            },
+        ];
+        let ok = evaluate_paranoid_replay(
+            &outcomes,
+            &PARANOID_MULTI_KERNELS,
+            &["propext", "Classical.choice"],
+            true,
+        )
+        .unwrap();
+        assert!(ok.passed);
+        assert!(ok.missing_kernels.is_empty());
+        assert!(ok.disallowed_axioms.is_empty());
+
+        // Missing required kernel -> fail
+        let missing =
+            evaluate_paranoid_replay(&outcomes[..2], &PARANOID_MULTI_KERNELS, &["propext"], true)
+                .unwrap();
+        assert!(!missing.passed);
+        assert_eq!(missing.missing_kernels, vec!["lean4lean".to_string()]);
+
+        // Rejected kernel -> fail
+        let mut rej_outcomes = outcomes.clone();
+        rej_outcomes[1].accepted = false;
+        let rej =
+            evaluate_paranoid_replay(&rej_outcomes, &PARANOID_MULTI_KERNELS, &["propext"], true)
+                .unwrap();
+        assert!(!rej.passed);
+        assert_eq!(rej.rejected_kernels, vec!["nanoda".to_string()]);
+
+        // Disallowed axiom -> fail
+        let bad_ax = evaluate_paranoid_replay(
+            &outcomes,
+            &PARANOID_MULTI_KERNELS,
+            &["propext", "sorryAx"],
+            true,
+        )
+        .unwrap();
+        assert!(!bad_ax.passed);
+        assert_eq!(bad_ax.disallowed_axioms, vec!["sorryAx".to_string()]);
+
+        // Vacuous canary -> fail
+        let bad_canary =
+            evaluate_paranoid_replay(&outcomes, &PARANOID_MULTI_KERNELS, &["propext"], false)
+                .unwrap();
+        assert!(!bad_canary.passed);
+
+        // External LeanParanoid attestation sign + verify + tamper fail
+        let dir = tempdir().unwrap();
+        let sk = generate_ed25519_signing_key().unwrap();
+        let art = "b".repeat(64);
+        let sol = "c".repeat(64);
+        let kernels: Vec<String> = PARANOID_MULTI_KERNELS
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let axioms = vec!["propext".to_string(), "Classical.choice".to_string()];
+        let att = sign_external_lean_attestation(
+            &sk,
+            "paraproof-v0.1",
+            "leanprover/lean4:v4.36.0",
+            &art,
+            &sol,
+            &kernels,
+            &axioms,
+            true,
+            true,
+        )
+        .unwrap();
+        let att_path = dir.path().join("lean_paranoid.attestation.json");
+        fs::write(&att_path, serde_json::to_string_pretty(&att).unwrap()).unwrap();
+        let verified = verify_external_lean_attestation(att_path.to_str().unwrap()).unwrap();
+        assert_eq!(verified.artifact_digest_hex, art);
+
+        let mut tampered = att;
+        tampered.axioms_used.push("sorryAx".to_string());
+        let bad_json = serde_json::to_string(&tampered).unwrap();
+        assert!(verify_external_lean_attestation(&bad_json).is_err());
     }
 }

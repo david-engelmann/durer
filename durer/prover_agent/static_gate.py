@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -13,6 +15,7 @@ MAX_LEAN_TOKENS = 5_000_000
 BINARY32_UNIT_ROUNDOFF = 2.0**-24
 PERMITTED_AXIOMS = frozenset({"propext", "Quot.sound", "Classical.choice"})
 REQUIRED_KERNELS = ("lean4_official",)
+PARANOID_MULTI_KERNELS = ("lean4_official", "nanoda", "lean4lean")
 
 
 @dataclass(frozen=True)
@@ -120,3 +123,28 @@ def verify_commit_envelope_numerics(
         violations=tuple(violations),
         token_count=int(count),
     )
+
+
+def evaluate_paranoid_replay(
+    outcomes: list[dict[str, Any]],
+    *,
+    required_kernels: list[str] | tuple[str, ...] | None = None,
+    axioms_used: list[str] | tuple[str, ...] | None = None,
+    negative_canary_rejected: bool = True,
+) -> dict[str, Any]:
+    """Evaluate unanimous multi-kernel `--paranoid` replay and anti-vacuity canary via Rust."""
+    req = list(required_kernels) if required_kernels is not None else None
+    axioms = list(axioms_used) if axioms_used is not None else None
+    raw = _native.evaluate_paranoid_replay_json(
+        json.dumps(outcomes),
+        req,
+        axioms,
+        bool(negative_canary_rejected),
+    )
+    return json.loads(raw)
+
+
+def verify_external_lean_attestation(path_or_json: str | Path) -> dict[str, Any]:
+    """Fail-closed verification of a `durer-lean-paranoid-v1` attestation (`paraproof` interop)."""
+    raw = _native.verify_external_lean_attestation_json(str(path_or_json))
+    return json.loads(raw)
