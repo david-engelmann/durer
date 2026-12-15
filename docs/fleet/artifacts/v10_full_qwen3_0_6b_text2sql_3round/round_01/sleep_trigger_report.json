@@ -1,0 +1,20 @@
+{
+  "protected_rank": 8,
+  "total_ffn_dim": 3072,
+  "deflation_ratio": 0.0026041666666666665,
+  "deflation_threshold": 0.6,
+  "wise_shards_used": 0,
+  "max_wise_shards": 6,
+  "steps_since_sleep": 12,
+  "max_cycle_steps": 24,
+  "should_trigger_sleep": false,
+  "reasons": [],
+  "adr0005_route": {
+    "payload_kind": "verified_prompt",
+    "route": "parametric_bake",
+    "allow_parametric_bake": true,
+    "allow_cartridge_kv": false,
+    "requires_cas_retrieval": false,
+    "rationale": "Validated procedural/CoT traces eligible for Prompt Pursuit / SCoL baking"
+  }
+}

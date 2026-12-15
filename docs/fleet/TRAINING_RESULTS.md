@@ -218,3 +218,20 @@ Key observations:
 1. **Round 1 promoted cleanly under `MuonOGD` + `rft`**: `+3.30 pts` on held-out `text2sql` (`z = 4.98`, `anchor_kl = 0.001614 <= 0.003362`) with zero regression on `code_pytest` (`0.325 -> 0.325`, within the `0.05` max-drop ceiling) and a valid rational certificate [`round_01/Solution.lean`](artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/round_01/Solution.lean).
 2. **Round 2 gate blocked underpowered noise as designed**: With `round_lr_decay = 0.35` (`lr = 1.05e-5`), Round 2 reached `+1.0 pt` on `dev` (`0.620 -> 0.630`) and `+0.60 pts` on `test` (`0.572 -> 0.578`, `11` vs `5`, `z = 1.50`), falling below `z >= 2.0`, so `CoDe-LoRA` merge did not trigger and the gate preserved the Round 1 adapter intact.
 
+---
+
+## 8. `v1.0.0` Full-Pipeline 3-Round Colab L4 Run (`loop-v10-full`, `Qwen/Qwen3-0.6B`)
+
+Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `Driver 580.82.07`, `CUDA 13.0`, `torch 2.14.1+cu130`, compiled `durer 1.0.0` `durer._native`, commit `45b5321`) via `bash scripts/colab/run_job.sh loop-v10-full` ([`configs/loop_v10_full_0_6b.yaml`](../../configs/loop_v10_full_0_6b.yaml)), total loop wall time `2374.51 s`. Archived telemetry and `round_01/Solution.lean` live under [`docs/fleet/artifacts/v10_full_qwen3_0_6b_text2sql_3round/`](artifacts/v10_full_qwen3_0_6b_text2sql_3round/loop_summary.json).
+
+| Round | Active Base | Effective LR | `dev` (`n=200`) | `test` (`n=1000`) | Δ Test | Wins / Losses | `z` / `e_value` (`since_promotion`) | Anchor KL | Retention / `mech_safety` / `spec` / `sleep` | Outcome |
+| :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :--- | :--- |
+| **1** | `Qwen/Qwen3-0.6B` (`step_0004`) | `3.0e-5` | `0.465 -> 0.505` | `0.536 -> 0.576` | **`+4.00 pts`** | **`42 / 2`** | `z = 6.14`, **`e = 7.27e7`** (`p_any = 1.38e-8`) | `0.001608` (`PASS`) | `code_pytest` `0.275 -> 0.275` (`0.0`); `spectral = 0.00291`, `IGS = 8.45e-6` (`PASS`); `eagle3_ttt` `depth = 2`; `ADR-0005` `parametric_bake`, `sleep = false` | **`promoted: true`** ([`Solution.lean`](artifacts/v10_full_qwen3_0_6b_text2sql_3round/round_01/Solution.lean) in CI) |
+| **2** | `round_01/train/step_0004` (`step_0002`) | `1.65e-5` (`0.55x`) | `0.605 -> 0.620` | `0.576 -> 0.580` | `+0.40 pts` | `11 / 7` | `z = 0.94`, `e = 1.03` (`e_pass: false`) | `0.002913` (`PASS`) | Blocked prior to merge (`since_promotion_e_value = 1.03 < 100.0`; cumulative run `e = 7.51e7` not piggybacked) | **`promoted: false`** (`rejected_by_gate`; Round 1 kept) |
+| **3** | `round_01/train/step_0004` (`step_0002`) | `9.075e-6` (`0.55^2`) | `0.590 -> 0.585` | Skipped (`dev` not improved) | — | — | — | `0.002339` (`train` anchor KL) | `azr_curriculum` (`64` synthetic / `3936` human, `98.4%` human floor) | **`promoted: false`** (`skipped_test_dev_not_improved`) |
+
+Key observations:
+1. **End-to-End Pillar Coverage on Real GPU Weights**: Every newly wired stage in [`durer/loop/runner.py`](../../durer/loop/runner.py) — `azr_curriculum`, `MuonOGD`, `hybrid` e-value gating, `code_pytest` cross-task retention, `mech_safety_audit` (SVD + Fisher-Rao `IGS`), `Solution.lean` certificate generation, `spec_governor`, and `sleep_consolidation` (`ADR-0005`) — executed cleanly in a single unattended `durer loop` invocation.
+2. **Verified Sequential E-Value Anti-Piggybacking**: Although Round 1 produced a cumulative sequential e-value of `7.27e7`, resetting `since_promotion_pairs` on promotion ensured Round 2's small `11 / 7` delta (`e = 1.03`, `z = 0.94`) was rejected cleanly instead of falsely riding Round 1's e-value.
+
+
