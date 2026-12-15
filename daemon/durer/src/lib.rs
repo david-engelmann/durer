@@ -12,6 +12,7 @@
 
 pub mod arch_registry;
 pub mod attestation;
+pub mod curriculum;
 pub mod edge_protocol;
 pub mod error;
 pub mod loop_core;
@@ -35,6 +36,11 @@ pub use attestation::{
     DIR_RECEIPT_FILENAME, VerifiedAdapterReceipt, blake3_hex, build_adapter_attestation,
     hash_adapter_directory, sign_adapter_witness, verify_adapter_directory_receipt,
     verify_receipt_inclusion,
+};
+pub use curriculum::{
+    CurriculumItem, CurriculumMix, DEFAULT_ZERO_SIGNAL_THRESHOLD, FrontierStats,
+    MIN_HUMAN_ANCHOR_FRACTION, azr_proposer_reward, evaluate_frontier_stats,
+    mix_curriculum_provenance,
 };
 pub use edge_protocol::{
     DEFAULT_ALLOWED_ORIGINS, LOOPBACK_HOSTS, REGISTERED_TASKS, export_portable_skill_md,
@@ -70,11 +76,12 @@ pub use static_gate::{
     verify_commit_envelope_numerics, verify_lossless_rejection_sampling,
 };
 pub use stats::{
-    DEFAULT_KL_BUDGET, DEFAULT_MIN_N, KL_BUDGET_SOURCE, MultiSeedSummary, PowerReport,
-    PromotionDecision, combine_multiseed_decisions, discordant_rate_from_regression,
-    exact_mcnemar_pvalue, min_detectable_effect, normal_inv_cdf, paired_z_score, power_report,
-    promotion_decision_from_jsonl, promotion_decision_from_pairs, ratify_harness_promotion,
-    ratify_meta_editor_ignition, required_n,
+    DEFAULT_BET_GRID, DEFAULT_EVALUE_ALPHA, DEFAULT_KL_BUDGET, DEFAULT_MIN_N, EValueReport,
+    EValueRound, KL_BUDGET_SOURCE, MultiSeedSummary, PowerReport, PromotionDecision,
+    SequentialEProcess, combine_multiseed_decisions, discordant_rate_from_regression,
+    exact_mcnemar_pvalue, min_detectable_effect, normal_inv_cdf, paired_e_value, paired_z_score,
+    power_report, promotion_decision_from_jsonl, promotion_decision_from_pairs,
+    ratify_harness_promotion, ratify_meta_editor_ignition, required_n, sequential_e_process,
 };
 pub use sync_core::{
     ResolvedLora, SparseShardDeltaRaw, adapter_receipt_record_from_commit, apply_shard_delta_raw,

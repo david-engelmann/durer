@@ -4,13 +4,13 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
 use durer::{
-    ATTESTATION_FILENAME, AdapterReceiptRecord, CommitRequest, DEFAULT_KL_BUDGET,
-    DIR_RECEIPT_FILENAME, DaemonRequest, DaemonResponse, DurerError, MAX_LEAN_TOKENS,
-    PromotionDecision, SyncPayload, Timescale, WitnessRole, all_model_specs,
+    ATTESTATION_FILENAME, AdapterReceiptRecord, CommitRequest, DEFAULT_EVALUE_ALPHA,
+    DEFAULT_KL_BUDGET, DIR_RECEIPT_FILENAME, DaemonRequest, DaemonResponse, DurerError,
+    MAX_LEAN_TOKENS, PromotionDecision, SyncPayload, Timescale, WitnessRole, all_model_specs,
     audit_comparator_config, audit_solution_source, blake3_hex, build_adapter_attestation,
     build_selection_report, build_split_manifest, combine_multiseed_decisions,
     enforce_keyfile_permissions, export_portable_skill_md, generate_html_report,
-    generate_solution_lean, get_model_spec, is_gsm8k_correct, power_report,
+    generate_solution_lean, get_model_spec, is_gsm8k_correct, paired_e_value, power_report,
     promotion_decision_from_jsonl, read_frame, sign_adapter_witness,
     verify_adapter_directory_receipt, verify_merkle_inclusion_hex, write_frame,
     write_split_manifest,
@@ -67,6 +67,15 @@ enum Commands {
         z_alpha: f64,
         #[arg(long, default_value_t = 0.80)]
         power: f64,
+    },
+    /// Compute anytime-valid mixture-betting martingale e-value over paired wins/losses.
+    Evalue {
+        #[arg(long)]
+        wins: u64,
+        #[arg(long)]
+        losses: u64,
+        #[arg(long, default_value_t = DEFAULT_EVALUE_ALPHA)]
+        alpha: f64,
     },
     /// Aggregate per-seed promotion.json files via Stouffer z and pooled exact McNemar test.
     Multiseed {
@@ -323,6 +332,14 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
             power,
         } => {
             let rep = power_report(p0, n, discordant_rate, regression_rate, z_alpha, power)?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+        }
+        Commands::Evalue {
+            wins,
+            losses,
+            alpha,
+        } => {
+            let rep = paired_e_value(wins, losses, alpha)?;
             println!("{}", serde_json::to_string_pretty(&rep)?);
         }
         Commands::Multiseed {

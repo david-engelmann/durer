@@ -21,9 +21,23 @@ from durer.sync_plugins.adapter_attestation import (
     query_commitd_head,
 )
 from durer.tasks import SyntheticArithmeticTask, get_task
+from durer.tasks.azr_synth import (
+    DEFAULT_ZERO_SIGNAL_THRESHOLD,
+    MIN_HUMAN_ANCHOR_FRACTION,
+    build_frontier_curriculum,
+    evaluate_frontier_stats,
+    synthesize_azr_code_examples,
+    synthesize_azr_sql_examples,
+)
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
 from durer.train.eval_gsm8k import evaluate_task
-from durer.train.gate import DEFAULT_KL_BUDGET, _load_eval_rows, promotion_decision
+from durer.train.gate import (
+    DEFAULT_EVALUE_ALPHA,
+    DEFAULT_KL_BUDGET,
+    _load_eval_rows,
+    promotion_decision,
+    sequential_e_process,
+)
 from durer.train.grpo import run_grpo
 from durer.train.kl import measure_adapter_anchor_kl
 from durer.train.multiseed import combine_multiseed_decisions
@@ -256,7 +270,21 @@ def run_loop(
         raise ValueError(f"gate.select_kl_margin must be in (0, 1], got {select_kl_margin}")
     z_threshold = float(gate_cfg.get("z_threshold", 2.0))
     min_n = int(gate_cfg.get("min_n", 30))
+    gate_mode = str(gate_cfg.get("mode", "z_score"))
+    if gate_mode not in {"z_score", "anytime_evalue", "hybrid"}:
+        raise ValueError(
+            f"gate.mode must be 'z_score', 'anytime_evalue', or 'hybrid', got {gate_mode!r}"
+        )
+    evalue_alpha = float(gate_cfg.get("evalue_alpha", DEFAULT_EVALUE_ALPHA))
     gate_anchor_max_new_tokens = int(gate_cfg.get("anchor_max_new_tokens", 64))
+
+    curriculum_cfg: dict[str, Any] = dict(cfg.get("curriculum", {}))
+    azr_enabled = bool(curriculum_cfg.get("azr_enabled", False))
+    zero_signal_threshold = float(
+        curriculum_cfg.get("zero_signal_threshold", DEFAULT_ZERO_SIGNAL_THRESHOLD)
+    )
+    min_human_fraction = float(curriculum_cfg.get("min_human_fraction", MIN_HUMAN_ANCHOR_FRACTION))
+    azr_budget = int(curriculum_cfg.get("azr_budget", 24))
 
     if dry_run:
         task: Any = SyntheticArithmeticTask(
@@ -293,6 +321,8 @@ def run_loop(
                 _ = r_idx
 
     round_summaries: list[dict[str, Any]] = []
+    round_discordant_pairs: list[tuple[int, int]] = []
+    seq_e_summary: dict[str, Any] | None = None
 
     for round_idx in range(1, rounds + 1):
         rem_min = _budget_remaining_min(t0, max_wall_min)
@@ -464,6 +494,67 @@ def run_loop(
                     effective_train_cfg["max_new_tokens"] = int(bp["max_new_tokens"])
             _maybe_crash("h_step")
 
+        # 2c. Execution-grounded AZR frontier curriculum synthesis (optional)
+        train_examples_override: list[dict[str, Any]] | None = None
+        if azr_enabled:
+            azr_path = round_dir / "azr_curriculum.json"
+            if (round_idx, "azr_curriculum") in completed and azr_path.is_file():
+                azr_rec = json.loads(azr_path.read_text(encoding="utf-8"))
+                if isinstance(azr_rec.get("train_examples"), list):
+                    train_examples_override = azr_rec["train_examples"]
+            else:
+                if dry_run:
+                    solve_rates = [
+                        float(x) for x in cfg.get("dry_run_solve_rates", [0.0, 1.0, 1.0, 0.0])
+                    ]
+                else:
+                    dev_rows = _load_eval_rows(base_dev_path)
+                    solve_rates = [1.0 if ok else 0.0 for ok in dev_rows.values()] or [0.0, 1.0]
+                f_stats = evaluate_frontier_stats(
+                    solve_rates,
+                    zero_signal_threshold=zero_signal_threshold,
+                )
+                if f_stats["should_synthesize"] or round_idx >= 2:
+                    if task_name == "text2sql":
+                        syn_examples = synthesize_azr_sql_examples(
+                            count=azr_budget,
+                            seed=round_seed * 100 + 7,
+                            difficulty=min(round_idx, 3),
+                        )
+                    else:
+                        syn_examples = synthesize_azr_code_examples(
+                            count=azr_budget,
+                            seed=round_seed * 100 + 7,
+                        )
+                    human_train = list(all_splits["train"])
+                    train_examples_override, mix_summary = build_frontier_curriculum(
+                        human_train,
+                        syn_examples,
+                        target_n=len(human_train),
+                        min_human_fraction=min_human_fraction,
+                        seed=round_seed,
+                    )
+                    azr_payload = {
+                        "round": round_idx,
+                        "frontier_stats": f_stats,
+                        "mix_summary": {k: v for k, v in mix_summary.items() if k != "items"},
+                        "train_examples": train_examples_override,
+                    }
+                    azr_path.write_text(json.dumps(azr_payload, indent=2) + "\n", encoding="utf-8")
+                    ledger.record(
+                        round_idx,
+                        "azr_curriculum",
+                        metrics={
+                            "zero_signal_frac": f_stats["zero_signal_frac"],
+                            "human_count": mix_summary["human_count"],
+                            "synthetic_count": mix_summary["synthetic_count"],
+                            "human_fraction": mix_summary["human_fraction"],
+                            "mix_sha256": mix_summary["mix_sha256"],
+                        },
+                        artifacts={"azr_curriculum_json": str(azr_path)},
+                    )
+        _maybe_crash("azr_curriculum")
+
         # 3. train
         round_lr_decay = float(effective_train_cfg.get("round_lr_decay", 1.0))
         round_lr = float(effective_train_cfg.get("lr", 1e-3)) * (round_lr_decay ** (round_idx - 1))
@@ -508,6 +599,7 @@ def run_loop(
                     resume=resume,
                     rollout_backend_url=effective_train_cfg.get("rollout_backend_url"),
                     rollout_concurrency=int(effective_train_cfg.get("rollout_concurrency", 16)),
+                    train_examples_override=train_examples_override,
                 )
             ledger.record(
                 round_idx,
@@ -701,6 +793,10 @@ def run_loop(
         promotion_path = round_dir / "cand_test" / "promotion.json"
         if (round_idx, "gate") in completed:
             gate_res = json.loads(promotion_path.read_text(encoding="utf-8"))
+            round_discordant_pairs.append(
+                (int(gate_res.get("discordant_gain", 0)), int(gate_res.get("discordant_loss", 0)))
+            )
+            seq_e_summary = sequential_e_process(round_discordant_pairs, alpha=evalue_alpha)
         else:
             if dry_run:
                 measured_kl = float(cfg.get("dry_run_kl", 0.001))
@@ -731,6 +827,25 @@ def run_loop(
                 kl_budget=kl_budget,
                 min_n=min_n,
             )
+            round_discordant_pairs.append(
+                (int(gate_res["discordant_gain"]), int(gate_res["discordant_loss"]))
+            )
+            seq_e_summary = sequential_e_process(round_discordant_pairs, alpha=evalue_alpha)
+            gate_res["gate_mode"] = gate_mode
+            gate_res["evalue_alpha"] = evalue_alpha
+            gate_res["cumulative_e_value"] = seq_e_summary["cumulative_e"]
+            gate_res["cumulative_anytime_p_value"] = seq_e_summary["anytime_p_value"]
+            gate_res["e_pass"] = bool(seq_e_summary["reject_null"])
+            if gate_mode == "anytime_evalue":
+                gate_res["promote"] = bool(
+                    gate_res["n_pass"] and gate_res["kl_pass"] and gate_res["e_pass"]
+                )
+            elif gate_mode == "hybrid":
+                gate_res["promote"] = bool(
+                    gate_res["n_pass"]
+                    and gate_res["kl_pass"]
+                    and (gate_res["z_pass"] or gate_res["e_pass"])
+                )
             gate_res["task"] = effective_task_name
             gate_res["manifest_sha256"] = manifest_sha
             promotion_path.write_text(json.dumps(gate_res, indent=2) + "\n", encoding="utf-8")
@@ -739,9 +854,13 @@ def run_loop(
                 "gate",
                 metrics={
                     "promote": gate_res["promote"],
+                    "gate_mode": gate_mode,
                     "delta": gate_res["delta"],
                     "z": gate_res["z"],
                     "mcnemar_p": gate_res["mcnemar_p"],
+                    "e_value": gate_res.get("e_value"),
+                    "cumulative_e_value": gate_res["cumulative_e_value"],
+                    "e_pass": gate_res["e_pass"],
                     "anchor_kl": gate_res["anchor_kl"],
                     "anchor_kl_source": gate_res["anchor_kl_source"],
                 },
@@ -1108,6 +1227,9 @@ def run_loop(
                 "cand_test_acc": cand_test_acc,
                 "test_evaluated": True,
                 "promoted": promoted,
+                "e_value": gate_res.get("e_value"),
+                "cumulative_e_value": gate_res.get("cumulative_e_value"),
+                "e_pass": gate_res.get("e_pass"),
                 "adapter_dir": cand_adapter_path if promoted else active_adapter_path,
             }
         )
@@ -1120,6 +1242,8 @@ def run_loop(
         "task": effective_task_name,
         "dry_run": dry_run,
         "certificate": certificate_mode,
+        "gate_mode": gate_mode,
+        "sequential_e_process": seq_e_summary,
         "rounds_requested": rounds,
         "rounds_completed": len(round_summaries),
         "active_adapter_path": active_adapter_path,

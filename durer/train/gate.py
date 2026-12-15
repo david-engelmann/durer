@@ -20,6 +20,26 @@ KL_BUDGET_SOURCE = (
 )
 DEFAULT_KL_BUDGET = 0.003362
 DEFAULT_MIN_N = 30
+DEFAULT_EVALUE_ALPHA = 0.01
+
+
+def paired_e_value(
+    discordant_gain: int,
+    discordant_loss: int,
+    *,
+    alpha: float = DEFAULT_EVALUE_ALPHA,
+) -> dict[str, Any]:
+    """Compute anytime-valid mixture-betting martingale e-value via Rust `durer._native`."""
+    return json.loads(_native.paired_e_value_json(discordant_gain, discordant_loss, alpha))
+
+
+def sequential_e_process(
+    rounds: list[tuple[int, int]],
+    *,
+    alpha: float = DEFAULT_EVALUE_ALPHA,
+) -> dict[str, Any]:
+    """Accumulate sequential martingale e-values across ordered rounds via Rust `durer._native`."""
+    return json.loads(_native.sequential_e_process_json(rounds, alpha))
 
 
 def _load_eval_rows(path: Path) -> dict[int, bool]:

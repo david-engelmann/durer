@@ -43,7 +43,7 @@ fn cli_runs_gate_power_splits_audit_arch_and_report() {
     let gate_json: Value = serde_json::from_slice(&gate_out.stdout).unwrap();
     assert_eq!(gate_json["promote"], true);
 
-    // 2. power subcommand
+    // 2. power & evalue subcommands
     let pow_out = Command::new(cli_bin())
         .args(["power", "--p0", "0.55", "--n", "500"])
         .output()
@@ -51,6 +51,15 @@ fn cli_runs_gate_power_splits_audit_arch_and_report() {
     assert!(pow_out.status.success());
     let pow_json: Value = serde_json::from_slice(&pow_out.stdout).unwrap();
     assert!(pow_json["required_n"]["+3pp"].as_u64().unwrap() > 100);
+
+    let eval_out = Command::new(cli_bin())
+        .args(["evalue", "--wins", "39", "--losses", "6", "--alpha", "0.01"])
+        .output()
+        .unwrap();
+    assert!(eval_out.status.success());
+    let eval_json: Value = serde_json::from_slice(&eval_out.stdout).unwrap();
+    assert_eq!(eval_json["reject_null"], true);
+    assert!(eval_json["e_value"].as_f64().unwrap() > 100.0);
 
     // 3. splits subcommand
     let split_path = dir.path().join("split.json");

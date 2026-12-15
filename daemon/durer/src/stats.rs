@@ -13,8 +13,53 @@ pub const DEFAULT_KL_BUDGET: f64 = 0.003362;
 /// Default minimum paired sample size (`TST-013`).
 pub const DEFAULT_MIN_N: usize = 30;
 
+/// Default Type-I anytime error level (`FWER <= alpha` over unbounded rounds).
+pub const DEFAULT_EVALUE_ALPHA: f64 = 0.01;
+
+/// Discrete mixture-betting grid in `(0, 1)` for paired e-value martingales.
+pub const DEFAULT_BET_GRID: [f64; 6] = [0.05, 0.10, 0.20, 0.35, 0.50, 0.70];
+
 /// Provenance description for the empirical anchor-KL envelope.
 pub const KL_BUDGET_SOURCE: &str = "empirical anchor-KL threshold (0.003362 nats; derived from 0.5*0.082^2 logit-shift envelope; Lean gate not executed)";
+
+/// Output of a paired mixture-betting martingale e-value test.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EValueReport {
+    pub discordant_gain: u64,
+    pub discordant_loss: u64,
+    pub log_e_value: f64,
+    pub e_value: f64,
+    pub alpha: f64,
+    pub threshold: f64,
+    pub reject_null: bool,
+    pub anytime_p_value: f64,
+}
+
+/// Single round entry in a sequential martingale e-process.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EValueRound {
+    pub round: usize,
+    pub discordant_gain: u64,
+    pub discordant_loss: u64,
+    pub round_log_e: f64,
+    pub round_e: f64,
+    pub cumulative_log_e: f64,
+    pub cumulative_e: f64,
+    pub anytime_p_value: f64,
+    pub reject_null: bool,
+}
+
+/// Anytime-valid sequential e-process across unbounded promotion rounds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SequentialEProcess {
+    pub alpha: f64,
+    pub threshold: f64,
+    pub rounds: Vec<EValueRound>,
+    pub cumulative_log_e: f64,
+    pub cumulative_e: f64,
+    pub anytime_p_value: f64,
+    pub reject_null: bool,
+}
 
 /// Output of the paired 2-sigma + McNemar + KL promotion gate.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -38,6 +83,11 @@ pub struct PromotionDecision {
     pub kl_pass: bool,
     pub promote: bool,
     pub kl_budget_source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub e_value: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anytime_p_value: Option<f64>,
+    pub e_pass: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seed: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -307,6 +357,7 @@ pub fn promotion_decision_from_pairs(
     let kl_upper = max_logit_shift
         .filter(|s| s.is_finite())
         .map(|s| 0.5 * s * s);
+    let e_rep = paired_e_value(b, c, DEFAULT_EVALUE_ALPHA)?;
 
     Ok(PromotionDecision {
         base_acc,
@@ -327,9 +378,110 @@ pub fn promotion_decision_from_pairs(
         kl_pass,
         promote: n_pass && z_pass && kl_pass,
         kl_budget_source: KL_BUDGET_SOURCE.to_string(),
+        e_value: Some(e_rep.e_value),
+        anytime_p_value: Some(e_rep.anytime_p_value),
+        e_pass: e_rep.reject_null,
         seed: None,
         adapter_dir: None,
     })
+}
+
+fn validate_evalue_alpha(alpha: f64) -> Result<f64, DurerError> {
+    if !alpha.is_finite() || alpha <= 0.0 || alpha >= 1.0 {
+        return Err(DurerError::InvalidInput(format!(
+            "e-value alpha must lie in (0, 1), got {alpha}"
+        )));
+    }
+    Ok(alpha)
+}
+
+fn mixture_bet_log_e(b: u64, c: u64) -> f64 {
+    if b == 0 && c == 0 {
+        return 0.0;
+    }
+    let bf = b as f64;
+    let cf = c as f64;
+    let mut terms = [0.0_f64; DEFAULT_BET_GRID.len()];
+    let mut max_term = f64::NEG_INFINITY;
+    for (idx, &lam) in DEFAULT_BET_GRID.iter().enumerate() {
+        let log_term = bf * (1.0 + lam).ln() + cf * (1.0 - lam).ln();
+        terms[idx] = log_term;
+        if log_term > max_term {
+            max_term = log_term;
+        }
+    }
+    let sum_exp: f64 = terms.iter().map(|t| (t - max_term).exp()).sum();
+    max_term + sum_exp.ln() - (DEFAULT_BET_GRID.len() as f64).ln()
+}
+
+/// Evaluate an anytime-valid mixture-betting martingale e-value over paired discordant counts `(b, c)`.
+pub fn paired_e_value(b: u64, c: u64, alpha: f64) -> Result<EValueReport, DurerError> {
+    let alpha = validate_evalue_alpha(alpha)?;
+    let log_e_value = mixture_bet_log_e(b, c);
+    let e_value = log_e_value.min(700.0).exp();
+    let threshold = 1.0 / alpha;
+    let reject_null = log_e_value >= threshold.ln();
+    let anytime_p_value = (-log_e_value).exp().min(1.0);
+    Ok(EValueReport {
+        discordant_gain: b,
+        discordant_loss: c,
+        log_e_value,
+        e_value,
+        alpha,
+        threshold,
+        reject_null,
+        anytime_p_value,
+    })
+}
+
+impl SequentialEProcess {
+    /// Initialize a sequential product martingale e-process at Type-I bound `alpha`.
+    pub fn new(alpha: f64) -> Result<Self, DurerError> {
+        let alpha = validate_evalue_alpha(alpha)?;
+        Ok(Self {
+            alpha,
+            threshold: 1.0 / alpha,
+            rounds: Vec::new(),
+            cumulative_log_e: 0.0,
+            cumulative_e: 1.0,
+            anytime_p_value: 1.0,
+            reject_null: false,
+        })
+    }
+
+    /// Accumulate one round's independent paired discordant counts `(b, c)` into the e-process.
+    pub fn update(&mut self, round: usize, b: u64, c: u64) -> Result<EValueRound, DurerError> {
+        let rep = paired_e_value(b, c, self.alpha)?;
+        self.cumulative_log_e += rep.log_e_value;
+        self.cumulative_e = self.cumulative_log_e.min(700.0).exp();
+        self.anytime_p_value = (-self.cumulative_log_e).exp().min(1.0);
+        self.reject_null = self.cumulative_log_e >= self.threshold.ln();
+        let entry = EValueRound {
+            round,
+            discordant_gain: b,
+            discordant_loss: c,
+            round_log_e: rep.log_e_value,
+            round_e: rep.e_value,
+            cumulative_log_e: self.cumulative_log_e,
+            cumulative_e: self.cumulative_e,
+            anytime_p_value: self.anytime_p_value,
+            reject_null: self.reject_null,
+        };
+        self.rounds.push(entry.clone());
+        Ok(entry)
+    }
+}
+
+/// Evaluate a sequential martingale e-process across ordered rounds `[(b_1, c_1), ...]`.
+pub fn sequential_e_process(
+    rounds: &[(u64, u64)],
+    alpha: f64,
+) -> Result<SequentialEProcess, DurerError> {
+    let mut proc = SequentialEProcess::new(alpha)?;
+    for (idx, &(b, c)) in rounds.iter().enumerate() {
+        proc.update(idx + 1, b, c)?;
+    }
+    Ok(proc)
 }
 
 /// Evaluate promotion gate directly from paired baseline and candidate `eval.jsonl` files.
@@ -746,5 +898,49 @@ mod tests {
         ];
         let (pass_ign, z_ign) = ratify_meta_editor_ignition(&strong, 5, 2.5);
         assert!(pass_ign && z_ign >= 2.5);
+    }
+
+    #[test]
+    fn evalue_handles_equal_strong_zero_and_invalid_alpha() {
+        let equal = paired_e_value(20, 20, DEFAULT_EVALUE_ALPHA).unwrap();
+        assert!(equal.e_value <= 1.0);
+        assert!(!equal.reject_null);
+
+        let zero = paired_e_value(0, 0, DEFAULT_EVALUE_ALPHA).unwrap();
+        assert!((zero.e_value - 1.0).abs() < 1e-12);
+        assert!((zero.anytime_p_value - 1.0).abs() < 1e-12);
+        assert!(!zero.reject_null);
+
+        // PR-028 Round 1 counts: 39 wins, 6 losses cleanly crosses alpha = 0.01 (E >= 100).
+        let strong = paired_e_value(39, 6, DEFAULT_EVALUE_ALPHA).unwrap();
+        assert!(strong.e_value > 100.0);
+        assert!(strong.reject_null);
+        assert!(strong.anytime_p_value < 0.01);
+
+        assert!(paired_e_value(10, 2, 0.0).is_err());
+        assert!(paired_e_value(10, 2, 1.0).is_err());
+        assert!(paired_e_value(10, 2, f64::NAN).is_err());
+    }
+
+    #[test]
+    fn sequential_e_process_pools_moderate_gains_across_rounds() {
+        // Each round individually falls below both 2-sigma (z = 1.91) and E >= 100,
+        // yet their martingale product exceeds 1 / 0.01 = 100 across 5 rounds.
+        let rounds = [
+            (22_u64, 11_u64),
+            (22_u64, 11_u64),
+            (22_u64, 11_u64),
+            (22_u64, 11_u64),
+            (22_u64, 11_u64),
+        ];
+        for &(b, c) in &rounds {
+            let single = paired_e_value(b, c, DEFAULT_EVALUE_ALPHA).unwrap();
+            assert!(!single.reject_null, "expected single ({b},{c}) < 100");
+        }
+        let seq = sequential_e_process(&rounds, DEFAULT_EVALUE_ALPHA).unwrap();
+        assert_eq!(seq.rounds.len(), 5);
+        assert!(seq.cumulative_e >= 100.0);
+        assert!(seq.reject_null);
+        assert!(seq.anytime_p_value <= 0.01);
     }
 }
