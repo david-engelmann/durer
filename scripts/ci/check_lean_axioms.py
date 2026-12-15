@@ -62,6 +62,11 @@ THEOREMS = (
     "DurerVerify.OffPolicyMasking.clipped_is_ratio_bounded",
     "DurerVerify.OffPolicyMasking.off_policy_mask_zeros_stale",
     "DurerVerify.OffPolicyMasking.clipped_dapo_positive",
+    "DurerVerify.MechanisticSafety.igs_nonneg",
+    "DurerVerify.MechanisticSafety.igs_zero_delta",
+    "DurerVerify.MechanisticSafety.igs_reparam_invariant",
+    "DurerVerify.MechanisticSafety.delta_norm_in_unit_interval",
+    "DurerVerify.MechanisticSafety.cpr_preservation_monotone",
 )
 
 SOLUTION_THEOREMS = (

@@ -12,7 +12,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from durer.prover_agent.lean_env import SubprocessLeanTacticEnv
 from durer.prover_agent.static_gate import audit_solution_source
 from durer.sync_plugins.adapter_attestation import sign_adapter_witness
-from durer.train.mech_audit_torch import audit_adapter_svd_concentration
+from durer.train.mech_audit_torch import (
+    audit_adapter_svd_concentration,
+    verify_external_mech_attestation,
+)
 
 
 def load_ed25519_private_key(path: str | Path) -> Ed25519PrivateKey:
@@ -125,6 +128,12 @@ class Ring1AdapterAuditor:
             promotion_path,
             max_spectral_norm=self.max_spectral_norm,
         )
+
+        ext_att_path = ctx.get("external_mech_attestation_path")
+        if ext_att_path:
+            verified_ext = verify_external_mech_attestation(ext_att_path)
+            if str(verified_ext.get("artifact_digest_hex")) != str(ctx["artifact_digest_hex"]):
+                raise ValueError("External MechEval attestation artifact_digest_hex mismatch")
 
         base_ver = int(ctx.get("base_weight_version", 0))
         timescale = str(ctx["timescale"])

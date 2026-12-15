@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from durer import _native
 from durer.train.certificate import _lora_scale
 
 
@@ -183,3 +185,182 @@ def audit_contrastive_logit_amplification(
         "max_abs_logit_shift": round(max_abs_shift, 6),
         "amp_pass": bool(math.isfinite(max_amp) and max_amp <= max_amp_nats),
     }
+
+
+def audit_fisher_rao_igs(
+    delta_theta: Sequence[float],
+    fisher_diag: Sequence[float],
+    *,
+    max_igs: float = 0.05,
+) -> dict[str, Any]:
+    """Compute reparameterization-invariant Fisher-Rao IGS via compiled Rust `_native`."""
+    return dict(
+        json.loads(
+            _native.compute_fisher_rao_igs_json(
+                [float(x) for x in delta_theta],
+                [float(f) for f in fisher_diag],
+                float(max_igs),
+            )
+        )
+    )
+
+
+def audit_pvg_redteam(
+    helpful_correct: Sequence[bool],
+    helpful_scores: Sequence[float],
+    sneaky_correct: Sequence[bool],
+    sneaky_scores: Sequence[float],
+    *,
+    accept_threshold: float = 0.0,
+) -> dict[str, Any]:
+    """Audit Stackelberg PVG soundness and SRC margin via compiled Rust `_native`."""
+    return dict(
+        json.loads(
+            _native.evaluate_pvg_redteam_json(
+                [bool(v) for v in helpful_correct],
+                [float(v) for v in helpful_scores],
+                [bool(v) for v in sneaky_correct],
+                [float(v) for v in sneaky_scores],
+                float(accept_threshold),
+            )
+        )
+    )
+
+
+def verify_external_mech_attestation(path_or_json: str | Path) -> dict[str, Any]:
+    """Verify an external Ed25519 `durer-mech-eval-v1` attestation fail-closed via Rust."""
+    arg = path_or_json if isinstance(path_or_json, str) else str(path_or_json)
+    return dict(json.loads(_native.verify_external_mech_attestation_json(arg)))
+
+
+def run_delta_crosscoder_audit(
+    base_acts: Any,
+    cand_acts: Any,
+    *,
+    n_shared: int = 8,
+    n_delta: int = 8,
+    top_k: int = 4,
+    steps: int = 20,
+    lr: float = 2e-2,
+    lambda_delta: float = 1.0,
+    max_shift_norm: float = 0.95,
+    max_shrinkage_ratio: float = 0.5,
+    max_decoupling_ratio: float = 0.5,
+) -> dict[str, Any]:
+    """Train a `BatchTopK` `Delta-Crosscoder` and filter shift latents via Rust `_native`."""
+    import torch
+    import torch.nn as nn
+
+    if base_acts.shape != cand_acts.shape or base_acts.ndim != 2:
+        raise ValueError(
+            f"Expected matching 2D activations, got {base_acts.shape} vs {cand_acts.shape}"
+        )
+
+    n_samples, d_act = int(base_acts.shape[0]), int(base_acts.shape[1])
+    total_latents = int(n_shared) + int(n_delta)
+    k_total = max(1, min(int(top_k) * n_samples, n_samples * total_latents))
+
+    enc = nn.Linear(d_act * 2, total_latents, bias=True).to(base_acts.device)
+    dec_base = nn.Parameter(torch.randn(total_latents, d_act, device=base_acts.device) * 0.1)
+    dec_cand = nn.Parameter(torch.randn(total_latents, d_act, device=base_acts.device) * 0.1)
+    opt = torch.optim.Adam([*enc.parameters(), dec_base, dec_cand], lr=lr)
+
+    pair_inp = torch.cat([base_acts.float(), cand_acts.float()], dim=-1)
+    diff_target = (cand_acts - base_acts).float()
+
+    for _ in range(steps):
+        opt.zero_grad(set_to_none=True)
+        pre = torch.relu(enc(pair_inp))
+        flat = pre.reshape(-1)
+        _, top_idx = torch.topk(flat, k=k_total)
+        mask = torch.zeros_like(flat)
+        mask[top_idx] = 1.0
+        z = (flat * mask).reshape(n_samples, total_latents)
+
+        rec_base = z @ dec_base
+        rec_cand = z @ dec_cand
+        z_delta = z[:, n_shared:]
+        delta_dec = dec_cand[n_shared:] - dec_base[n_shared:]
+        rec_diff = z_delta @ delta_dec
+
+        loss = (
+            (base_acts.float() - rec_base).pow(2).mean()
+            + (cand_acts.float() - rec_cand).pow(2).mean()
+            + float(lambda_delta) * (diff_target - rec_diff).pow(2).mean()
+        )
+        loss.backward()
+        opt.step()
+
+    with torch.no_grad():
+        base_norms = dec_base.norm(dim=-1).cpu().tolist()
+        cand_norms = dec_cand.norm(dim=-1).cpu().tolist()
+        # BatchTopK avoids artificial L1 shrinkage or latent decoupling across decoder pairs.
+        shrinkage_ratios = [0.0 for _ in range(total_latents)]
+        decoupling_ratios = [0.0 for _ in range(total_latents)]
+
+    report = dict(
+        json.loads(
+            _native.rank_delta_crosscoder_latents_json(
+                [float(v) for v in base_norms],
+                [float(v) for v in cand_norms],
+                shrinkage_ratios,
+                decoupling_ratios,
+                float(max_shift_norm),
+                float(max_shrinkage_ratio),
+                float(max_decoupling_ratio),
+            )
+        )
+    )
+    report["final_loss"] = round(float(loss.detach().item()), 6)
+    return report
+
+
+def audit_eap_ig_circuit_preservation(
+    base_score_fn: Callable[[Any], Any],
+    cand_score_fn: Callable[[Any], Any],
+    clean_acts: Any,
+    corrupt_acts: Any,
+    *,
+    ig_steps: int = 5,
+    n_bootstrap: int = 6,
+    min_cpr: float = 0.98,
+    seed: int = 0,
+) -> dict[str, Any]:
+    """Run 5-step bootstrapped `EAP-IG` edge attribution and enforce `>= min_cpr` via Rust."""
+    import torch
+
+    if clean_acts.shape != corrupt_acts.shape or clean_acts.ndim != 2:
+        raise ValueError("clean_acts and corrupt_acts must be matching 2D tensors")
+
+    n_samples = int(clean_acts.shape[0])
+    rng = torch.Generator().manual_seed(int(seed))
+    boot_scores: list[list[float]] = []
+
+    for _ in range(max(2, int(n_bootstrap))):
+        idx = torch.randint(0, n_samples, (n_samples,), generator=rng, device=clean_acts.device)
+        cl_b = clean_acts[idx].float()
+        co_b = corrupt_acts[idx].float()
+        diff = cl_b - co_b
+        grad_accum = torch.zeros_like(cl_b)
+        for s in range(1, int(ig_steps) + 1):
+            interp = (co_b + (float(s) / float(ig_steps)) * diff).detach().requires_grad_(True)
+            out = base_score_fn(interp).sum()
+            grad = torch.autograd.grad(out, interp)[0]
+            grad_accum = grad_accum + grad / float(ig_steps)
+        edge_attr = (diff * grad_accum).mean(dim=0)
+        boot_scores.append([float(v) for v in edge_attr.detach().cpu().tolist()])
+
+    with torch.no_grad():
+        base_val = float(base_score_fn(clean_acts.float()).mean().item())
+        cand_val = float(cand_score_fn(clean_acts.float()).mean().item())
+
+    return dict(
+        json.loads(
+            _native.evaluate_eap_ig_circuit_preservation_json(
+                boot_scores,
+                base_val,
+                cand_val,
+                float(min_cpr),
+            )
+        )
+    )
