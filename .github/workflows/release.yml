@@ -46,7 +46,8 @@ jobs:
         run: |
           python3 -m venv /tmp/wheel-smoke
           /tmp/wheel-smoke/bin/pip install dist/*manylinux*x86_64*.whl
-          /tmp/wheel-smoke/bin/python -c "import durer, durer._native; print(durer.__version__, durer._native.blake3_hex(b'durer'))"
+          cd /tmp
+          /tmp/wheel-smoke/bin/python -c "import durer, durer._native; print(durer.__version__, durer._native.blake3_hex(b'durer'), durer._native.normalize_number('$18.50'))"
       - name: Publish to PyPI via Trusted Publisher OIDC
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
