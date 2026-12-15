@@ -12,7 +12,19 @@ shift
 
 # Preserve Colab's preinstalled CUDA torch while installing pinned training dependencies.
 pip install -q -r scripts/colab/requirements-colab.txt
-pip install -q -e . --no-deps
+if command -v cargo >/dev/null 2>&1; then
+  pip install -q -e . --no-deps
+else
+  pip install -q --no-deps --only-binary=:all: "durer>=0.5.0"
+  python -c '
+import pathlib, shutil, sysconfig
+for key in ("platlib", "purelib"):
+    sp = pathlib.Path(sysconfig.get_paths()[key]) / "durer"
+    for so in sp.glob("_native*.so"):
+        shutil.copy2(so, pathlib.Path("durer") / so.name)
+'
+fi
+python -c "import durer, durer._native; print('durer:', durer.__version__, 'native blake3:', durer._native.blake3_hex(b'durer')[:12])"
 
 nvidia-smi || true
 python -c "import torch; cuda=torch.cuda.is_available(); print('torch:', torch.__version__, 'cuda:', cuda, 'bf16:', torch.cuda.is_bf16_supported() if cuda else False)"
@@ -188,11 +200,85 @@ case "$JOB" in
       --resume \
       "$@"
     ;;
+  linux-ring0-smoke)
+    SMOKE_LOG="$OUT_ROOT/linux_ring0_smoke.txt"
+    WORK_DIR="/tmp/durer-colab-smoke"
+    rm -rf "$WORK_DIR"
+    mkdir -p "$WORK_DIR/bin" "$WORK_DIR/keys" "$WORK_DIR/cas" "$WORK_DIR/adapter"
+    {
+      echo "=== uname & hardware ==="
+      uname -a
+      echo "=== Downloading v0.5.0 x86_64 Rust binaries ==="
+      curl -fsSL "https://github.com/david-engelmann/durer/releases/download/v0.5.0/durer-ring0-x86_64-unknown-linux-gnu.tar.gz" -o "$WORK_DIR/ring0.tar.gz"
+      tar -xzf "$WORK_DIR/ring0.tar.gz" -C "$WORK_DIR/bin" --strip-components=1
+      chmod +x "$WORK_DIR/bin"/*
+      ls -lh "$WORK_DIR/bin"
+
+      echo "=== durer-sandbox self-check (Colab kernel) ==="
+      "$WORK_DIR/bin/durer-sandbox" self-check || true
+
+      echo "=== durer-cli arch ==="
+      "$WORK_DIR/bin/durer-cli" arch --model Qwen/Qwen3-0.6B
+
+      echo "=== End-to-End Ring-0 mock-vllm + commitd + cli commit/verify ==="
+      "$WORK_DIR/bin/durer-commitd" keygen --out-dir "$WORK_DIR/keys"
+      PUBKEY_HEX="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["ring0_pubkey_hex"])' "$WORK_DIR/keys/keyring.pub.json")"
+
+      MOCK_PORT="$(python -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+      "$WORK_DIR/bin/durer-commitd" mock-vllm --listen "127.0.0.1:${MOCK_PORT}" > "$WORK_DIR/mock_vllm.log" 2>&1 &
+      MOCK_PID=$!
+      "$WORK_DIR/bin/durer-commitd" serve \
+        --socket "$WORK_DIR/commitd.sock" \
+        --vllm-url "http://127.0.0.1:${MOCK_PORT}" \
+        --cas-dir "$WORK_DIR/cas" \
+        --ledger "$WORK_DIR/commits.ledger.ndjson" \
+        --keyring-dir "$WORK_DIR/keys" \
+        --allowed-uids "$(id -u)" > "$WORK_DIR/commitd.log" 2>&1 &
+      COMMITD_PID=$!
+      trap 'kill "${COMMITD_PID}" "${MOCK_PID}" 2>/dev/null || true' EXIT
+
+      for _ in $(seq 1 50); do
+        [ -S "$WORK_DIR/commitd.sock" ] && break
+        sleep 0.1
+      done
+
+      printf 'colab-ring0-smoke-v0.5.0\n' > "$WORK_DIR/adapter/smoke.safetensors"
+      printf '{"promote":true,"z":3.1,"z_pass":true,"kl_pass":true,"anchor_kl":0.001}\n' > "$WORK_DIR/promotion.json"
+
+      "$WORK_DIR/bin/durer-cli" attest-adapter \
+        --adapter-dir "$WORK_DIR/adapter" \
+        --adapter-id smoke_lora \
+        --base-model Qwen/Qwen3-0.6B \
+        --task text2sql \
+        --promotion "$WORK_DIR/promotion.json"
+
+      "$WORK_DIR/bin/durer-cli" commit \
+        --socket "$WORK_DIR/commitd.sock" \
+        --adapter-dir "$WORK_DIR/adapter" \
+        --adapter-id smoke_lora \
+        --target-model Qwen/Qwen3-0.6B \
+        --lean-key "$WORK_DIR/keys/lean_witness_1.sk" \
+        --mech-key "$WORK_DIR/keys/mech_witness_1.sk" \
+        --ring0-pubkey-hex "$PUBKEY_HEX"
+
+      "$WORK_DIR/bin/durer-cli" verify-receipt \
+        --adapter-dir "$WORK_DIR/adapter" \
+        --ring0-pubkey-hex "$PUBKEY_HEX" \
+        --promotion "$WORK_DIR/promotion.json"
+
+      kill "${COMMITD_PID}" "${MOCK_PID}" 2>/dev/null || true
+      trap - EXIT
+      echo "COLAB_LINUX_RING0_SMOKE_OK"
+    } 2>&1 | tee "$SMOKE_LOG"
+    ;;
   bundle)
     (
       cd "$OUT_ROOT"
       rm -f /content/durer-results.zip
       {
+        if [ -f linux_ring0_smoke.txt ]; then
+          echo linux_ring0_smoke.txt
+        fi
         if [ -d eval ]; then
           find eval -type f \( -name '*.jsonl' -o -name '*.json' \) ! -path '*/adapter/*'
         fi
