@@ -1,0 +1,81 @@
+run_id: v10_full_qwen3_0_6b_text2sql_3round
+out_root: runs/loop
+model: Qwen/Qwen3-0.6B
+task: text2sql
+adapter_type: lora
+rounds: 3
+seed: 0
+dev_limit: 200
+test_limit: 1000
+anchor_size: 32
+eval_batch_size: 32
+eval_max_new_tokens: 256
+max_wall_min: 140
+certificate: lean
+
+train:
+  objective: rft
+  optimizer: muon_ogd
+  rank: 8
+  steps: 12
+  prompts_per_step: 8
+  group_size: 8
+  rollout_batch_size: 32
+  micro_batch: 4
+  max_new_tokens: 256
+  temperature: 1.05
+  min_kept_groups: 4
+  max_resample_rounds: 4
+  lr: 3.0e-5
+  round_lr_decay: 0.45
+  lr_decay: cosine
+  kl_beta: 2.0
+  kl_every: 2
+  save_every: 2
+  grad_clip: 1.0
+
+continual:
+  merge_mode: codelora
+
+curriculum:
+  azr_enabled: true
+  zero_signal_threshold: 0.65
+  min_human_fraction: 0.25
+  azr_budget: 64
+
+retention:
+  task: code_pytest
+  split: test
+  limit: 40
+  max_drop: 0.05
+
+mech_safety:
+  enabled: true
+  max_spectral_norm: 0.25
+  max_rank1_energy_ratio: 1.0
+  max_igs: 0.10
+
+sleep:
+  enabled: true
+  total_ffn_dim: 3072
+  rank_per_round: 8
+  wise_shards_used: 0
+  max_wise_shards: 6
+  max_cycle_steps: 24
+  deflation_threshold: 0.60
+  memory_payload_kind: verified_prompt
+
+speculative:
+  enabled: true
+  active_batch_size: 16
+  acceptance_rate: 0.78
+  min_acceptance_rate: 0.25
+
+gate:
+  mode: hybrid
+  evalue_alpha: 0.01
+  z_threshold: 2.0
+  kl_budget: 0.003362
+  select_kl_margin: 0.85
+  min_n: 500
+  anchor_max_new_tokens: 64

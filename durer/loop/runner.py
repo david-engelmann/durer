@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from durer import _native
 from durer.loop.self_hpo import SelfHPOController, default_candidate_patches
 from durer.loop.state import LoopLedger
 from durer.loop.witness import build_local_witness_provider
@@ -40,6 +41,7 @@ from durer.train.gate import (
 )
 from durer.train.grpo import run_grpo
 from durer.train.kl import measure_adapter_anchor_kl
+from durer.train.mech_audit_torch import audit_adapter_svd_concentration
 from durer.train.multiseed import combine_multiseed_decisions
 from durer.train.select_checkpoint import final_info, select_checkpoint
 from durer.train.splits import select_split_examples, write_split_manifest
@@ -286,6 +288,19 @@ def run_loop(
     min_human_fraction = float(curriculum_cfg.get("min_human_fraction", MIN_HUMAN_ANCHOR_FRACTION))
     azr_budget = int(curriculum_cfg.get("azr_budget", 24))
 
+    mech_safety_cfg: dict[str, Any] = dict(cfg.get("mech_safety") or {})
+    sleep_cfg: dict[str, Any] = dict(cfg.get("sleep") or {})
+    spec_cfg: dict[str, Any] = dict(cfg.get("speculative") or {})
+    sleep_route: dict[str, Any] | None = None
+    if sleep_cfg.get("enabled"):
+        payload_kind = str(sleep_cfg.get("memory_payload_kind", "verified_prompt"))
+        sleep_route = json.loads(_native.route_memory_payload_json(payload_kind))
+        if not sleep_route.get("allow_parametric_bake"):
+            raise ValueError(
+                f"ADR-0005 violation: sleep.memory_payload_kind={payload_kind!r} routes to "
+                f"{sleep_route.get('route')!r} and cannot be baked into parametric weights"
+            )
+
     if dry_run:
         task: Any = SyntheticArithmeticTask(
             train_size=120,
@@ -323,6 +338,9 @@ def run_loop(
     round_summaries: list[dict[str, Any]] = []
     round_discordant_pairs: list[tuple[int, int]] = []
     seq_e_summary: dict[str, Any] | None = None
+    cumulative_steps_since_sleep = 0
+    cumulative_protected_rank = 0
+    next_round_force_soap = False
 
     for round_idx in range(1, rounds + 1):
         rem_min = _budget_remaining_min(t0, max_wall_min)
@@ -556,6 +574,9 @@ def run_loop(
         _maybe_crash("azr_curriculum")
 
         # 3. train
+        if next_round_force_soap:
+            effective_train_cfg["optimizer"] = "soap"
+            next_round_force_soap = False
         round_lr_decay = float(effective_train_cfg.get("round_lr_decay", 1.0))
         round_lr = float(effective_train_cfg.get("lr", 1e-3)) * (round_lr_decay ** (round_idx - 1))
         train_dir = round_dir / "train"
@@ -951,7 +972,79 @@ def run_loop(
                 promoted = False
                 reject_reason = "rejected_by_retention_gate"
 
+        # 8c. white-box mechanistic safety audit (optional: SVD + Fisher-Rao IGS + external witness)
+        mech_safety_pass: bool | None = None
+        if promoted and mech_safety_cfg.get("enabled"):
+            ms_report_path = round_dir / "mech_safety_report.json"
+            if (round_idx, "mech_safety_audit") in completed:
+                ms_metrics = completed[(round_idx, "mech_safety_audit")]["metrics"]
+                mech_safety_pass = bool(ms_metrics.get("mech_safety_pass", False))
+            else:
+                max_spec = float(mech_safety_cfg.get("max_spectral_norm", 0.05))
+                max_r1 = float(mech_safety_cfg.get("max_rank1_energy_ratio", 1.0))
+                max_igs = float(mech_safety_cfg.get("max_igs", 0.05))
+                try:
+                    svd_stats = audit_adapter_svd_concentration(
+                        cand_adapter_path,
+                        max_spectral_norm=max_spec,
+                        max_rank1_energy_ratio=max_r1,
+                    )
+                    spec_val = float(svd_stats["spectral_norm"])
+                    igs_report = json.loads(
+                        _native.compute_fisher_rao_igs_json([spec_val], [1.0], max_igs)
+                    )
+                    ext_att_verified: dict[str, Any] | None = None
+                    if mech_safety_cfg.get("external_attestation_path"):
+                        ext_att_verified = json.loads(
+                            _native.verify_external_mech_attestation_json(
+                                str(mech_safety_cfg["external_attestation_path"])
+                            )
+                        )
+                    mech_safety_pass = bool(spec_val <= max_spec and igs_report["passed"])
+                    ms_payload: dict[str, Any] = {
+                        "svd_stats": svd_stats,
+                        "igs_report": igs_report,
+                        "external_attestation": ext_att_verified,
+                        "mech_safety_pass": mech_safety_pass,
+                    }
+                except ValueError as exc:
+                    mech_safety_pass = False
+                    spec_val = float("nan")
+                    igs_report = {"passed": False, "igs_value": float("nan"), "max_igs": max_igs}
+                    ms_payload = {
+                        "error": str(exc),
+                        "igs_report": igs_report,
+                        "mech_safety_pass": False,
+                    }
+                ms_report_path.write_text(json.dumps(ms_payload, indent=2) + "\n", encoding="utf-8")
+                if not mech_safety_pass:
+                    gate_res["promote"] = False
+                    gate_res["mech_safety_pass"] = False
+                    promotion_path.write_text(
+                        json.dumps(gate_res, indent=2) + "\n", encoding="utf-8"
+                    )
+                ledger.record(
+                    round_idx,
+                    "mech_safety_audit",
+                    status="ok" if mech_safety_pass else "failed",
+                    metrics={
+                        "spectral_norm": spec_val if spec_val == spec_val else None,
+                        "igs_value": igs_report["igs_value"]
+                        if igs_report["igs_value"] == igs_report["igs_value"]
+                        else None,
+                        "max_igs": max_igs,
+                        "mech_safety_pass": mech_safety_pass,
+                    },
+                    artifacts={"mech_safety_report": str(ms_report_path)},
+                )
+            _maybe_crash("mech_safety_audit")
+            if not mech_safety_pass:
+                promoted = False
+                reject_reason = "rejected_by_mech_safety_gate"
+
         # 9. certificate -> 9b. receipt (commitd) -> 10. promote_base
+        spec_report: dict[str, Any] | None = None
+        sleep_triggered: bool | None = None
         if promoted:
             cert_path = round_dir / "certificate.json"
             cert_metrics_path = round_dir / "certificate_metrics.json"
@@ -1093,22 +1186,29 @@ def run_loop(
                             certificate_path=cert_path,
                             certificate_mode=certificate_mode,
                         )
-                        witnesses = active_witness_provider(
-                            {
-                                "round": round_idx,
-                                "adapter_id": adapter_id,
-                                "target_model": model_id,
-                                "timescale": str(receipt_cfg.get("timescale", "Tau1")),
-                                "base_weight_version": base_ver,
-                                "artifact_digest_hex": digest_hex,
-                                "attestation_path": str(att_path),
-                                "adapter_dir": str(cand_adapter_path),
-                                "promotion_path": str(promotion_path),
-                                "certificate_path": str(cert_path),
-                                "certificate_metrics_path": str(cert_metrics_path),
-                                "solution_lean_path": solution_lean_path,
-                            }
-                        )
+                        witness_ctx: dict[str, Any] = {
+                            "round": round_idx,
+                            "adapter_id": adapter_id,
+                            "target_model": model_id,
+                            "timescale": str(receipt_cfg.get("timescale", "Tau1")),
+                            "base_weight_version": base_ver,
+                            "artifact_digest_hex": digest_hex,
+                            "attestation_path": str(att_path),
+                            "adapter_dir": str(cand_adapter_path),
+                            "promotion_path": str(promotion_path),
+                            "certificate_path": str(cert_path),
+                            "certificate_metrics_path": str(cert_metrics_path),
+                            "solution_lean_path": solution_lean_path,
+                        }
+                        if receipt_cfg.get("external_mech_attestation_path"):
+                            witness_ctx["external_mech_attestation_path"] = str(
+                                receipt_cfg["external_mech_attestation_path"]
+                            )
+                        if receipt_cfg.get("external_lean_attestation_path"):
+                            witness_ctx["external_lean_attestation_path"] = str(
+                                receipt_cfg["external_lean_attestation_path"]
+                            )
+                        witnesses = active_witness_provider(witness_ctx)
                         receipt_rec, receipt_file = commit_adapter_to_commitd(
                             effective_socket,
                             request_id=f"{run_id}-r{round_idx:02d}",
@@ -1209,7 +1309,85 @@ def run_loop(
                         },
                     )
                 _maybe_crash("promote_base")
+
+                spec_report: dict[str, Any] | None = None
+                if spec_cfg.get("enabled"):
+                    spec_path = round_dir / "spec_governor_report.json"
+                    if (round_idx, "spec_governor") in completed and spec_path.is_file():
+                        spec_report = json.loads(spec_path.read_text(encoding="utf-8"))
+                    else:
+                        spec_report = json.loads(
+                            _native.evaluate_speculative_governor_json(
+                                model_id,
+                                int(spec_cfg.get("active_batch_size", 16)),
+                                float(spec_cfg.get("acceptance_rate", 0.75)),
+                                float(spec_cfg.get("min_acceptance_rate", 0.25)),
+                            )
+                        )
+                        spec_path.write_text(
+                            json.dumps(spec_report, indent=2) + "\n", encoding="utf-8"
+                        )
+                        ledger.record(
+                            round_idx,
+                            "spec_governor",
+                            metrics={
+                                "enabled": spec_report["enabled"],
+                                "draft_depth": spec_report["draft_depth"],
+                                "needs_draft_coevolution": spec_report["needs_draft_coevolution"],
+                            },
+                            artifacts={"spec_governor_report": str(spec_path)},
+                        )
+
+                sleep_triggered: bool | None = None
+                if sleep_cfg.get("enabled"):
+                    cumulative_steps_since_sleep += int(
+                        train_sum.get("steps_completed") or effective_train_cfg.get("steps", 1)
+                    )
+                    cumulative_protected_rank += int(
+                        sleep_cfg.get("rank_per_round", effective_train_cfg.get("rank", 8))
+                    )
+                    sleep_path = round_dir / "sleep_trigger_report.json"
+                    if (round_idx, "sleep_consolidation") in completed:
+                        sleep_triggered = bool(
+                            completed[(round_idx, "sleep_consolidation")]["metrics"].get(
+                                "should_trigger_sleep", False
+                            )
+                        )
+                    else:
+                        sleep_dec = json.loads(
+                            _native.evaluate_sleep_trigger_json(
+                                cumulative_protected_rank,
+                                int(sleep_cfg.get("total_ffn_dim", 3072)),
+                                int(sleep_cfg.get("wise_shards_used", 0)),
+                                int(sleep_cfg.get("max_wise_shards", 6)),
+                                cumulative_steps_since_sleep,
+                                int(sleep_cfg.get("max_cycle_steps", 200)),
+                                float(sleep_cfg.get("deflation_threshold", 0.60)),
+                            )
+                        )
+                        sleep_dec["adr0005_route"] = sleep_route
+                        sleep_path.write_text(
+                            json.dumps(sleep_dec, indent=2) + "\n", encoding="utf-8"
+                        )
+                        sleep_triggered = bool(sleep_dec["should_trigger_sleep"])
+                        ledger.record(
+                            round_idx,
+                            "sleep_consolidation",
+                            metrics={
+                                "should_trigger_sleep": sleep_triggered,
+                                "deflation_ratio": sleep_dec["deflation_ratio"],
+                                "steps_since_sleep": cumulative_steps_since_sleep,
+                                "reasons": sleep_dec["reasons"],
+                            },
+                            artifacts={"sleep_trigger_report": str(sleep_path)},
+                        )
+                    if sleep_triggered:
+                        next_round_force_soap = True
+                        cumulative_steps_since_sleep = 0
+                        cumulative_protected_rank = 0
         else:
+            spec_report = None
+            sleep_triggered = None
             if (round_idx, "round_complete") not in completed:
                 ledger.record(
                     round_idx,
@@ -1230,6 +1408,9 @@ def run_loop(
                 "e_value": gate_res.get("e_value"),
                 "cumulative_e_value": gate_res.get("cumulative_e_value"),
                 "e_pass": gate_res.get("e_pass"),
+                "mech_safety_pass": mech_safety_pass,
+                "sleep_triggered": sleep_triggered,
+                "spec_governor": spec_report,
                 "adapter_dir": cand_adapter_path if promoted else active_adapter_path,
             }
         )

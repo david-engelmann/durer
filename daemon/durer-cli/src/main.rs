@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 use clap::{Parser, Subcommand};
 use durer::{
     ATTESTATION_FILENAME, AdapterReceiptRecord, CommitRequest, DEFAULT_EVALUE_ALPHA,
-    DEFAULT_KL_BUDGET, DIR_RECEIPT_FILENAME, DaemonRequest, DaemonResponse, DurerError,
-    MAX_LEAN_TOKENS, PromotionDecision, SyncPayload, Timescale, WitnessRole, all_model_specs,
-    audit_comparator_config, audit_solution_source, blake3_hex, build_adapter_attestation,
-    build_selection_report, build_split_manifest, combine_multiseed_decisions,
-    compute_shard_delta_raw, enforce_keyfile_permissions, export_portable_skill_md,
+    DEFAULT_KL_BUDGET, DEFAULT_MIN_ACCEPTANCE_RATE, DEFAULT_SLEEP_CYCLE_STEPS,
+    DIR_RECEIPT_FILENAME, DaemonRequest, DaemonResponse, DurerError, MAX_LEAN_TOKENS,
+    PromotionDecision, SLEEP_DEFLATION_TRIGGER, SyncPayload, Timescale, WitnessRole,
+    all_model_specs, audit_comparator_config, audit_solution_source, blake3_hex,
+    build_adapter_attestation, build_selection_report, build_split_manifest,
+    combine_multiseed_decisions, compute_shard_delta_raw, enforce_keyfile_permissions,
+    evaluate_sleep_trigger, evaluate_speculative_governor, export_portable_skill_md,
     generate_html_report, generate_solution_lean, get_model_spec, is_gsm8k_correct, paired_e_value,
     power_report, promotion_decision_from_jsonl, read_frame, route_memory_payload,
     sign_adapter_witness, verify_adapter_directory_receipt, verify_external_lean_attestation,
@@ -261,6 +263,34 @@ enum Commands {
     RouteMemory {
         #[arg(long)]
         kind: String,
+    },
+    /// Evaluate `τ₅` speculative decoding concurrency shutoff & co-evolution governor.
+    SpecGovernor {
+        #[arg(long)]
+        model: String,
+        #[arg(long, default_value_t = 16)]
+        batch_size: usize,
+        #[arg(long, default_value_t = 0.75)]
+        acceptance_rate: f64,
+        #[arg(long, default_value_t = DEFAULT_MIN_ACCEPTANCE_RATE)]
+        min_acceptance_rate: f64,
+    },
+    /// Evaluate `τ₄` sleep consolidation trigger thresholds (null-space deflation, WISE shards, cycle cap).
+    SleepCheck {
+        #[arg(long)]
+        protected_rank: usize,
+        #[arg(long)]
+        total_ffn_dim: usize,
+        #[arg(long, default_value_t = 0)]
+        wise_shards_used: usize,
+        #[arg(long, default_value_t = 6)]
+        max_wise_shards: usize,
+        #[arg(long, default_value_t = 0)]
+        steps_since_sleep: usize,
+        #[arg(long, default_value_t = DEFAULT_SLEEP_CYCLE_STEPS)]
+        max_cycle_steps: usize,
+        #[arg(long, default_value_t = SLEEP_DEFLATION_TRIGGER)]
+        deflation_threshold: f64,
     },
     /// Compute and package a bit-exact SparseDeltaBundle over two raw tensor shard files.
     SparseDiff {
@@ -713,6 +743,40 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
         }
         Commands::RouteMemory { kind } => {
             let dec = route_memory_payload(&kind)?;
+            println!("{}", serde_json::to_string_pretty(&dec)?);
+        }
+        Commands::SpecGovernor {
+            model,
+            batch_size,
+            acceptance_rate,
+            min_acceptance_rate,
+        } => {
+            let dec = evaluate_speculative_governor(
+                &model,
+                batch_size,
+                acceptance_rate,
+                min_acceptance_rate,
+            )?;
+            println!("{}", serde_json::to_string_pretty(&dec)?);
+        }
+        Commands::SleepCheck {
+            protected_rank,
+            total_ffn_dim,
+            wise_shards_used,
+            max_wise_shards,
+            steps_since_sleep,
+            max_cycle_steps,
+            deflation_threshold,
+        } => {
+            let dec = evaluate_sleep_trigger(
+                protected_rank,
+                total_ffn_dim,
+                wise_shards_used,
+                max_wise_shards,
+                steps_since_sleep,
+                max_cycle_steps,
+                deflation_threshold,
+            )?;
             println!("{}", serde_json::to_string_pretty(&dec)?);
         }
         Commands::SparseDiff {

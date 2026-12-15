@@ -286,4 +286,38 @@ fn cli_runs_gate_power_splits_audit_arch_and_report() {
     );
     let vp_json: Value = serde_json::from_slice(&vp_out.stdout).unwrap();
     assert_eq!(vp_json["overall_pass"], true);
+
+    // 12. spec-governor + sleep-check subcommands
+    let sg_out = Command::new(cli_bin())
+        .args([
+            "spec-governor",
+            "--model",
+            "Qwen/Qwen3-8B",
+            "--batch-size",
+            "48",
+            "--acceptance-rate",
+            "0.75",
+        ])
+        .output()
+        .unwrap();
+    assert!(sg_out.status.success());
+    let sg_json: Value = serde_json::from_slice(&sg_out.stdout).unwrap();
+    assert_eq!(sg_json["enabled"], false);
+    assert_eq!(sg_json["draft_depth"], 0);
+
+    let sc_out = Command::new(cli_bin())
+        .args([
+            "sleep-check",
+            "--protected-rank",
+            "7400",
+            "--total-ffn-dim",
+            "12288",
+            "--steps-since-sleep",
+            "50",
+        ])
+        .output()
+        .unwrap();
+    assert!(sc_out.status.success());
+    let sc_json: Value = serde_json::from_slice(&sc_out.stdout).unwrap();
+    assert_eq!(sc_json["should_trigger_sleep"], true);
 }

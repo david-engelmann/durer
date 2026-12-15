@@ -65,3 +65,11 @@ def test_prompt_pursuit_step_reduces_kl_under_soap() -> None:
         ref_logp_lose=-2.0,
         beta=0.1,
     )["loss"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_build_manifold_optimizer_supports_soap() -> None:
+    from durer.train.manifold_torch import build_manifold_optimizer
+
+    lin = torch.nn.Linear(4, 3)
+    opt = build_manifold_optimizer(lin.named_parameters(), optimizer_type="soap", lr=1e-2)
+    assert isinstance(opt, SOAPOptimizer)
