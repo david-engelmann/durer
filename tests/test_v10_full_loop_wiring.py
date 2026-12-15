@@ -197,3 +197,47 @@ def test_runner_forwards_external_witness_paths_to_witness_provider(
         )
     assert seen_ctx["external_mech_attestation_path"] == str(fake_mech_att)
     assert seen_ctx["external_lean_attestation_path"] == str(fake_lean_att)
+
+
+def test_sequential_evalue_resets_after_promotion_no_piggybacking(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import durer.loop.runner as runner_mod
+
+    orig_dry_eval = runner_mod._dry_run_eval_rows
+
+    def patched_dry_eval(
+        examples: list[dict[str, Any]],
+        *,
+        accuracy: float,
+        model_id: str,
+        task_name: str,
+        split: str,
+        out_dir: Path,
+    ) -> tuple[dict[str, Any], Path]:
+        # In round 2 test eval, force zero gain on candidate (cand_test == base_test).
+        eff_acc = 0.45 if (split == "test" and "round_02" in str(out_dir)) else accuracy
+        return orig_dry_eval(
+            examples,
+            accuracy=eff_acc,
+            model_id=model_id,
+            task_name=task_name,
+            split=split,
+            out_dir=out_dir,
+        )
+
+    monkeypatch.setattr(runner_mod, "_dry_run_eval_rows", patched_dry_eval)
+    cfg_path = _write_full_dry_cfg(
+        tmp_path,
+        extra={
+            "rounds": 2,
+            "eval_test_on_non_improvement": True,
+        },
+    )
+    summary = run_loop(cfg_path, dry_run=True, certificate="lean")
+    assert summary["rounds_completed"] == 2
+    assert summary["rounds"][0]["promoted"] is True
+    # Round 2 has 0 discordant gain/loss and MUST NOT piggyback on Round 1's e-value.
+    assert summary["rounds"][1]["promoted"] is False
+    assert summary["rounds"][1]["e_pass"] is False

@@ -337,6 +337,7 @@ def run_loop(
 
     round_summaries: list[dict[str, Any]] = []
     round_discordant_pairs: list[tuple[int, int]] = []
+    since_promotion_pairs: list[tuple[int, int]] = []
     seq_e_summary: dict[str, Any] | None = None
     cumulative_steps_since_sleep = 0
     cumulative_protected_rank = 0
@@ -814,9 +815,12 @@ def run_loop(
         promotion_path = round_dir / "cand_test" / "promotion.json"
         if (round_idx, "gate") in completed:
             gate_res = json.loads(promotion_path.read_text(encoding="utf-8"))
-            round_discordant_pairs.append(
-                (int(gate_res.get("discordant_gain", 0)), int(gate_res.get("discordant_loss", 0)))
+            pair = (
+                int(gate_res.get("discordant_gain", 0)),
+                int(gate_res.get("discordant_loss", 0)),
             )
+            round_discordant_pairs.append(pair)
+            since_promotion_pairs.append(pair)
             seq_e_summary = sequential_e_process(round_discordant_pairs, alpha=evalue_alpha)
         else:
             if dry_run:
@@ -848,15 +852,20 @@ def run_loop(
                 kl_budget=kl_budget,
                 min_n=min_n,
             )
-            round_discordant_pairs.append(
-                (int(gate_res["discordant_gain"]), int(gate_res["discordant_loss"]))
-            )
+            pair = (int(gate_res["discordant_gain"]), int(gate_res["discordant_loss"]))
+            round_discordant_pairs.append(pair)
+            since_promotion_pairs.append(pair)
             seq_e_summary = sequential_e_process(round_discordant_pairs, alpha=evalue_alpha)
+            active_seq_e = sequential_e_process(since_promotion_pairs, alpha=evalue_alpha)
+            positive_gain = bool(
+                gate_res["delta"] > 0 and gate_res["discordant_gain"] > gate_res["discordant_loss"]
+            )
             gate_res["gate_mode"] = gate_mode
             gate_res["evalue_alpha"] = evalue_alpha
             gate_res["cumulative_e_value"] = seq_e_summary["cumulative_e"]
-            gate_res["cumulative_anytime_p_value"] = seq_e_summary["anytime_p_value"]
-            gate_res["e_pass"] = bool(seq_e_summary["reject_null"])
+            gate_res["since_promotion_e_value"] = active_seq_e["cumulative_e"]
+            gate_res["cumulative_anytime_p_value"] = active_seq_e["anytime_p_value"]
+            gate_res["e_pass"] = bool(positive_gain and active_seq_e["reject_null"])
             if gate_mode == "anytime_evalue":
                 gate_res["promote"] = bool(
                     gate_res["n_pass"] and gate_res["kl_pass"] and gate_res["e_pass"]
@@ -865,6 +874,7 @@ def run_loop(
                 gate_res["promote"] = bool(
                     gate_res["n_pass"]
                     and gate_res["kl_pass"]
+                    and positive_gain
                     and (gate_res["z_pass"] or gate_res["e_pass"])
                 )
             gate_res["task"] = effective_task_name
@@ -881,6 +891,7 @@ def run_loop(
                     "mcnemar_p": gate_res["mcnemar_p"],
                     "e_value": gate_res.get("e_value"),
                     "cumulative_e_value": gate_res["cumulative_e_value"],
+                    "since_promotion_e_value": gate_res["since_promotion_e_value"],
                     "e_pass": gate_res["e_pass"],
                     "anchor_kl": gate_res["anchor_kl"],
                     "anchor_kl_source": gate_res["anchor_kl_source"],
@@ -1308,6 +1319,7 @@ def run_loop(
                             "active_adapter_type": active_adapter_type,
                         },
                     )
+                since_promotion_pairs = []
                 _maybe_crash("promote_base")
 
                 spec_report: dict[str, Any] | None = None
