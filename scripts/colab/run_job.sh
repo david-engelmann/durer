@@ -215,7 +215,7 @@ case "$JOB" in
       ls -lh "$WORK_DIR/bin"
 
       echo "=== durer-sandbox self-check (Colab kernel) ==="
-      "$WORK_DIR/bin/durer-sandbox" self-check || true
+      "$WORK_DIR/bin/durer-sandbox" self-check --canary-path /tmp/durer-canary || true
 
       echo "=== durer-cli arch ==="
       "$WORK_DIR/bin/durer-cli" arch --model Qwen/Qwen3-0.6B

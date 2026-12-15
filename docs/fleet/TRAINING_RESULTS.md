@@ -203,3 +203,18 @@ Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `CUDA 13.0`, `torch 2.14.1+
 | **2** | `step_0012` | `0.600 -> 0.630` | `0.536 -> 0.578` | `+4.20 pts` | `46 / 4` | `6.04` | `4.46e-10` | `0.002626` | `0.006219` | `true` (`candidate_commit_safe`) | **`true`** |
 | **Aggregate (3 seeds)** | — | — | `0.536 -> 0.5767` | **`+4.07 pts`** | **`135 / 13`** | **Stouffer `10.21` / Pooled `10.03`** | **`9.45e-27`** | **`all_kl_pass: true`** | All `<= 0.00622` | All 3 verified in `lean.yml` | **`true`** |
 
+---
+
+## 7. PR-028: Multi-Round `MuonOGD` + `code_pytest` Retention GPU Run (`Qwen/Qwen3-0.6B`, A100)
+
+Executed cleanly from scratch on Google Colab Pro+ (`NVIDIA A100-SXM4-40GB`, `Driver 580.82.07`, `CUDA 13.0`, `torch 2.14.1+cu130`, `durer 0.5.0` prebuilt `manylinux2014` `durer._native` wheel, commit `503a089`) via `bash scripts/colab/run_job.sh loop-v03-multiround` ([`configs/loop_multiround_v03_0_6b.yaml`](../../configs/loop_multiround_v03_0_6b.yaml)), total wall time `1769.31 s`. Archived summaries live under [`docs/fleet/artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/`](artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/loop_summary.json).
+
+| Round | Active Base | Effective LR | `dev` (`n=200`) | `test` (`n=1000`) | Δ Test | Wins / Losses | `z` (`>= 2.0`) | McNemar `p` | Gate Anchor KL (`<= 0.003362`) | `code_pytest` Retention (`n=40`) | Outcome |
+| :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | ---: | ---: | :--- | :--- |
+| **1** | `Qwen/Qwen3-0.6B` (`step_0004` selected) | `3.0e-5` | `0.475 -> 0.505` | `0.539 -> 0.572` | **`+3.30 pts`** | `39 / 6` | **`4.98`** | `5.42e-07` | `0.001614` (`PASS`) | `0.325 -> 0.325` (`Δ = 0.0`, `PASS`) | **`promoted: true`** (`round_01/Solution.lean` static gate `true`, `spectral_bound = 0.0028712`) |
+| **2** | `round_01/train/step_0004` (`step_0004` selected) | `1.05e-5` (`0.35x` decay) | `0.620 -> 0.630` | `0.572 -> 0.578` | `+0.60 pts` | `11 / 5` | `1.50` (`< 2.0`) | `0.210` | `0.002465` (`PASS`) | Not run (blocked by `z` gate) | **`promoted: false`** (`rejected_by_gate`; `round_01/train/step_0004` preserved) |
+
+Key observations:
+1. **Round 1 promoted cleanly under `MuonOGD` + `rft`**: `+3.30 pts` on held-out `text2sql` (`z = 4.98`, `anchor_kl = 0.001614 <= 0.003362`) with zero regression on `code_pytest` (`0.325 -> 0.325`, within the `0.05` max-drop ceiling) and a valid rational certificate [`round_01/Solution.lean`](artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/round_01/Solution.lean).
+2. **Round 2 gate blocked underpowered noise as designed**: With `round_lr_decay = 0.35` (`lr = 1.05e-5`), Round 2 reached `+1.0 pt` on `dev` (`0.620 -> 0.630`) and `+0.60 pts` on `test` (`0.572 -> 0.578`, `11` vs `5`, `z = 1.50`), falling below `z >= 2.0`, so `CoDe-LoRA` merge did not trigger and the gate preserved the Round 1 adapter intact.
+

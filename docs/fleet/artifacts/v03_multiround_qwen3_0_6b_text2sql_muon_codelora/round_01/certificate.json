@@ -1,0 +1,11 @@
+{
+  "mode": "lean",
+  "status": "static_gate_passed_uncompiled",
+  "measured_anchor_kl": 0.0016140354991729087,
+  "max_logit_shift": 1.1875,
+  "certificate_metrics_json": "/content/drive/MyDrive/durer-runs/loop/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/round_01/certificate_metrics.json",
+  "solution_lean": "/content/drive/MyDrive/durer-runs/loop/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/round_01/Solution.lean",
+  "static_gate_passed": true,
+  "lean_verified": null,
+  "lean_error": null
+}
