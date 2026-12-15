@@ -34,7 +34,7 @@ theorem clipped_is_ratio_bounded (lo hi r : ℝ) (hle : lo ≤ hi) :
   exact ⟨le_min hle (le_max_left lo r), min_le_left hi (max lo r)⟩
 
 /-- Off-policy sequence gating zeroes weights when sequence k3 KL exceeds threshold tau. -/
-def offPolicyWeight (tau kl w : ℝ) : ℝ :=
+noncomputable def offPolicyWeight (tau kl w : ℝ) : ℝ :=
   if kl ≤ tau then w else 0
 
 theorem off_policy_mask_zeros_stale (tau kl w : ℝ) (hstale : tau < kl) :
