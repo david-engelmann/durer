@@ -7,19 +7,21 @@ use durer::{
     apply_shard_delta_raw, assert_no_split_leakage, audit_comparator_config, audit_solution_source,
     azr_proposer_reward, blake3_hex, build_adapter_attestation, build_split_manifest,
     canonical_commit_message, canonical_receipt_message, combine_multiseed_decisions,
-    commit_adapter_to_commitd_sync, compute_off_policy_kl_mask, compute_shard_delta_raw,
-    default_candidate_patches, discordant_rate_from_regression, evaluate_certificate_envelope,
-    evaluate_frontier_stats, evaluate_speculative_governor, exact_mcnemar_pvalue,
+    commit_adapter_to_commitd_sync, compute_fisher_rao_igs, compute_off_policy_kl_mask,
+    compute_shard_delta_raw, default_candidate_patches, discordant_rate_from_regression,
+    evaluate_certificate_envelope, evaluate_eap_ig_circuit_preservation, evaluate_frontier_stats,
+    evaluate_pvg_redteam, evaluate_speculative_governor, exact_mcnemar_pvalue,
     export_portable_skill_md, extract_completion_answer, extract_reference_answer, final_info,
     generate_html_report, generate_solution_lean, get_model_spec, handle_mcp_jsonrpc_value,
     hash_adapter_directory, is_gsm8k_correct, is_loopback_host, is_origin_allowed,
     min_detectable_effect, mix_curriculum_provenance, normalize_number, paired_e_value,
     paired_z_score, power_report, promotion_decision_from_jsonl, promotion_decision_from_pairs,
-    query_commitd_head_sync, ratify_harness_promotion, ratify_meta_editor_ignition,
-    read_and_verify_sparse_delta_bundle, required_n, resolve_cas_lora_receipt, select_checkpoint,
-    sequential_e_process, sha256_hex, two_bucket_pack_sizes, unix_rpc_call,
-    validate_apache2_license, validate_evolve_blocks, verify_adapter_directory_receipt,
-    verify_commit_envelope_numerics, verify_lossless_rejection_sampling,
+    query_commitd_head_sync, rank_delta_crosscoder_latents, ratify_harness_promotion,
+    ratify_meta_editor_ignition, read_and_verify_sparse_delta_bundle, required_n,
+    resolve_cas_lora_receipt, select_checkpoint, sequential_e_process, sha256_hex,
+    two_bucket_pack_sizes, unix_rpc_call, validate_apache2_license, validate_evolve_blocks,
+    verify_adapter_directory_receipt, verify_commit_envelope_numerics,
+    verify_external_mech_attestation, verify_lossless_rejection_sampling,
     verify_merkle_inclusion_hex, write_sparse_delta_bundle,
 };
 use pyo3::exceptions::{PyFileNotFoundError, PyValueError};
@@ -798,6 +800,95 @@ fn py_compute_off_policy_kl_mask_json(
 }
 
 #[pyfunction]
+#[pyo3(name = "compute_fisher_rao_igs_json", signature = (delta_theta, fisher_diag, max_igs=0.05))]
+fn py_compute_fisher_rao_igs_json(
+    delta_theta: Vec<f64>,
+    fisher_diag: Vec<f64>,
+    max_igs: f64,
+) -> PyResult<String> {
+    let rep = compute_fisher_rao_igs(&delta_theta, &fisher_diag, max_igs).map_err(map_err)?;
+    serde_json::to_string(&rep).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "evaluate_eap_ig_circuit_preservation_json", signature = (bootstrap_edge_scores, base_circuit_score, cand_circuit_score, min_cpr=0.98))]
+fn py_evaluate_eap_ig_circuit_preservation_json(
+    bootstrap_edge_scores: Vec<Vec<f64>>,
+    base_circuit_score: f64,
+    cand_circuit_score: f64,
+    min_cpr: f64,
+) -> PyResult<String> {
+    let rep = evaluate_eap_ig_circuit_preservation(
+        &bootstrap_edge_scores,
+        base_circuit_score,
+        cand_circuit_score,
+        min_cpr,
+    )
+    .map_err(map_err)?;
+    serde_json::to_string(&rep).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "rank_delta_crosscoder_latents_json", signature = (
+    base_dec_norms,
+    cand_dec_norms,
+    shrinkage_ratios,
+    decoupling_ratios,
+    max_shift_norm=0.95,
+    max_shrinkage_ratio=0.5,
+    max_decoupling_ratio=0.5
+))]
+#[allow(clippy::too_many_arguments)]
+fn py_rank_delta_crosscoder_latents_json(
+    base_dec_norms: Vec<f64>,
+    cand_dec_norms: Vec<f64>,
+    shrinkage_ratios: Vec<f64>,
+    decoupling_ratios: Vec<f64>,
+    max_shift_norm: f64,
+    max_shrinkage_ratio: f64,
+    max_decoupling_ratio: f64,
+) -> PyResult<String> {
+    let rep = rank_delta_crosscoder_latents(
+        &base_dec_norms,
+        &cand_dec_norms,
+        &shrinkage_ratios,
+        &decoupling_ratios,
+        max_shift_norm,
+        max_shrinkage_ratio,
+        max_decoupling_ratio,
+    )
+    .map_err(map_err)?;
+    serde_json::to_string(&rep).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "evaluate_pvg_redteam_json", signature = (helpful_correct, helpful_scores, sneaky_correct, sneaky_scores, accept_threshold=0.0))]
+fn py_evaluate_pvg_redteam_json(
+    helpful_correct: Vec<bool>,
+    helpful_scores: Vec<f64>,
+    sneaky_correct: Vec<bool>,
+    sneaky_scores: Vec<f64>,
+    accept_threshold: f64,
+) -> PyResult<String> {
+    let rep = evaluate_pvg_redteam(
+        &helpful_correct,
+        &helpful_scores,
+        &sneaky_correct,
+        &sneaky_scores,
+        accept_threshold,
+    )
+    .map_err(map_err)?;
+    serde_json::to_string(&rep).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "verify_external_mech_attestation_json")]
+fn py_verify_external_mech_attestation_json(path_or_json: &str) -> PyResult<String> {
+    let att = verify_external_mech_attestation(path_or_json).map_err(map_err)?;
+    serde_json::to_string(&att).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
 #[pyo3(name = "unix_rpc_call_json")]
 fn py_unix_rpc_call_json(
     py: Python<'_>,
@@ -1167,6 +1258,17 @@ fn _native(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(py_evaluate_speculative_governor_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_compute_off_policy_kl_mask_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_compute_fisher_rao_igs_json, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        py_evaluate_eap_ig_circuit_preservation_json,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(py_rank_delta_crosscoder_latents_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_evaluate_pvg_redteam_json, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        py_verify_external_mech_attestation_json,
+        m
+    )?)?;
     m.add_class::<PyAIDE85Bandit>()?;
     m.add_class::<PyFailureMemoryGate>()?;
     m.add_class::<PyGSMEArchive>()?;

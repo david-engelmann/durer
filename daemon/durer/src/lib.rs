@@ -16,6 +16,7 @@ pub mod curriculum;
 pub mod edge_protocol;
 pub mod error;
 pub mod loop_core;
+pub mod mech_safety;
 pub mod merkle;
 pub mod protocol;
 pub mod report;
@@ -52,6 +53,13 @@ pub use loop_core::{
     FinalCheckpointInfo, LoopLedger, SelectedCheckpoint, build_selection_report,
     collect_certificate_file_hashes, evaluate_certificate_envelope, final_info,
     float_to_rational_expr, generate_solution_lean, select_checkpoint, utc_now_rfc3339,
+};
+pub use mech_safety::{
+    DEFAULT_MAX_FISHER_IGS, DEFAULT_MIN_CIRCUIT_CPR, DeltaCrosscoderReport, EapIgReport,
+    ExternalMechAttestation, IgsReport, MECH_ATTESTATION_SCHEMA, PvgRedTeamReport,
+    compute_fisher_rao_igs, evaluate_eap_ig_circuit_preservation, evaluate_pvg_redteam,
+    rank_delta_crosscoder_latents, sign_external_mech_attestation,
+    verify_external_mech_attestation,
 };
 pub use merkle::{
     MerkleTree, PersistentLedger, empty_root, hash_leaf, hash_node, verify_inclusion_proof,
