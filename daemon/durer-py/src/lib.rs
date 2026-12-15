@@ -4,20 +4,21 @@ use std::path::Path;
 use durer::{
     AIDE85Bandit, CommitEnvelopeCert, DurerError, FailureMemoryGate, GSMEArchive, GSMECell,
     LoopLedger, MatrixF32, PromotionDecision, Timescale, all_model_specs, apply_shard_delta_raw,
-    assert_no_split_leakage, audit_comparator_config, audit_solution_source, blake3_hex,
-    build_adapter_attestation, build_split_manifest, canonical_commit_message,
+    assert_no_split_leakage, audit_comparator_config, audit_solution_source, azr_proposer_reward,
+    blake3_hex, build_adapter_attestation, build_split_manifest, canonical_commit_message,
     canonical_receipt_message, combine_multiseed_decisions, commit_adapter_to_commitd_sync,
     compute_shard_delta_raw, default_candidate_patches, discordant_rate_from_regression,
-    evaluate_certificate_envelope, exact_mcnemar_pvalue, export_portable_skill_md,
-    extract_completion_answer, extract_reference_answer, final_info, generate_html_report,
-    generate_solution_lean, get_model_spec, handle_mcp_jsonrpc_value, hash_adapter_directory,
-    is_gsm8k_correct, is_loopback_host, is_origin_allowed, min_detectable_effect, normalize_number,
+    evaluate_certificate_envelope, evaluate_frontier_stats, exact_mcnemar_pvalue,
+    export_portable_skill_md, extract_completion_answer, extract_reference_answer, final_info,
+    generate_html_report, generate_solution_lean, get_model_spec, handle_mcp_jsonrpc_value,
+    hash_adapter_directory, is_gsm8k_correct, is_loopback_host, is_origin_allowed,
+    min_detectable_effect, mix_curriculum_provenance, normalize_number, paired_e_value,
     paired_z_score, power_report, promotion_decision_from_jsonl, promotion_decision_from_pairs,
     query_commitd_head_sync, ratify_harness_promotion, ratify_meta_editor_ignition, required_n,
-    resolve_cas_lora_receipt, select_checkpoint, sha256_hex, two_bucket_pack_sizes, unix_rpc_call,
-    validate_apache2_license, validate_evolve_blocks, verify_adapter_directory_receipt,
-    verify_commit_envelope_numerics, verify_lossless_rejection_sampling,
-    verify_merkle_inclusion_hex,
+    resolve_cas_lora_receipt, select_checkpoint, sequential_e_process, sha256_hex,
+    two_bucket_pack_sizes, unix_rpc_call, validate_apache2_license, validate_evolve_blocks,
+    verify_adapter_directory_receipt, verify_commit_envelope_numerics,
+    verify_lossless_rejection_sampling, verify_merkle_inclusion_hex,
 };
 use pyo3::exceptions::{PyFileNotFoundError, PyValueError};
 use pyo3::prelude::*;
@@ -134,6 +135,34 @@ fn py_exact_mcnemar_pvalue(b: i64, c: i64) -> PyResult<f64> {
 #[pyo3(name = "paired_z_score")]
 fn py_paired_z_score(diffs: Vec<f64>) -> PyResult<f64> {
     paired_z_score(&diffs).map_err(map_err)
+}
+
+#[pyfunction]
+#[pyo3(name = "paired_e_value_json", signature = (b, c, alpha=0.01))]
+fn py_paired_e_value_json(b: i64, c: i64, alpha: f64) -> PyResult<String> {
+    if b < 0 || c < 0 {
+        return Err(PyValueError::new_err(
+            "Discordant counts b and c must be non-negative",
+        ));
+    }
+    let rep = paired_e_value(b as u64, c as u64, alpha).map_err(map_err)?;
+    serde_json::to_string(&rep).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "sequential_e_process_json", signature = (rounds, alpha=0.01))]
+fn py_sequential_e_process_json(rounds: Vec<(i64, i64)>, alpha: f64) -> PyResult<String> {
+    let mut pairs = Vec::with_capacity(rounds.len());
+    for (b, c) in rounds {
+        if b < 0 || c < 0 {
+            return Err(PyValueError::new_err(
+                "Discordant counts b and c must be non-negative",
+            ));
+        }
+        pairs.push((b as u64, c as u64));
+    }
+    let proc = sequential_e_process(&pairs, alpha).map_err(map_err)?;
+    serde_json::to_string(&proc).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
 #[pyfunction]
@@ -978,6 +1007,42 @@ fn py_is_gsm8k_correct(completion: &str, reference_answer_text: &str) -> PyResul
     is_gsm8k_correct(completion, reference_answer_text).map_err(map_err)
 }
 
+#[pyfunction]
+#[pyo3(name = "azr_proposer_reward")]
+fn py_azr_proposer_reward(solve_rate: f64) -> f64 {
+    azr_proposer_reward(solve_rate)
+}
+
+#[pyfunction]
+#[pyo3(name = "evaluate_frontier_stats_json", signature = (solve_rates, zero_signal_threshold=0.65))]
+fn py_evaluate_frontier_stats_json(
+    solve_rates: Vec<f64>,
+    zero_signal_threshold: f64,
+) -> PyResult<String> {
+    let stats = evaluate_frontier_stats(&solve_rates, zero_signal_threshold).map_err(map_err)?;
+    serde_json::to_string(&stats).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "mix_curriculum_provenance_json", signature = (human_ids, synthetic_ids, target_n, min_human_fraction=0.25, seed=0))]
+fn py_mix_curriculum_provenance_json(
+    human_ids: Vec<String>,
+    synthetic_ids: Vec<String>,
+    target_n: usize,
+    min_human_fraction: f64,
+    seed: u64,
+) -> PyResult<String> {
+    let mix = mix_curriculum_provenance(
+        &human_ids,
+        &synthetic_ids,
+        target_n,
+        min_human_fraction,
+        seed,
+    )
+    .map_err(map_err)?;
+    serde_json::to_string(&mix).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
 #[pymodule]
 fn _native(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ZeroVarianceError", py.get_type::<ZeroVarianceError>())?;
@@ -991,6 +1056,8 @@ fn _native(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add_function(wrap_pyfunction!(py_exact_mcnemar_pvalue, m)?)?;
     m.add_function(wrap_pyfunction!(py_paired_z_score, m)?)?;
+    m.add_function(wrap_pyfunction!(py_paired_e_value_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_sequential_e_process_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_promotion_decision_from_jsonl_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_promotion_decision_from_pairs_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_discordant_rate_from_regression, m)?)?;
@@ -1034,6 +1101,9 @@ fn _native(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_extract_reference_answer, m)?)?;
     m.add_function(wrap_pyfunction!(py_extract_completion_answer, m)?)?;
     m.add_function(wrap_pyfunction!(py_is_gsm8k_correct, m)?)?;
+    m.add_function(wrap_pyfunction!(py_azr_proposer_reward, m)?)?;
+    m.add_function(wrap_pyfunction!(py_evaluate_frontier_stats_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_mix_curriculum_provenance_json, m)?)?;
     m.add_class::<PyAIDE85Bandit>()?;
     m.add_class::<PyFailureMemoryGate>()?;
     m.add_class::<PyGSMEArchive>()?;

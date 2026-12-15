@@ -52,6 +52,11 @@ THEOREMS = (
     "DurerVerify.TinyLoRASubspace.tinylora_zero_v",
     "DurerVerify.TinyLoRASubspace.tinylora_scale",
     "DurerVerify.TinyLoRASubspace.tinylora_cauchy_schwarz",
+    "DurerVerify.AnytimeEValue.bet_factor_nonneg",
+    "DurerVerify.AnytimeEValue.single_step_supermartingale",
+    "DurerVerify.AnytimeEValue.convex_mixture_evalue_le_one",
+    "DurerVerify.AnytimeEValue.ville_markov_tail_bound",
+    "DurerVerify.AnytimeEValue.eproduct_nonneg",
 )
 
 SOLUTION_THEOREMS = (

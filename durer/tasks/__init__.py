@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 from durer.tasks.arithmetic import SyntheticArithmeticTask
+from durer.tasks.azr_synth import (
+    azr_proposer_reward,
+    build_frontier_curriculum,
+    evaluate_frontier_stats,
+    synthesize_azr_code_examples,
+    synthesize_azr_sql_examples,
+)
 from durer.tasks.base import JsonlTask, Task, apply_chat_prompt, count_generated_tokens
 from durer.tasks.code_pytest import CodePytestTask
 from durer.tasks.gsm8k import GSM8KTask
@@ -44,8 +51,13 @@ __all__ = [
     "Task",
     "Text2SQLTask",
     "apply_chat_prompt",
+    "azr_proposer_reward",
+    "build_frontier_curriculum",
     "count_generated_tokens",
+    "evaluate_frontier_stats",
     "get_task",
     "list_tasks",
     "register_task",
+    "synthesize_azr_code_examples",
+    "synthesize_azr_sql_examples",
 ]

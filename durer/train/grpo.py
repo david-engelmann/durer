@@ -163,6 +163,7 @@ def run_grpo(
     resume: bool = False,
     rollout_backend_url: str | None = None,
     rollout_concurrency: int = 16,
+    train_examples_override: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run on-policy GRPO/DAPO or KL-anchored SFT over a registered Task train split."""
     import torch
@@ -289,7 +290,11 @@ def run_grpo(
             write_split_manifest(manifest, out_root / "split_manifest.json")
         else:
             all_splits = task.splits(seed=seed)
-        train_examples = all_splits["train"]
+        train_examples = (
+            list(train_examples_override)
+            if train_examples_override is not None
+            else all_splits["train"]
+        )
         anchor_examples = all_splits["anchor"][:32]
         anchor_batches = prepare_anchor_cache(
             model=model,
