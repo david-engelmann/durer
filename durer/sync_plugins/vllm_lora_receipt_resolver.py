@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from durer import _native
 
@@ -129,3 +132,38 @@ class DurerLoRAReceiptResolver:
 
 # Compatibility alias matching blueprint specification terminology.
 AegisLoRAReceiptResolver = DurerLoRAReceiptResolver
+
+
+def register_durer_lora_resolver(
+    ring0_pubkey_hex: str | None = None,
+    cas_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Register `DurerLoRAReceiptResolver` with vLLM when installed (`vllm.general_plugins`)."""
+    pubkey = (ring0_pubkey_hex or os.environ.get("DURER_RING0_PUBKEY_HEX", "")).strip()
+    cas_raw = cas_dir if cas_dir is not None else os.environ.get("DURER_CAS_DIR", "")
+    cas_str = str(cas_raw).strip()
+
+    configured = bool(pubkey and cas_str)
+    resolver: DurerLoRAReceiptResolver | None = None
+    if configured:
+        resolver = DurerLoRAReceiptResolver(pubkey, cas_str)
+
+    vllm_spec = (
+        importlib.util.find_spec("vllm.lora.resolver_plugins")
+        if importlib.util.find_spec("vllm") is not None
+        else None
+    )
+    registered = False
+    if vllm_spec is not None and resolver is not None:
+        from vllm.lora.resolver_plugins import LoRAResolverRegistry
+
+        LoRAResolverRegistry.register_resolver("durer_lora_receipt_resolver", resolver)
+        registered = True
+
+    return {
+        "plugin_name": "durer_lora_receipt_resolver",
+        "configured": configured,
+        "vllm_available": vllm_spec is not None,
+        "registered": registered,
+        "cas_dir": cas_str or None,
+    }

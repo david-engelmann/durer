@@ -50,6 +50,9 @@ Changelog = "https://github.com/david-engelmann/durer/blob/main/CHANGELOG.md"
 [project.scripts]
 durer = "durer.cli:main"
 
+[project.entry-points."vllm.general_plugins"]
+durer_lora_receipt_resolver = "durer.sync_plugins.vllm_lora_receipt_resolver:register_durer_lora_resolver"
+
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6", "build>=1.0", "maturin>=1.8,<2.0"]
 gpu = [

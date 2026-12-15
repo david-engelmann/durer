@@ -20,6 +20,8 @@ pub struct ResolvedLora {
     pub leaf_index: u64,
 }
 
+pub const SPARSE_DELTA_BUNDLE_SCHEMA: &str = "durer-sparse-delta-bundle-v1";
+
 /// Bit-exact sparse FSDP2 shard delta encoded with raw unsigned element byte chunks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SparseShardDeltaRaw {
@@ -33,6 +35,18 @@ pub struct SparseShardDeltaRaw {
     pub total_elements: usize,
     pub changed_elements: usize,
     pub blake3_hex: String,
+}
+
+/// Verified sparse FSDP2 shard delta bundle with bounded-memory packing buckets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SparseDeltaBundle {
+    pub schema: String,
+    pub max_bucket_bytes: usize,
+    pub bucket_indices: Vec<Vec<usize>>,
+    pub shard_digests: Vec<String>,
+    pub total_changed_bytes: u64,
+    pub bundle_digest_hex: String,
+    pub shards: Vec<SparseShardDeltaRaw>,
 }
 
 fn decode_32_bytes(hex_str: &str, label: &str) -> Result<[u8; 32], DurerError> {
@@ -442,6 +456,166 @@ pub fn two_bucket_pack_sizes(
     Ok(buckets)
 }
 
+#[derive(Debug, Serialize)]
+struct SparseBundleDigestPayload<'a> {
+    schema: &'a str,
+    shard_digests: &'a [String],
+    total_changed_bytes: u64,
+    shards: &'a [SparseShardDeltaRaw],
+}
+
+fn verify_shard_integrity(shard: &SparseShardDeltaRaw) -> Result<(), DurerError> {
+    validate_itemsize(shard.itemsize, &shard.dtype_str)?;
+    let expected_val_len = shard
+        .idx_concat
+        .len()
+        .checked_mul(shard.itemsize)
+        .ok_or_else(|| DurerError::InvalidInput("shard val_bytes overflow".to_string()))?;
+    if shard.val_bytes.len() != expected_val_len {
+        return Err(DurerError::InvalidDigest(format!(
+            "Shard '{}' val_bytes len {} != expected {}",
+            shard.shard_id,
+            shard.val_bytes.len(),
+            expected_val_len
+        )));
+    }
+    if shard.changed_elements != shard.idx_concat.len() {
+        return Err(DurerError::InvalidDigest(format!(
+            "Shard '{}' changed_elements {} != idx_concat len {}",
+            shard.shard_id,
+            shard.changed_elements,
+            shard.idx_concat.len()
+        )));
+    }
+    let payload = serialize_shard_payload(
+        &shard.shard_id,
+        &shard.shape,
+        &shard.dtype_str,
+        &shard.idx_concat,
+        &shard.val_bytes,
+    )?;
+    let computed = blake3_hex(&payload);
+    if computed != shard.blake3_hex {
+        return Err(DurerError::InvalidDigest(format!(
+            "Shard '{}' BLAKE3 mismatch: expected {}, got {}",
+            shard.shard_id, shard.blake3_hex, computed
+        )));
+    }
+    Ok(())
+}
+
+/// Package and verify sparse FSDP2 shard deltas into a self-verifying bundle JSON artifact.
+pub fn write_sparse_delta_bundle(
+    shards: &[SparseShardDeltaRaw],
+    max_bucket_bytes: usize,
+    out_path: &Path,
+) -> Result<SparseDeltaBundle, DurerError> {
+    if shards.is_empty() {
+        return Err(DurerError::InvalidInput(
+            "shards must be non-empty".to_string(),
+        ));
+    }
+    let mut byte_sizes = Vec::with_capacity(shards.len());
+    let mut shard_digests = Vec::with_capacity(shards.len());
+    let mut total_changed_bytes: u64 = 0;
+
+    for shard in shards {
+        verify_shard_integrity(shard)?;
+        let sz = shard
+            .idx_concat
+            .len()
+            .saturating_mul(4)
+            .saturating_add(shard.val_bytes.len());
+        byte_sizes.push(sz);
+        shard_digests.push(shard.blake3_hex.clone());
+        total_changed_bytes = total_changed_bytes.saturating_add(shard.val_bytes.len() as u64);
+    }
+
+    let bucket_indices = two_bucket_pack_sizes(&byte_sizes, max_bucket_bytes)?;
+    let digest_payload = SparseBundleDigestPayload {
+        schema: SPARSE_DELTA_BUNDLE_SCHEMA,
+        shard_digests: &shard_digests,
+        total_changed_bytes,
+        shards,
+    };
+    let bundle_digest_hex = blake3_hex(&serde_json::to_vec(&digest_payload)?);
+    let bundle = SparseDeltaBundle {
+        schema: SPARSE_DELTA_BUNDLE_SCHEMA.to_string(),
+        max_bucket_bytes,
+        bucket_indices,
+        shard_digests,
+        total_changed_bytes,
+        bundle_digest_hex,
+        shards: shards.to_vec(),
+    };
+
+    if let Some(parent) = out_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(out_path, serde_json::to_string_pretty(&bundle)? + "\n")?;
+    Ok(bundle)
+}
+
+/// Load a `SparseDeltaBundle` JSON file and verify all per-shard and bundle-level BLAKE3 digests.
+pub fn read_and_verify_sparse_delta_bundle(path: &Path) -> Result<SparseDeltaBundle, DurerError> {
+    if !path.is_file() {
+        return Err(DurerError::NotFound(format!(
+            "Sparse delta bundle not found: {}",
+            path.display()
+        )));
+    }
+    let raw = fs::read_to_string(path)?;
+    let bundle: SparseDeltaBundle = serde_json::from_str(&raw)?;
+    if bundle.schema != SPARSE_DELTA_BUNDLE_SCHEMA {
+        return Err(DurerError::InvalidInput(format!(
+            "Unsupported sparse delta bundle schema '{}'",
+            bundle.schema
+        )));
+    }
+    if bundle.shards.is_empty() {
+        return Err(DurerError::InvalidDigest(
+            "Sparse delta bundle contains no shards".to_string(),
+        ));
+    }
+
+    let mut computed_digests = Vec::with_capacity(bundle.shards.len());
+    let mut computed_changed_bytes: u64 = 0;
+    for shard in &bundle.shards {
+        verify_shard_integrity(shard)?;
+        computed_digests.push(shard.blake3_hex.clone());
+        computed_changed_bytes =
+            computed_changed_bytes.saturating_add(shard.val_bytes.len() as u64);
+    }
+
+    if computed_digests != bundle.shard_digests {
+        return Err(DurerError::InvalidDigest(
+            "Sparse delta bundle shard_digests mismatch".to_string(),
+        ));
+    }
+    if computed_changed_bytes != bundle.total_changed_bytes {
+        return Err(DurerError::InvalidDigest(format!(
+            "Sparse delta bundle total_changed_bytes {} != computed {}",
+            bundle.total_changed_bytes, computed_changed_bytes
+        )));
+    }
+    let digest_payload = SparseBundleDigestPayload {
+        schema: &bundle.schema,
+        shard_digests: &bundle.shard_digests,
+        total_changed_bytes: bundle.total_changed_bytes,
+        shards: &bundle.shards,
+    };
+    let expected_bundle_digest = blake3_hex(&serde_json::to_vec(&digest_payload)?);
+    if expected_bundle_digest != bundle.bundle_digest_hex {
+        return Err(DurerError::InvalidDigest(format!(
+            "Sparse delta bundle BLAKE3 mismatch: expected {}, got {}",
+            bundle.bundle_digest_hex, expected_bundle_digest
+        )));
+    }
+    Ok(bundle)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,5 +739,31 @@ mod tests {
 
         let buckets = two_bucket_pack_sizes(&[60, 50, 40, 20], 100).unwrap();
         assert_eq!(buckets, vec![vec![0], vec![1, 2], vec![3]]);
+    }
+
+    #[test]
+    fn sparse_delta_bundle_roundtrip_and_tamper_detection() {
+        let dir = tempdir().unwrap();
+        let base = vec![0u8; 32];
+        let mut updated = base.clone();
+        updated[8..12].copy_from_slice(&2.25f32.to_le_bytes());
+
+        let delta = compute_shard_delta_raw("w0", &[8], "float32", 4, &base, &updated).unwrap();
+        let bundle_path = dir.path().join("delta_bundle.json");
+        let bundle = write_sparse_delta_bundle(&[delta], 1024, &bundle_path).unwrap();
+        assert_eq!(bundle.total_changed_bytes, 4);
+
+        let verified = read_and_verify_sparse_delta_bundle(&bundle_path).unwrap();
+        assert_eq!(verified.bundle_digest_hex, bundle.bundle_digest_hex);
+
+        // Tamper bundle digest -> must fail closed.
+        let mut raw_val: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&bundle_path).unwrap()).unwrap();
+        raw_val["bundle_digest_hex"] = serde_json::json!("f".repeat(64));
+        fs::write(&bundle_path, serde_json::to_string(&raw_val).unwrap()).unwrap();
+        assert!(matches!(
+            read_and_verify_sparse_delta_bundle(&bundle_path),
+            Err(DurerError::InvalidDigest(_))
+        ));
     }
 }

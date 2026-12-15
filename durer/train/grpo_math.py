@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
+
+from durer import _native
 
 
 def group_advantages(rewards: np.ndarray, eps: float = 1e-6) -> np.ndarray:
@@ -60,3 +64,27 @@ def k3_kl(logp_policy: np.ndarray, logp_ref: np.ndarray) -> np.ndarray:
         raise ValueError(f"Expected matching shapes, got {lp_pol.shape} and {lp_ref.shape}")
     r = lp_ref - lp_pol
     return (np.exp(r) - r - 1.0).astype(np.float64)
+
+
+def off_policy_sequence_mask(
+    logp_policy: Sequence[Sequence[float]],
+    logp_rollout: Sequence[Sequence[float]],
+    *,
+    max_seq_kl: float = 0.5,
+    clip_low: float = 0.8,
+    clip_high: float = 1.28,
+) -> dict[str, Any]:
+    """Compute sequence-level k3 KL masking and DAPO clipped IS weights via Rust `_native`."""
+    pol_list = [[float(v) for v in seq] for seq in logp_policy]
+    roll_list = [[float(v) for v in seq] for seq in logp_rollout]
+    return dict(
+        json.loads(
+            _native.compute_off_policy_kl_mask_json(
+                pol_list,
+                roll_list,
+                float(max_seq_kl),
+                float(clip_low),
+                float(clip_high),
+            )
+        )
+    )

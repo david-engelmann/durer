@@ -57,6 +57,11 @@ THEOREMS = (
     "DurerVerify.AnytimeEValue.convex_mixture_evalue_le_one",
     "DurerVerify.AnytimeEValue.ville_markov_tail_bound",
     "DurerVerify.AnytimeEValue.eproduct_nonneg",
+    "DurerVerify.OffPolicyMasking.batch_concurrency_shutoff",
+    "DurerVerify.OffPolicyMasking.spec_draft_depth_le_three",
+    "DurerVerify.OffPolicyMasking.clipped_is_ratio_bounded",
+    "DurerVerify.OffPolicyMasking.off_policy_mask_zeros_stale",
+    "DurerVerify.OffPolicyMasking.clipped_dapo_positive",
 )
 
 SOLUTION_THEOREMS = (
