@@ -11,7 +11,7 @@ description = "Native Rust async MCP JSON-RPC 2.0 and Ring-0 pinned OpenAI-compa
 [dependencies]
 axum = "0.8"
 clap = { version = "4.6", features = ["derive"] }
-durer = { version = "0.5.0", path = "../durer" }
+durer = { version = "1.0.0", path = "../durer" }
 reqwest = { version = "0.13", default-features = false, features = ["json", "http2"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
