@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+### Added
+- **Multi-Round Anytime E-Value Gating & Anti-MAD Frontier Curriculum (`PR-033`, `PR-034`, `PR-035`)**: Added Rust mixture-betting martingale e-value gating (`SequentialEProcess`, `paired_e_value`, `durer-cli evalue`), zero-`sorry` `formal_lean/DurerVerify/AnytimeEValue.lean` (`single_step_supermartingale`, `ville_markov_tail_bound`), Rust `curriculum.rs` enforcing the immutable `25%` human anchor floor (`ADR-0005`), execution-verified offline SQL/Python `AZR` (`deduction`/`abduction`/`induction`) synthesis in `durer/tasks/azr_synth.py`, and hybrid `z_score` / `anytime_evalue` gating in `durer loop` with `configs/loop_multiround_v06_0_6b.yaml`.
+- **`verl` FSDP2 Sparse Transport & `τ₅` Speculative Co-Evolution (`PR-036`, `PR-037`)**: Added BLAKE3-sealed `SparseDeltaBundle` compression/verification in Rust (`sync_core.rs`, `durer-cli sparse-diff`, `commit_sparse_delta_to_commitd`), `[project.entry-points."vllm.general_plugins"]` for `DurerLoRAReceiptResolver`, Rust `spec_governor.rs` (batch-32 speculative shutoff, `k <= 3`, DAPO Clip-Higher off-policy KL sequence masking), zero-`sorry` `OffPolicyMasking.lean`, and PyTorch `Eagle31DraftHead` TTT co-evolution (`durer/train/spec_coeval.py`).
+- **White-Box Mechanistic Safety & Stackelberg PVG Red-Teaming (`PR-038`)**: Added Rust `mech_safety.rs` (reparameterization-invariant Fisher-Rao `IGS`, bootstrapped `EAP-IG` `>= 98%` CPR check, `Delta-Crosscoder` + `MNEME` shrinkage/decoupling filter, Stackelberg PVG sneaky-prover red-team evaluation, and signed `durer-mech-eval-v1` external witness verification for `schlieren` interop), PyTorch `BatchTopK` `Delta-Crosscoder` + 5-step bootstrapped `EAP-IG` (`durer/train/mech_audit_torch.py`), and zero-`sorry` `MechanisticSafety.lean`.
+- **Paranoid Multi-Kernel Replay, `Goedel-Prover-V2` & `τ₄` Sleep Consolidation (`PR-039`, `PR-040`)**: Added Rust `--paranoid` multi-kernel replay (`evaluate_paranoid_replay`) + signed `durer-lean-paranoid-v1` external attestations (`paraproof` interop, `durer-cli verify-paranoid`, `Ring1AdapterAuditor`), `GoedelProverV2OpenAIBackend` (`</think>` stripping + compiler-error MCTS repair) with `Loogle` drift remapping, Rust `sleep_consolidation.rs` (`evaluate_sleep_trigger` at 60% null-space deflation, strict `ADR-0005` `route_memory_payload` barring episodic baking, `durer-cli route-memory`, `compute_ipo_preference_loss`), PyTorch `SOAPOptimizer` + `run_prompt_pursuit_step` (`durer/train/sleep_torch.py`), and zero-`sorry` `SleepConsolidation.lean` (expanding the Lean 4.36.0 suite to **14 modules / 55 theorems**).
+- **SLSA Provenance & Frozen `v1.0` ABI Suite (`PR-041`)**: Added `actions/attest-build-provenance` SLSA attestations across Python wheels/sdists, Ring-0 binary tarballs, and GHCR container images in `.github/workflows/release.yml`, published [`docs/ABI_V1.md`](docs/ABI_V1.md), and enforced frozen Rust/PyO3/`Task`/workflow contracts in `daemon/durer/tests/abi_v1.rs` and `tests/test_v10_abi_freeze.py`.
+
 ## [0.5.0] - 2026-12-14
 
 ### Changed
@@ -103,7 +112,10 @@ First public **alpha** release. See the README "Project Status" section for what
 - `tests/test_spec_traceability.py::test_zero_external_ide_files_in_repo` now walks with `os.walk` pruning `.venv`, `.lake`, `runs`, `data`, `models`, and build artifacts so pip-installed `.agents/` inside `.venv` do not cause false positives.
 - `durer/adapters/edge_rail.py::create_edge_app` now returns `EdgeASGIApp` directly to avoid FastAPI future-annotation HTTP `422` validation mismatches.
 
-[Unreleased]: https://github.com/david-engelmann/durer/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/david-engelmann/durer/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/david-engelmann/durer/compare/v0.5.0...v1.0.0
+[0.5.0]: https://github.com/david-engelmann/durer/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/david-engelmann/durer/compare/v0.1.2...v0.4.0
 [0.1.2]: https://github.com/david-engelmann/durer/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/david-engelmann/durer/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/david-engelmann/durer/releases/tag/v0.1.0

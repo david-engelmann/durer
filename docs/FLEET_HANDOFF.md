@@ -1,11 +1,11 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-14T02:16:00Z"
+updated_utc: "2026-12-15T06:00:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "v0.1.2 Release: ASCII Durer Naming, Promoted 3-Seed text2sql RFT, Lean CI, Visual Architecture & OIDC Publishing"
+current_phase: "v1.0.0 Audited Release Readiness on main (PR-001..PR-041 excluding bare-metal GPU PR-003)"
 completed_prs:
   - PR-001
   - PR-002
@@ -28,12 +28,31 @@ completed_prs:
   - PR-020
   - PR-021
   - PR-022
+  - PR-023
+  - PR-024
+  - PR-025
+  - PR-026
+  - PR-027
+  - PR-028
+  - PR-029
+  - PR-030
+  - PR-031
+  - PR-032
+  - PR-033
+  - PR-034
+  - PR-035
+  - PR-036
+  - PR-037
+  - PR-038
+  - PR-039
+  - PR-040
+  - PR-041
 remaining_ops_prs:
   - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh; Colab L4 host is kernel 6.6.159+ without vllm)
 ci_status: "green on main"
 published_versions:
-  crates_io: "0.1.2 (durer, durer-commitd, durer-sandbox) via zero-secret OIDC Trusted Publishing"
-  pypi: "0.1.2 (durer) via zero-secret OIDC Trusted Publishing"
+  crates_io: "0.5.0 (durer, durer-commitd, durer-sandbox) via zero-secret OIDC Trusted Publishing; 1.0.0 staged on main awaiting tag sign-off"
+  pypi: "0.5.0 (durer) via zero-secret OIDC Trusted Publishing; 1.0.0 staged on main awaiting tag sign-off"
 release_notes: "Zero-secret OIDC Trusted Publishing is configured for both PyPI (GitHub environment `pypi`, `pypa/gh-action-pypi-publish`) and crates.io (`durer`, `durer-commitd`, `durer-sandbox`; GitHub environment `crates`, `rust-lang/crates-io-auth-action`). release.yml is idempotent (skips already-published versions)."
 ---
 
@@ -92,17 +111,18 @@ python3 -m build --no-isolation --outdir /tmp/durer-dist && rm -rf /tmp/durer-di
 
 ---
 
-## 4. Module Map (`v0.5.0`)
+## 4. Module Map (`v1.0.0`)
 
 - **Rust Control Plane & PyO3 Core (`daemon/`)**:
-  - `daemon/durer`: `arch_registry.rs`, `attestation.rs`, `edge_protocol.rs`, `error.rs`, `loop_core.rs`, `merkle.rs`, `protocol.rs`, `report.rs`, `rpc_client.rs`, `self_hpo.rs`, `splits.rs`, `static_gate.rs`, `stats.rs`, `sync_core.rs`, `tasks_eval.rs`, `witness.rs`, plus integration test `tests/e2e_core.rs`.
+  - `daemon/durer`: `arch_registry.rs`, `attestation.rs`, `curriculum.rs`, `edge_protocol.rs`, `error.rs`, `loop_core.rs`, `mech_safety.rs`, `merkle.rs`, `protocol.rs`, `report.rs`, `rpc_client.rs`, `self_hpo.rs`, `sleep_consolidation.rs`, `spec_governor.rs`, `splits.rs`, `static_gate.rs`, `stats.rs`, `sync_core.rs`, `tasks_eval.rs`, `witness.rs`, plus integration tests `tests/{e2e_core,abi_v1}.rs`.
   - `daemon/durer-commitd` (`peercred.rs`, `vllm_tx.rs`, `mock_vllm.rs`, `server.rs`), `daemon/durer-sandbox` (`landlock.rs`, `seccomp.rs`, `cgroup.rs`, `runner.rs`), `daemon/durer-edge` (`src/lib.rs`, `tests/edge_gateway.rs`), `daemon/durer-cli` (`src/main.rs`, `tests/cli_integration.rs`), `daemon/durer-py` (PyO3 `abi3-py311` `durer._native` extension).
-- **Lean 4.36.0 Formal Suite (`formal_lean/`)**: `DurerVerify/{Challenge,ModularLipschitz,NullSpaceFP32,FastPathKL,CoDeLoRA,MuonOGD,StiefelLanding,PVGStackelberg,MultiLayerLipschitz,TinyLoRASubspace}.lean`, `deploy/docker/Dockerfile.lean4`, `durer/prover_agent/{static_gate,lsp_mcp_loogle,pantograph_mcts,witness_signer,lean_env}.py`.
+- **Lean 4.36.0 Formal Suite (`formal_lean/`)**: `DurerVerify/{Challenge,ModularLipschitz,NullSpaceFP32,FastPathKL,CoDeLoRA,MuonOGD,StiefelLanding,PVGStackelberg,MultiLayerLipschitz,TinyLoRASubspace,AnytimeEValue,OffPolicyMasking,MechanisticSafety,SleepConsolidation}.lean` (14 modules / 55 zero-`sorry` theorems), `deploy/docker/Dockerfile.lean4`, `durer/prover_agent/{static_gate,lsp_mcp_loogle,pantograph_mcts,witness_signer,lean_env}.py`.
 - **Thin Python Delegates & PyTorch/Task Layer (`durer/`)**:
   - `durer/sync_plugins/{adapter_attestation,verl_delta_sharded,vllm_lora_receipt_resolver}.py`, `durer/adapters/edge_rail.py`, `durer/arch_registry/registry.py`, `durer/cli.py`.
-  - `durer/tasks/`: `Task` protocol & registry (`base.py`, `gsm8k.py`, `text2sql.py`, `code_pytest.py`, `arithmetic.py`, `jsonl_task.py`).
-  - `durer/train/`: `device.py`, `splits.py`, `power.py`, `kl.py`, `grpo_math.py`, `tinylora_torch.py`, `eval_gsm8k.py`, `grpo.py`, `manifold_torch.py`, `continual_torch.py`, `mech_audit_torch.py`, `rollout_backend.py`, `select_checkpoint.py`, `gate.py`, `certificate.py`, `multiseed.py`.
+  - `durer/tasks/`: `Task` protocol & registry (`base.py`, `gsm8k.py`, `text2sql.py`, `code_pytest.py`, `arithmetic.py`, `jsonl_task.py`, `azr_synth.py`).
+  - `durer/train/`: `device.py`, `splits.py`, `power.py`, `kl.py`, `grpo_math.py`, `tinylora_torch.py`, `eval_gsm8k.py`, `grpo.py`, `manifold_torch.py`, `continual_torch.py`, `mech_audit_torch.py`, `spec_coeval.py`, `sleep_torch.py`, `rollout_backend.py`, `select_checkpoint.py`, `gate.py`, `certificate.py`, `multiseed.py`.
   - `durer/loop/`: `LoopLedger` (`state.py`), `SelfHPOController` (`self_hpo.py`), `Ring1AdapterAuditor` (`witness.py`), `generate_html_report` (`report.py`), `run_loop` (`runner.py`).
+- **Frozen `v1.0` ABI & Sister-Repo Interop**: [`docs/ABI_V1.md`](ABI_V1.md) (`mintmark`, `schlieren`, `paraproof`).
 - **Deployment Isolation (`deploy/`)**: `deploy/docker/{Dockerfile.ring0,Dockerfile.python,Dockerfile.lean4,seccomp-ring3.json,docker-compose.yml}`, `deploy/k8s/{kustomization,namespaces,runtime-classes,network-policies,workloads}.yaml`.
 
 ---
