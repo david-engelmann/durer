@@ -109,7 +109,7 @@ jobs:
           pip install -e ".[dev,train]"
       - name: Run training unit tests without skips
         run: |
-          pytest -v -p no:cacheprovider -rs --junitxml=train-junit.xml tests/test_train_pure.py tests/test_train_torch.py tests/test_manifold_torch.py tests/test_continual_torch.py tests/test_mech_audit_torch.py tests/test_spec_coeval_torch.py tests/test_mech_safety_torch.py
+          pytest -v -p no:cacheprovider -rs --junitxml=train-junit.xml tests/test_train_pure.py tests/test_train_torch.py tests/test_manifold_torch.py tests/test_continual_torch.py tests/test_mech_audit_torch.py tests/test_spec_coeval_torch.py tests/test_mech_safety_torch.py tests/test_sleep_torch.py
           python3 -c "import xml.etree.ElementTree as ET; root = ET.parse('train-junit.xml').getroot(); suites = [root] if root.tag == 'testsuite' else list(root.findall('testsuite')); tests = sum(int(s.attrib['tests']) for s in suites); skipped = sum(int(s.attrib['skipped']) for s in suites); print(f'train tests={tests} skipped={skipped}'); assert tests > 0 and skipped == 0, f'Expected zero skipped tests, got {skipped}'"
 
   supply-chain:

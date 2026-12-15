@@ -3,24 +3,26 @@ use std::path::Path;
 
 use durer::{
     AIDE85Bandit, CommitEnvelopeCert, DurerError, FailureMemoryGate, GSMEArchive, GSMECell,
-    LoopLedger, MatrixF32, PromotionDecision, SparseShardDeltaRaw, Timescale, all_model_specs,
-    apply_shard_delta_raw, assert_no_split_leakage, audit_comparator_config, audit_solution_source,
-    azr_proposer_reward, blake3_hex, build_adapter_attestation, build_split_manifest,
-    canonical_commit_message, canonical_receipt_message, combine_multiseed_decisions,
-    commit_adapter_to_commitd_sync, compute_fisher_rao_igs, compute_off_policy_kl_mask,
-    compute_shard_delta_raw, default_candidate_patches, discordant_rate_from_regression,
-    evaluate_certificate_envelope, evaluate_eap_ig_circuit_preservation, evaluate_frontier_stats,
-    evaluate_pvg_redteam, evaluate_speculative_governor, exact_mcnemar_pvalue,
-    export_portable_skill_md, extract_completion_answer, extract_reference_answer, final_info,
-    generate_html_report, generate_solution_lean, get_model_spec, handle_mcp_jsonrpc_value,
-    hash_adapter_directory, is_gsm8k_correct, is_loopback_host, is_origin_allowed,
-    min_detectable_effect, mix_curriculum_provenance, normalize_number, paired_e_value,
-    paired_z_score, power_report, promotion_decision_from_jsonl, promotion_decision_from_pairs,
-    query_commitd_head_sync, rank_delta_crosscoder_latents, ratify_harness_promotion,
-    ratify_meta_editor_ignition, read_and_verify_sparse_delta_bundle, required_n,
-    resolve_cas_lora_receipt, select_checkpoint, sequential_e_process, sha256_hex,
-    two_bucket_pack_sizes, unix_rpc_call, validate_apache2_license, validate_evolve_blocks,
-    verify_adapter_directory_receipt, verify_commit_envelope_numerics,
+    KernelCheckOutcome, LoopLedger, MatrixF32, PromotionDecision, SparseShardDeltaRaw, Timescale,
+    all_model_specs, apply_shard_delta_raw, assert_no_split_leakage, audit_comparator_config,
+    audit_solution_source, azr_proposer_reward, blake3_hex, build_adapter_attestation,
+    build_split_manifest, canonical_commit_message, canonical_receipt_message,
+    combine_multiseed_decisions, commit_adapter_to_commitd_sync, compute_fisher_rao_igs,
+    compute_ipo_preference_loss, compute_off_policy_kl_mask, compute_shard_delta_raw,
+    default_candidate_patches, discordant_rate_from_regression, evaluate_certificate_envelope,
+    evaluate_eap_ig_circuit_preservation, evaluate_frontier_stats, evaluate_paranoid_replay,
+    evaluate_pvg_redteam, evaluate_sleep_trigger, evaluate_speculative_governor,
+    exact_mcnemar_pvalue, export_portable_skill_md, extract_completion_answer,
+    extract_reference_answer, final_info, generate_html_report, generate_solution_lean,
+    get_model_spec, handle_mcp_jsonrpc_value, hash_adapter_directory, is_gsm8k_correct,
+    is_loopback_host, is_origin_allowed, min_detectable_effect, mix_curriculum_provenance,
+    normalize_number, paired_e_value, paired_z_score, power_report, promotion_decision_from_jsonl,
+    promotion_decision_from_pairs, query_commitd_head_sync, rank_delta_crosscoder_latents,
+    ratify_harness_promotion, ratify_meta_editor_ignition, read_and_verify_sparse_delta_bundle,
+    required_n, resolve_cas_lora_receipt, route_memory_payload, select_checkpoint,
+    sequential_e_process, sha256_hex, two_bucket_pack_sizes, unix_rpc_call,
+    validate_apache2_license, validate_evolve_blocks, verify_adapter_directory_receipt,
+    verify_commit_envelope_numerics, verify_external_lean_attestation,
     verify_external_mech_attestation, verify_lossless_rejection_sampling,
     verify_merkle_inclusion_hex, write_sparse_delta_bundle,
 };
@@ -889,6 +891,78 @@ fn py_verify_external_mech_attestation_json(path_or_json: &str) -> PyResult<Stri
 }
 
 #[pyfunction]
+#[pyo3(name = "evaluate_paranoid_replay_json", signature = (outcomes_json, required_kernels=None, axioms_used=None, negative_canary_rejected=true))]
+fn py_evaluate_paranoid_replay_json(
+    outcomes_json: &str,
+    required_kernels: Option<Vec<String>>,
+    axioms_used: Option<Vec<String>>,
+    negative_canary_rejected: bool,
+) -> PyResult<String> {
+    let outcomes: Vec<KernelCheckOutcome> =
+        serde_json::from_str(outcomes_json).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let req_vec = required_kernels.unwrap_or_default();
+    let req_refs: Vec<&str> = req_vec.iter().map(String::as_str).collect();
+    let ax_vec = axioms_used.unwrap_or_default();
+    let ax_refs: Vec<&str> = ax_vec.iter().map(String::as_str).collect();
+    let rep = evaluate_paranoid_replay(&outcomes, &req_refs, &ax_refs, negative_canary_rejected)
+        .map_err(map_err)?;
+    serde_json::to_string(&rep).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "verify_external_lean_attestation_json")]
+fn py_verify_external_lean_attestation_json(path_or_json: &str) -> PyResult<String> {
+    let att = verify_external_lean_attestation(path_or_json).map_err(map_err)?;
+    serde_json::to_string(&att).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "evaluate_sleep_trigger_json", signature = (protected_rank, total_ffn_dim, wise_shards_used=0, max_wise_shards=6, steps_since_sleep=0, max_cycle_steps=200, deflation_threshold=0.60))]
+#[allow(clippy::too_many_arguments)]
+fn py_evaluate_sleep_trigger_json(
+    protected_rank: usize,
+    total_ffn_dim: usize,
+    wise_shards_used: usize,
+    max_wise_shards: usize,
+    steps_since_sleep: usize,
+    max_cycle_steps: usize,
+    deflation_threshold: f64,
+) -> PyResult<String> {
+    let dec = evaluate_sleep_trigger(
+        protected_rank,
+        total_ffn_dim,
+        wise_shards_used,
+        max_wise_shards,
+        steps_since_sleep,
+        max_cycle_steps,
+        deflation_threshold,
+    )
+    .map_err(map_err)?;
+    serde_json::to_string(&dec).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "route_memory_payload_json")]
+fn py_route_memory_payload_json(payload_kind: &str) -> PyResult<String> {
+    let dec = route_memory_payload(payload_kind).map_err(map_err)?;
+    serde_json::to_string(&dec).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+#[pyo3(name = "compute_ipo_preference_loss_json", signature = (logp_win, logp_lose, ref_logp_win, ref_logp_lose, beta=0.1))]
+fn py_compute_ipo_preference_loss_json(
+    logp_win: f64,
+    logp_lose: f64,
+    ref_logp_win: f64,
+    ref_logp_lose: f64,
+    beta: f64,
+) -> PyResult<String> {
+    let rep = compute_ipo_preference_loss(logp_win, logp_lose, ref_logp_win, ref_logp_lose, beta)
+        .map_err(map_err)?;
+    serde_json::to_string(&rep).map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
 #[pyo3(name = "unix_rpc_call_json")]
 fn py_unix_rpc_call_json(
     py: Python<'_>,
@@ -1269,6 +1343,14 @@ fn _native(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
         py_verify_external_mech_attestation_json,
         m
     )?)?;
+    m.add_function(wrap_pyfunction!(py_evaluate_paranoid_replay_json, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        py_verify_external_lean_attestation_json,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(py_evaluate_sleep_trigger_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_route_memory_payload_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_compute_ipo_preference_loss_json, m)?)?;
     m.add_class::<PyAIDE85Bandit>()?;
     m.add_class::<PyFailureMemoryGate>()?;
     m.add_class::<PyGSMEArchive>()?;

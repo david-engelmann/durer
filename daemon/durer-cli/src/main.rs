@@ -11,9 +11,9 @@ use durer::{
     build_selection_report, build_split_manifest, combine_multiseed_decisions,
     compute_shard_delta_raw, enforce_keyfile_permissions, export_portable_skill_md,
     generate_html_report, generate_solution_lean, get_model_spec, is_gsm8k_correct, paired_e_value,
-    power_report, promotion_decision_from_jsonl, read_frame, sign_adapter_witness,
-    verify_adapter_directory_receipt, verify_merkle_inclusion_hex, write_frame,
-    write_sparse_delta_bundle, write_split_manifest,
+    power_report, promotion_decision_from_jsonl, read_frame, route_memory_payload,
+    sign_adapter_witness, verify_adapter_directory_receipt, verify_external_lean_attestation,
+    verify_merkle_inclusion_hex, write_frame, write_sparse_delta_bundle, write_split_manifest,
 };
 use durer_edge::{EdgeConfig, EdgeState, query_commitd_head, run_mcp_stdio, serve_http};
 use ed25519_dalek::SigningKey;
@@ -251,6 +251,16 @@ enum Commands {
         expected_root_hex: String,
         #[arg(long, value_delimiter = ',')]
         audit_path_hex: Vec<String>,
+    },
+    /// Verify an external `durer-lean-paranoid-v1` attestation fail-closed (`paraproof` interop).
+    VerifyParanoid {
+        #[arg(long)]
+        attestation: PathBuf,
+    },
+    /// Enforce ADR-0005 parametric-vs-CAS-retrieval routing for a memory payload kind.
+    RouteMemory {
+        #[arg(long)]
+        kind: String,
     },
     /// Compute and package a bit-exact SparseDeltaBundle over two raw tensor shard files.
     SparseDiff {
@@ -696,6 +706,14 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
                     "Merkle inclusion proof verification failed".to_string(),
                 ));
             }
+        }
+        Commands::VerifyParanoid { attestation } => {
+            let att = verify_external_lean_attestation(&attestation.to_string_lossy())?;
+            println!("{}", serde_json::to_string_pretty(&att)?);
+        }
+        Commands::RouteMemory { kind } => {
+            let dec = route_memory_payload(&kind)?;
+            println!("{}", serde_json::to_string_pretty(&dec)?);
         }
         Commands::SparseDiff {
             base,

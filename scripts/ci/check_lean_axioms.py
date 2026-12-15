@@ -67,6 +67,11 @@ THEOREMS = (
     "DurerVerify.MechanisticSafety.igs_reparam_invariant",
     "DurerVerify.MechanisticSafety.delta_norm_in_unit_interval",
     "DurerVerify.MechanisticSafety.cpr_preservation_monotone",
+    "DurerVerify.SleepConsolidation.sleep_reset_restores_cycle_budget",
+    "DurerVerify.SleepConsolidation.ipo_loss_nonneg",
+    "DurerVerify.SleepConsolidation.ipo_zero_at_optimal_margin",
+    "DurerVerify.SleepConsolidation.episodic_never_baked_parametrically",
+    "DurerVerify.SleepConsolidation.deflation_ratio_monotone",
 )
 
 SOLUTION_THEOREMS = (
