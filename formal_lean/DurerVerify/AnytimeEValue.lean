@@ -52,10 +52,9 @@ theorem ville_markov_tail_bound {n : ℕ} (w e : Fin n → ℝ) (alpha : ℝ)
   have hpoint :
       ∀ i : Fin n, (if 1 / alpha ≤ e i then w i else 0) * (1 / alpha) ≤ w i * e i := by
     intro i
-    by_cases h : 1 / alpha ≤ e i
-    · simp [h]
-      exact mul_le_mul_of_nonneg_left h (hw i)
-    · simp [h]
+    split_ifs with h
+    · exact mul_le_mul_of_nonneg_left h (hw i)
+    · rw [zero_mul]
       exact mul_nonneg (hw i) (he i)
   have hsum_mul :
       (∑ i : Fin n, if 1 / alpha ≤ e i then w i else 0) * (1 / alpha) ≤
