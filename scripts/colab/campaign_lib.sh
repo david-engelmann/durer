@@ -1,21 +1,35 @@
 #!/usr/bin/env bash
-# Shared helpers for the unattended Colab queues (campaign.sh, campaign_drift.sh).
+# Shared helpers for the unattended Colab queues (campaign.sh, campaign_drift.sh,
+# campaign_push.sh).
 # The caller sets RUNS, STATE, LOCAL and JOB before sourcing this file.
 
 note() { echo "$(date -u '+%F %H:%M') $*" | tee -a "$STATE/STATUS.txt"; }
 
 # step NAME COMMAND...: skip if done, else run it, and once more if it fails.
+# A step that runs longer than STEP_TIMEOUT (default 4h) is killed and not retried, so a
+# hung step cannot burn GPU time until Colab's 24-hour limit. `timeout` cannot run shell
+# functions, so a step given a function runs without the limit.
 step() {
-  local name="$1" start try
+  local name="$1" start try status limit="${STEP_TIMEOUT:-4h}"
   shift
   [ -f "$STATE/$name.done" ] && return 0
+  local run=("$@")
+  if ! declare -F "$1" >/dev/null; then
+    run=(timeout --kill-after=5m "$limit" "$@")
+  fi
   start=$SECONDS
   for try in 1 2; do
     note "START $name (try $try)"
-    if "$@" 2>&1 | tee -a "$STATE/$name.log"; then
+    "${run[@]}" 2>&1 | tee -a "$STATE/$name.log"
+    status=${PIPESTATUS[0]}
+    if [ "$status" -eq 0 ]; then
       touch "$STATE/$name.done"
       note "DONE  $name ($(((SECONDS - start) / 60)) min)"
       return 0
+    fi
+    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+      note "TIMEOUT $name after $limit; not retried"
+      break
     fi
   done
   note "FAIL  $name (see $(basename "$STATE")/$name.log)"
@@ -53,6 +67,7 @@ preflight_or_exit() {
   note "START preflight"
   if ! preflight 2>&1 | tee "$STATE/preflight.log"; then
     note "PREFLIGHT_FAILED (see $(basename "$STATE")/preflight.log). Nothing else was started."
+    "${JOB[@]}" bundle && cp "$LOCAL/durer-results.zip" "$RUNS/durer-results.zip"
     exit 1
   fi
   note "PREFLIGHT_OK. The long run is starting; it is safe to leave it alone."

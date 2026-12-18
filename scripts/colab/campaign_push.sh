@@ -23,14 +23,12 @@ rm -f "$LOCAL/campaign_finished"
 # shellcheck source=scripts/colab/campaign_lib.sh
 source scripts/colab/campaign_lib.sh
 
-retention() { env "$@" "${JOB[@]}" retention; }
-
 retention_run() {
   local label="$1" dir="$2" seed
   for seed in 0 1; do
     if [ -f "$dir/seed_$seed/ledger.jsonl" ]; then
-      step "retention-$label-s$seed" retention NAME="$label-s$seed" \
-        ADAPTER="$(adapter "$dir/seed_$seed")"
+      step "retention-$label-s$seed" env NAME="$label-s$seed" \
+        ADAPTER="$(adapter "$dir/seed_$seed")" "${JOB[@]}" retention
       for task in gsm8k code_pytest; do
         python -m durer.train.arms evals --control "$RET/base/$task/eval.jsonl" \
           --arm "$RET/$label-s$seed/$task/eval.jsonl" \
@@ -64,9 +62,19 @@ for seed in 0 1; do
     "${JOB[@]}" drift
 done
 
+# Everything below builds on x32. If it did not beat the base on test, stop here and release
+# the GPU rather than spend hours on schedules whose premise just failed.
+if ! python -c "import json,sys; sys.exit(not json.load(open(sys.argv[1]))['beats_control'])" \
+  "$RUNS/loop/confirm/drift_x32/confirm.json" 2>/dev/null; then
+  note "STOP  drift_x32 did not beat the base on slice 6, or its read did not finish. See loop/confirm/drift_x32."
+  wait "$CPU_JOBS"
+  finish
+  exit 0
+fi
+
 # 2. Push past x32 on dev: longer training, then a hotter schedule.
 for arm in drift_x64 drift_hot; do
-  step "exp-$arm" exp "$arm"
+  step "exp-$arm" env EXP="$arm" "${JOB[@]}" exp
   if [ -f "$STATE/exp-$arm.done" ]; then
     python -m durer.train.arms runs --control "$X32" --arm "$RUNS/loop/exp_$arm" \
       --out "$RUNS/loop/exp_$arm/comparison_vs_drift_x32.json" || true
@@ -90,15 +98,16 @@ SCHEDULE="$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['sche
   "$STATE/schedule.json" 2>/dev/null)"
 if [ -n "$SCHEDULE" ]; then
   note "PICK  compounding schedule: $SCHEDULE (campaign-push/schedule.json)"
-  step "compound-$SCHEDULE" env CONFIG="configs/loop_text2sql_compound_$SCHEDULE.yaml" \
+  STEP_TIMEOUT=10h step "compound-$SCHEDULE" env CONFIG="configs/loop_text2sql_compound_$SCHEDULE.yaml" \
     "${JOB[@]}" loop-compound
 else
   note "SKIP  compounding: no schedule qualified (campaign-push/schedule.json)"
 fi
 
 # 4. Voting on top of the trained model, and the same schedule on 1.7B.
-step eval-drift_x32-vote8 eval_dev NAME=drift_x32-vote8 VOTE_N=8 ADAPTER="$(adapter "$X32/seed_1")"
-step exp-ladder_1_7b_x32 exp ladder_1_7b_x32
+step eval-drift_x32-vote8 env NAME=drift_x32-vote8 VOTE_N=8 ADAPTER="$(adapter "$X32/seed_1")" \
+  "${JOB[@]}" eval-dev
+step exp-ladder_1_7b_x32 env EXP=ladder_1_7b_x32 "${JOB[@]}" exp
 
 wait "$CPU_JOBS"
 finish
