@@ -1,0 +1,10 @@
+{
+  "n_rows": 500,
+  "n_pairs": 500,
+  "wins": 24,
+  "losses": 21,
+  "delta_pts": 0.6,
+  "se_pts": 1.341,
+  "z": 0.447,
+  "besides_columns": null
+}

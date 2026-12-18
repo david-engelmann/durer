@@ -182,6 +182,8 @@ Run `tinylora-kl01-cos` was trained and evaluated entirely on Google Colab (`NVI
 
 ## 6. PR-021 / L1: Promoted 3-Seed `text2sql` RFT Results (`Qwen/Qwen3-0.6B`, LoRA `r=8`)
 
+> **Corrected 2026-12-17 (section 9.1):** most of this gain came from test rows that a query ignoring the question can pass. On the 591 clean rows the three seeds gained `+1.18`, `+0.68` and `+0.00` points (mean `+0.62`).
+
 Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `CUDA 13.0`, `torch 2.14.1+cu130`, `torch.bfloat16`) via `bash scripts/colab/run_job.sh loop-text2sql-rft-kl` ([`configs/loop_text2sql_rft_0_6b_kl.yaml`](../../configs/loop_text2sql_rft_0_6b_kl.yaml), commit `cf1b35e`), persisting small gate/certificate summaries under [`docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/`](artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/multiseed_summary.json).
 
 ### 6.1 Configuration & Calibration Rationale
@@ -234,4 +236,131 @@ Key observations:
 1. **End-to-End Pillar Coverage on Real GPU Weights**: Every newly wired stage in [`durer/loop/runner.py`](../../durer/loop/runner.py) — `azr_curriculum`, `MuonOGD`, `hybrid` e-value gating, `code_pytest` cross-task retention, `mech_safety_audit` (SVD + Fisher-Rao `IGS`), `Solution.lean` certificate generation, `spec_governor`, and `sleep_consolidation` (`ADR-0005`) — executed cleanly in a single unattended `durer loop` invocation.
 2. **Verified Sequential E-Value Anti-Piggybacking**: Although Round 1 produced a cumulative sequential e-value of `7.27e7`, resetting `since_promotion_pairs` on promotion ensured Round 2's small `11 / 7` delta (`e = 1.03`, `z = 0.94`) was rejected cleanly instead of falsely riding Round 1's e-value.
 
+---
+
+## 9. Campaign of 2026-12-17: Corrected Scores, Compounding Run and Experiment Arms (Colab L4)
+
+One unattended run of [`scripts/colab/campaign.sh`](../../scripts/colab/campaign.sh) on an NVIDIA L4, 8.6 hours. Small artifacts are in [`artifacts/campaign_2026-12-17/`](artifacts/campaign_2026-12-17/). All 14 steps finished. `teacher` and `ladder_8b` were skipped because they need a 40 GB GPU.
+
+### 9.1 Corrected scores for the published runs
+
+`rescore-vacuous` re-graded the earlier runs' 1,000 test rows. 301 rows can be passed by a query that ignores the question ("vacuous"), and 108 more have a reference answer the Jev audit rejected. The 591 rows left are "clean". Strict grading needs every row of the reference.
+
+| Run | All 1,000 rows | Vacuous rows (301) | Clean rows, strict (591) |
+| :--- | ---: | ---: | ---: |
+| `d1_rft_kl_v2` seed 0 (published) | `+4.00` | `+10.30` | `+1.18` (7 / 0, `z = 2.66`) |
+| `d1_rft_kl_v2` seed 1 (published) | `+4.00` | `+10.63` | `+0.68` (4 / 0, `z = 2.01`) |
+| `d1_rft_kl_v2` seed 2 (published) | `+4.20` | `+11.96` | `+0.00` (5 / 5) |
+| **Published mean** | **`+4.07`** | — | **`+0.62`** (16 / 5 pooled, `z = 2.40`) |
+| `d1_rft_kl` seed 0 (KL `0.0034`) | `+4.30` | `+11.96` | `+1.02` (7 / 1, `z = 2.13`) |
+| `d1_rft` seed 0 (no KL budget, KL `0.079`) | `+7.70` | `+15.61` | **`+4.57`** (38 / 11, `z = 3.91`) |
+| `v03_multiround` round 1 | `+3.30` | `+9.30` | `+0.51` (`z = 0.91`) |
+| `v10_full` round 1 | `+4.00` | `+10.63` | `+0.68` (`z = 1.42`) |
+
+Points are accuracy differences; wins / losses count rows that changed. Gains with extra or reordered columns forgiven are the same within `0.2` points, so no run gained by guessing which columns to show.
+
+- **The published `+4.07` is about `+0.6` on real questions.** About 80% of it came from vacuous rows and 10% from rows with a wrong reference. The old training data likely had the same kinds of rows, where a query that ignores the question earns full reward. `text2sql_heldout` removes both from training and test.
+- **The one large real gain had no drift budget.** `d1_rft` (`lr = 4e-5`, `kl_beta = 0.15`, 30 steps) gained `+4.57` on clean rows at anchor KL `0.079`, 23 times the budget. Its retention was never measured.
+
+### 9.2 The compounding run (PR-047) on the clean pool
+
+[`configs/loop_text2sql_compound_0_6b.yaml`](../../configs/loop_text2sql_compound_0_6b.yaml): `Qwen3-0.6B`, LoRA `r = 8`, `rft`, 16 steps at `lr = 7e-6`, `kl_beta = 2.0`. 2,000 dev rows; every gate reads a fresh 3,500-row slice. Base dev accuracy `0.432`.
+
+| Seed | Round | Dev Δ | Test slice | Test Δ | Wins / Losses | `z` | Anchor KL | Outcome |
+| :--- | :--- | ---: | ---: | ---: | :---: | ---: | ---: | :--- |
+| 0 | 1 | `+0.50` | 0 | `+0.20` | 22 / 15 | `1.15` | `0.00179` | rejected (`z`) |
+| 0 | 2 | `+0.30` | 1 | `+0.20` | 28 / 21 | `1.00` | `0.00219` | rejected (`z`) |
+| 0 | 3 | `+0.55` | 2 | `+0.57` | 34 / 14 | `2.89` | `0.00183` | **promoted**; retention `code_pytest` 14/40 → 14/40 |
+| 1 | 1 | `+0.50` | 3 | `+0.14` | 35 / 30 | `0.62` | `0.00236` | rejected (`z`) |
+| 1 | 2 | `+0.35` | 4 | `+0.17` | 22 / 16 | `0.97` | `0.00159` | rejected (`z`) |
+| 1 | 3 | `+0.70` | 5 | `+0.54` | 32 / 13 | `2.84` | `0.00179` | rejected by retention: `code_pytest` 14/40 → 11/40 |
+
+- **All six test reads (21,000 rows) are positive. Mean `+0.31` points, pooled 173 / 109, `z = 3.81`.** The recipe's gain is real and small.
+- **Nothing compounded.** Rounds 1 and 2 were rejected, so round 3 trained from the base model again. Round 3's promotion is a third try of the same recipe, not a second step.
+- **The retention gate is too small to judge.** `code_pytest` has 40 problems, so three of them flipping is a 7.5-point drop and a veto.
+- **Bug found and fixed:** `multiseed_summary.json` said `promote: true` although seed 1 was vetoed by retention. The pooled verdict now honors each seed's retention, mechanistic-safety, eval-cone and total-drift vetoes, and reports every test read next to the last one (`seed_vetoes`, `all_test_reads` in [`durer/loop/runner.py`](../../durer/loop/runner.py)). The archived Colab file is kept as `multiseed_summary.colab.json`.
+- `MultiRoundEnvelope.lean` type-checked against Mathlib on Colab, with no `sorry`.
+
+### 9.3 Experiment arms (dev only, seeds 0 and 1, paired against round 1 of the control)
+
+| Arm | Gain over base | Δ vs control | Wins / Losses | `z` | Anchor KL | Verdict |
+| :--- | ---: | ---: | :---: | ---: | ---: | :--- |
+| Control (`rft` + KL) | `+0.50` | — | — | — | `0.00191` | — |
+| `rescue` (reference answer where all rollouts fail) | `+0.55` | `+0.05` | 26 / 24 | `0.27` | `0.00186` | no |
+| `frontier` (sample prompts near 50% pass rate) | `+0.35` | `−0.15` | 26 / 32 | `−0.87` | `0.00188` | no |
+| `soft_reward` (fraction of worlds matched) | `+0.45` | `−0.05` | 24 / 26 | `−0.32` | `0.00204` | no |
+| `pass_at_k` | `+0.28` | `−0.23` | 28 / 37 | `−1.15` | `0.00106` | no |
+
+No arm advanced (`delta > 0` and `z ≥ 1.5`), so no test slice was spent. Slices 6–9 are still unread. Each arm differs from the control on fewer than 2% of dev answers: at this KL budget no training change moves the model far enough to matter.
+
+### 9.4 Soups, voting and bigger models (dev, 2,000 rows)
+
+| Model | Dev accuracy | Δ | `z` | Tokens / row |
+| :--- | ---: | ---: | ---: | ---: |
+| `Qwen3-0.6B` base, greedy | `0.432` | — | — | 31 |
+| Control seed 0, greedy | `0.437` | `+0.50` vs base | `1.72` | 31 |
+| Soup of 3 control seeds: plain / TIES / DARE | `0.4375` / `0.435` / `0.4385` | `+0.05` / `−0.20` / `+0.15` vs control seed 0 | `0.19` / `−0.76` / `0.58` | 31 |
+| Base, 8-way execution vote | `0.435` | `+0.30` vs base | `0.54` | 252 |
+| Control seed 0, 8-way vote | `0.447` | `+1.00` vs its greedy | `1.96` | 249 |
+| `pass_at_k` seed 0, 8-way vote | `0.438` | `−0.90` vs control vote | `−1.60` | 250 |
+| `Qwen3-1.7B` base, greedy | `0.6075` | `+17.55` vs 0.6B base | `17.6` | — |
+| `Qwen3-1.7B` + control recipe (3 seeds) | `0.607`, `0.6065`, `0.607` | `−0.05` vs its base | — | — |
+| **`Qwen3-8B` base, greedy** | **`0.6735`** | **`+24.15` vs 0.6B base** | `22.2` | 33 |
+
+- **`0.6B` with 8-way voting does not match `Qwen3-8B`:** `0.447` against `0.6735`, 22.65 points short at 8 times the tokens. PR-057's headline claim is false at this training level.
+- The TIES soup's anchor KL (`0.00449`) is over budget. The DARE soup passes the dev gate against the base (`z = 2.14`) but is no better than one seed.
+- The same recipe moves `1.7B` even less (anchor KL `0.0005–0.0008`).
+
+### 9.5 What this means
+
+The gate, slices and graders now measure honestly, and what they measure is that the incumbent recipe barely moves the model. Across runs, the gain on clean rows tracks the KL spent: about `+0.3` to `+0.6` points at `0.002` nats, `+1.0` at `0.0034`, `+4.6` at `0.079`. The drift budget (`0.003362`, an empirical constant) is the binding constraint, and the next experiments measure what loosening it costs in retention ([`ROADMAP.md`](../ROADMAP.md), PR-077). The `8B` teacher is 24 points ahead on the same rows, which makes distillation the other lever (PR-056).
+
+---
+
+## 10. Campaign of 2026-12-18: Drift Frontier and the `8B` Teacher on an L4 (PR-077, PR-056, PR-078)
+
+One unattended run of [`scripts/colab/campaign_drift.sh`](../../scripts/colab/campaign_drift.sh) on an NVIDIA L4, 4.6 hours, all 15 steps done. Dev rows and retention tasks only: no test slice was read. Artifacts: [`artifacts/campaign_2026-12-18_drift/`](artifacts/campaign_2026-12-18_drift/).
+
+### 10.1 The frontier (dev, 2,000 rows, seeds 0 and 1, base `0.432`)
+
+Each arm is the control recipe with a larger per-round KL budget and a schedule that can spend it. Checkpoint selection takes the last checkpoint under 85% of the budget.
+
+| Arm | Budget (nats) | `lr` / `kl_beta` / steps | Selected step (s0, s1) | Anchor KL | Dev (s0, s1) | Gain over base | Δ vs control | Wins / Losses | `z` |
+| :--- | ---: | :--- | :--- | ---: | :--- | ---: | ---: | :---: | ---: |
+| Control | `0.003362` | `7e-6` / `2.0` / 16 | 16, 16 | `0.0019` | `0.437`, `0.437` | `+0.50` | — | — | — |
+| `drift_x4` | `0.0134` | `1.5e-5` / `1.0` / 24 | 12, 12 | `0.0109` | `0.4345`, `0.443` | `+0.68` | `+0.18` | 36 / 29 | `0.83` |
+| `drift_x16` | `0.0538` | `3e-5` / `0.3` / 30 | 18, 14 | `0.0453` | `0.4475`, `0.458` | `+2.08` | `+1.58` | 130 / 67 | `3.86` |
+| **`drift_x32`** | **`0.1076`** | **`4e-5` / `0.15` / 30** | **30, 30** | **`0.0682`** | **`0.475`, `0.4885`** | **`+4.98`** | **`+4.48`** | **248 / 69** | **`8.03`** |
+| `teacher_l4` (`8B`, `λ = 0.3`) | `0.0538` | as `drift_x16` | 6, 8 | `0.0377` | `0.4395`, `0.448` | `+1.18` | `+0.68` | 86 / 59 | `1.87` |
+
+- **`drift_x32` gains `+5` points on 0.6B, ten times the control.** Its last checkpoint was still the best on both seeds, so the frontier goes further than this. With extra or reordered columns forgiven, its lead over the control is `+3.55` (`z = 6.57`): about a fifth of the gain is learning which columns the dataset expects.
+- **The schedule matters as much as the budget.** `drift_x4` spent 6 times the control's KL for almost nothing, with a strong KL penalty (`kl_beta = 1.0`). `drift_x32` used the weakest penalty and the highest LR and got the most gain per nat of any large arm (`0.073` points per millinat, against `0.046` for `drift_x16`).
+- **The `8B` teacher fits on an L4 but loses.** At the same budget it is `−0.90` points behind `drift_x16` (60 / 96, `z = −2.66`). Reverse KL toward the `8B` spends the drift budget fast: the arm hit the budget at step 6 or 8 of 30. It also took twice the training time (35.7 against 18.2 minutes).
+
+### 10.2 Retention (PR-078 battery)
+
+`gsm8k`: 500 test rows. `code_pytest`: the 40 test rows, which hold 27 distinct problems. Base: `gsm8k 0.580`, `code_pytest 0.35`.
+
+| Adapter | `gsm8k` Δ (s0, s1) | `code_pytest`: distinct problems lost (s0, s1) |
+| :--- | :--- | :--- |
+| Control | `+0.2`, `+1.0` | 0, 0 |
+| `drift_x4` | `0.0`, `+2.6` | 0, 0 |
+| `drift_x16` | `+0.4`, `+0.2` | 1, 0 |
+| `drift_x32` | `+0.4`, `0.0` | 1, 0 |
+| `teacher_l4` | `0.0`, `+0.6` | 1, 1 |
+
+- **No adapter lost anything measurable on `gsm8k`,** including `drift_x32` at 20 times the old budget's KL.
+- **Every `code_pytest` loss is the same problem.** `compare_semver` appears three times in the test split (rows 7, 22 and 37), so one changed answer cost 7.5 points and vetoed a promotion. That is what blocked seed 1 round 3 of the compounding run on 2026-12-17.
+- **Fixed (PR-078):** the retention gate now pairs rows by question and counts a repeated question once. It vetoes only a loss that is both larger than `max_drop` and significant (paired `z ≤ −1.645`), and it takes several tasks; the flagship now checks `gsm8k` (500) and `code_pytest`. Under this rule every adapter above passes.
+
+### 10.3 Decision
+
+PR-077's pre-registered rule is to adopt the largest budget whose retention loss is not significant. By that rule the per-round budget becomes `drift_x32`'s `0.107584` nats, with its schedule. This is Amendment 1 to [`ADR-0011`](../specs/ADR/ADR-0011-per-round-drift-budget.md). It takes effect only if the one test read on slice 6 confirms the gain.
+
+At this budget Pinsker no longer keeps a single round under the `0.205` total-variation cap (`√(0.107584/2) = 0.232`). So the formal bound now rests on measured TV instead of KL:
+- `gate.per_round_tv_cap` caps each round's mean TV from its parent;
+- the cap is checked before the round reads its test slice;
+- `MultiRoundEnvelope.total_tv_le_measured_chain` bounds total drift by the triangle inequality alone.
+
+The compounding rerun uses three rounds at `0.068` each, so its total stays under `0.205`. Measured TV has run far below Pinsker (KL `0.0018` gave TV `0.0063`), so the cap is expected to bind rarely. `campaign-push` measures ×32's TV directly.
 
