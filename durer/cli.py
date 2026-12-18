@@ -176,6 +176,20 @@ def build_parser() -> argparse.ArgumentParser:
     report_parser.add_argument("--run-dir", type=Path, required=True, help="Run or artifact dir")
     report_parser.add_argument("--out", type=Path, default=None, help="Optional output HTML path")
 
+    package_parser = sub.add_parser(
+        "package-adapter",
+        help="Build a shareable folder (adapter, evidence, model card). Uploads nothing",
+    )
+    package_parser.add_argument("--adapter-dir", type=Path, required=True)
+    package_parser.add_argument(
+        "--evidence-dir", type=Path, required=True, help="Folder with promotion.json"
+    )
+    package_parser.add_argument("--name", required=True, help="Model card title")
+    package_parser.add_argument("--out", type=Path, required=True, help="New or empty folder")
+    package_parser.add_argument(
+        "--pubkey", default=None, help="Ring-0 public key; also verifies the finished package"
+    )
+
     init_task_parser = sub.add_parser(
         "init-task",
         help="Scaffold a starter JSONL dataset and loop YAML configuration for a custom task",
@@ -327,6 +341,19 @@ def main(argv: list[str] | None = None) -> int:
 
         html_path = generate_html_report(args.run_dir, out_html=args.out)
         print(json.dumps({"report_html": str(html_path)}, indent=2))
+        return 0
+
+    if args.command == "package-adapter":
+        from durer.publish import build_adapter_package
+
+        try:
+            package = build_adapter_package(
+                args.adapter_dir, args.evidence_dir, args.out, name=args.name, pubkey=args.pubkey
+            )
+        except (ReceiptVerificationError, OSError, ValueError) as exc:
+            print(f"packaging failed: {exc}", file=sys.stderr)
+            return 1
+        print(json.dumps(package, indent=2))
         return 0
 
     if args.command == "init-task":

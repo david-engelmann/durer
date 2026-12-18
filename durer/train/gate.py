@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,18 @@ KL_BUDGET_SOURCE = (
 DEFAULT_KL_BUDGET = 0.003362
 DEFAULT_MIN_N = 30
 DEFAULT_EVALUE_ALPHA = 0.01
+# Five full-budget rounds under the per-round drift policy (ADR-0011):
+# 5 * sqrt(0.003362 / 2) = 5 * 0.041 = 0.205 mean total variation from the base.
+DEFAULT_TOTAL_DRIFT_TV_CAP = 0.205
+
+
+def pinsker_tv_chain_bound(round_kls: list[float]) -> float:
+    """Upper bound on mean TV drift from the base after a chain of re-anchored rounds.
+
+    Pinsker per round plus the triangle inequality over shared anchor contexts:
+    TV(base, round_n) <= sum_r sqrt(KL_r / 2). Proven in `MultiRoundEnvelope.lean`.
+    """
+    return float(sum(math.sqrt(max(k, 0.0) / 2.0) for k in round_kls))
 
 
 def paired_e_value(
@@ -52,6 +65,53 @@ def _load_eval_rows(path: Path) -> dict[int, bool]:
             item = json.loads(line)
             rows[int(item["idx"])] = bool(item["correct"])
     return rows
+
+
+def retention_decision(
+    base_eval_jsonl: str | Path,
+    cand_eval_jsonl: str | Path,
+    *,
+    max_drop: float,
+    z_loss: float = 1.645,
+) -> dict[str, Any]:
+    """Paired retention check on an unrelated task (PR-078).
+
+    Rows pair by question text, and a question that appears more than once counts once:
+    `code_pytest`'s 40 test rows hold 27 distinct problems, so one flipped answer used to
+    count up to three times. The candidate fails only if its loss is larger than
+    `max_drop` *and* significant (one-sided paired `z <= -z_loss`), so a small set cannot
+    veto on noise and a large one still catches a real loss.
+    """
+
+    def rows(path: str | Path) -> dict[str, bool]:
+        out: dict[str, bool] = {}
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                out.setdefault(str(row.get("question", row.get("id"))), bool(row["correct"]))
+        return out
+
+    base, cand = rows(base_eval_jsonl), rows(cand_eval_jsonl)
+    keys = sorted(base.keys() & cand.keys())
+    if not keys:
+        raise ValueError("retention evals share no questions")
+    wins = sum(cand[k] and not base[k] for k in keys)
+    losses = sum(base[k] and not cand[k] for k in keys)
+    n = len(keys)
+    delta = (wins - losses) / n
+    z = (wins - losses) / math.sqrt(wins + losses) if wins + losses else 0.0
+    return {
+        "n_unique": n,
+        "base_acc": sum(base[k] for k in keys) / n,
+        "cand_acc": sum(cand[k] for k in keys) / n,
+        "delta": delta,
+        "wins": wins,
+        "losses": losses,
+        "z": z,
+        "max_drop": max_drop,
+        "z_loss": z_loss,
+        "pass": not (delta < -max_drop - 1e-12 and z <= -z_loss),
+    }
 
 
 def promotion_decision(

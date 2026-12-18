@@ -15,12 +15,19 @@ import numpy as np
 
 from durer.tasks import count_generated_tokens, get_task
 from durer.train.device import pick_device_and_dtype, runtime_versions, sync_and_free
+from durer.train.frontier import FrontierSampler
 from durer.train.grpo_math import (
     filter_zero_signal_groups,
     group_advantages,
+    pass_at_k_weights,
     token_level_pg_loss_weights,
 )
-from durer.train.kl import adapter_disabled, measure_anchor_kl, prepare_anchor_cache
+from durer.train.kl import (
+    load_parent_adapter,
+    measure_anchor_kl,
+    prepare_anchor_cache,
+    reference_policy,
+)
 from durer.train.splits import write_split_manifest
 from durer.train.tinylora_torch import DEFAULT_TINYLORA_TARGETS, TinyLoRAModel
 
@@ -37,6 +44,10 @@ def _find_latest_step_checkpoint(out_root: Path) -> tuple[int, Path] | None:
     return max(found, key=lambda item: item[0]) if found else None
 
 
+# A rollout counts as solved at full reward; graded tasks give partial credit below this.
+PASS_REWARD = 1.0 - 1e-6
+
+
 def _save_adapter(
     *,
     adapter: Any,
@@ -48,7 +59,8 @@ def _save_adapter(
     if adapter_type == "tinylora":
         adapter.save(save_dir)
     else:
-        model.save_pretrained(save_dir)
+        # Save only the trainable adapter, never a loaded parent reference.
+        model.save_pretrained(save_dir, selected_adapters=[model.active_adapter])
 
 
 def _encode_ids(tok: Any, text: str, *, add_special_tokens: bool = True) -> list[int]:
@@ -132,6 +144,47 @@ def _generate_rollout_groups(
     return prompt_ids_out, comp_ids_out, comp_lengths_out, rewards_out
 
 
+def rft_weights(rewards: np.ndarray, *, pass_at_k: int, soft_reward: bool) -> np.ndarray:
+    """Return per-rollout `rft` sample weights; plain `rft` is 1 for a pass and 0 otherwise."""
+    weights = pass_at_k_weights(rewards >= PASS_REWARD, pass_at_k)
+    if soft_reward:
+        # Below half of the worlds right, the query is wrong rather than nearly right.
+        partial = (rewards < PASS_REWARD) & (rewards >= 0.55)
+        weights = np.where(partial, rewards**2, weights)
+    return weights
+
+
+def _load_teacher(teacher_id: str, *, student: Any, tok: Any, dtype: Any) -> Any:
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    teacher_tok = AutoTokenizer.from_pretrained(teacher_id)
+    if teacher_tok.get_vocab() != tok.get_vocab():
+        raise ValueError(f"Teacher {teacher_id!r} does not share the student's tokenizer")
+    teacher: Any = AutoModelForCausalLM.from_pretrained(teacher_id, dtype=dtype)
+    if teacher.config.get_text_config().vocab_size != student.config.get_text_config().vocab_size:
+        raise ValueError(f"Teacher {teacher_id!r} does not share the student's output vocabulary")
+    teacher.requires_grad_(False)
+    return teacher.eval()
+
+
+def _reverse_kl_sum(student_logits: Any, teacher_logits: Any, mask: Any) -> Any:
+    """Sum of per-token KL(student || teacher), one sequence at a time to bound memory."""
+    import torch
+    from torch.utils.checkpoint import checkpoint
+
+    def one(s_logits: Any, t_logits: Any, row_mask: Any) -> Any:
+        logp_s = torch.log_softmax(s_logits.float(), dim=-1)
+        logp_t = torch.log_softmax(t_logits.float(), dim=-1)
+        return ((logp_s.exp() * (logp_s - logp_t)).sum(dim=-1) * row_mask).sum()
+
+    return torch.stack(
+        [
+            checkpoint(one, student_logits[i], teacher_logits[i], mask[i], use_reentrant=False)
+            for i in range(student_logits.shape[0])
+        ]
+    ).sum()
+
+
 def run_grpo(
     *,
     model_id: str = "Qwen/Qwen3-0.6B",
@@ -164,8 +217,43 @@ def run_grpo(
     rollout_backend_url: str | None = None,
     rollout_concurrency: int = 16,
     train_examples_override: list[dict[str, Any]] | None = None,
+    reference_adapter: str | Path | None = None,
+    split_seed: int | None = None,
+    frontier_sampling: bool = False,
+    frontier_state: str | Path | None = None,
+    rescue_weight: float = 0.0,
+    soft_reward: bool = False,
+    pass_at_k: int = 1,
+    teacher_model: str | None = None,
+    distill_lambda: float = 0.0,
+    distill_steps: int | None = None,
 ) -> dict[str, Any]:
-    """Run on-policy GRPO/DAPO or KL-anchored SFT over a registered Task train split."""
+    """Run on-policy GRPO/DAPO or KL-anchored SFT over a registered Task train split.
+
+    `reference_adapter` (LoRA only) re-anchors the round: the KL penalty and the logged
+    anchor KL are taken against base + that adapter (the promoted parent) instead of
+    the base. `split_seed` fixes the train/dev/anchor partition independently of `seed`,
+    so later rounds never train on rows an earlier round held out (default: `seed`).
+
+    Experiment switches (all off by default, see the roadmap):
+    - `frontier_sampling` draws prompts by expected signal `p (1 - p)` (PR-055);
+      `frontier_state` starts from an earlier round's pass rates.
+    - `rescue_weight` adds the reference answer, at this weight, for prompts where every
+      rollout failed (PR-055, `rft` only).
+    - `soft_reward` also trains on partly correct rollouts, weighted by reward (PR-054, `rft`
+      only, needs a task with graded rewards).
+    - `pass_at_k` weights correct rollouts by their marginal pass@k (PR-057, `rft` only).
+    - `teacher_model` adds reverse KL to a larger same-tokenizer model on the student's own
+      rollouts, at `distill_lambda` falling linearly to zero over `distill_steps` (PR-056).
+    """
+    if objective != "rft" and (rescue_weight > 0.0 or soft_reward or pass_at_k != 1):
+        raise ValueError("rescue_weight, soft_reward and pass_at_k require objective='rft'")
+    if not 1 <= pass_at_k <= group_size:
+        raise ValueError(f"pass_at_k must be in [1, group_size], got {pass_at_k}")
+    if teacher_model is not None and (objective == "sft" or distill_lambda <= 0.0):
+        raise ValueError("teacher_model needs an on-policy objective and distill_lambda > 0")
+    if reference_adapter is not None and adapter_type != "lora":
+        raise ValueError("reference_adapter requires adapter_type='lora'")
     import torch
     import torch.nn.functional as F
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -193,6 +281,7 @@ def run_grpo(
     ckpt = _find_latest_step_checkpoint(out_root) if resume else None
     start_step = (ckpt[0] + 1) if ckpt is not None else 1
 
+    partition_seed = seed if split_seed is None else split_seed
     torch.manual_seed(seed)
     py_rng = random.Random(seed + start_step if ckpt is not None else seed)
     device, dtype = pick_device_and_dtype()
@@ -208,6 +297,9 @@ def run_grpo(
     optimizer: Any = None
     scheduler: Any = None
     anchor_batches: list[dict[str, Any]] = []
+    parent_adapter_name: str | None = None
+    teacher: Any = None
+    distill_horizon = max(int(distill_steps if distill_steps is not None else steps), 1)
     try:
         model.config.pad_token_id = pad_id
         if getattr(model, "generation_config", None) is not None:
@@ -264,6 +356,10 @@ def run_grpo(
             trainable_params = [p for _, p in named_trainable]
             n_train = sum(p.numel() for p in trainable_params)
             print(f"[lora] attached r={rank}, trainable_params={n_train:,}", flush=True)
+            if reference_adapter is not None:
+                parent_adapter_name = load_parent_adapter(model, reference_adapter)
+                model.to(device)
+                print(f"[lora] reference policy = base + {reference_adapter}", flush=True)
         else:
             raise ValueError(f"Unsupported adapter_type: {adapter_type!r}")
 
@@ -286,10 +382,10 @@ def run_grpo(
 
         manifest: dict[str, Any] | None = None
         if hasattr(task, "split_manifest_and_splits"):
-            manifest, all_splits = task.split_manifest_and_splits(seed=seed)
+            manifest, all_splits = task.split_manifest_and_splits(seed=partition_seed)
             write_split_manifest(manifest, out_root / "split_manifest.json")
         else:
-            all_splits = task.splits(seed=seed)
+            all_splits = task.splits(seed=partition_seed)
         train_examples = (
             list(train_examples_override)
             if train_examples_override is not None
@@ -306,6 +402,15 @@ def run_grpo(
             anchor_examples=anchor_examples,
             max_new_tokens=64,
         )
+
+        if teacher_model is not None:
+            teacher = _load_teacher(teacher_model, student=model, tok=tok, dtype=dtype).to(device)
+        sampler = FrontierSampler(train_examples) if frontier_sampling else None
+        sampler_path = out_root / "frontier_state.json"
+        if sampler is not None:
+            start_state = sampler_path if ckpt is not None else frontier_state
+            if start_state is not None and Path(start_state).is_file():
+                sampler.load(start_state)
 
         run_t0 = time.time()
         last_anchor_kl: float | None = None
@@ -333,8 +438,14 @@ def run_grpo(
                 comp_lengths: list[int] = []
                 kept_advs: list[float] = []
                 kept_group_count = 0
+                distill_now = (
+                    distill_lambda * max(0.0, 1.0 - (step - 1) / distill_horizon)
+                    if teacher is not None
+                    else 0.0
+                )
                 rounds_used = 1
                 min_update_groups = 1
+                rescued = 0
 
                 if objective == "sft":
                     prompt_batch = py_rng.sample(
@@ -368,8 +479,12 @@ def run_grpo(
 
                     for r_idx in range(1, max_rounds + 1):
                         rounds_used = r_idx
-                        prompt_batch = py_rng.sample(
-                            train_examples, min(prompts_per_step, len(train_examples))
+                        prompt_batch = (
+                            sampler.sample(py_rng, prompts_per_step)
+                            if sampler is not None
+                            else py_rng.sample(
+                                train_examples, min(prompts_per_step, len(train_examples))
+                            )
                         )
                         if rollout_client is not None:
                             b_prompts, b_comps, b_lengths, b_rewards = (
@@ -408,23 +523,54 @@ def run_grpo(
                             )
                             for g in range(len(prompt_batch))
                         ]
-                        kept_local = filter_zero_signal_groups(rewards_by_group)
-                        for g_idx in kept_local:
+                        if sampler is not None:
+                            for ex, grp in zip(prompt_batch, rewards_by_group, strict=True):
+                                sampler.record(
+                                    ex, passed=int((grp >= PASS_REWARD).sum()), total=len(grp)
+                                )
+                        kept_local = set(filter_zero_signal_groups(rewards_by_group))
+                        for g_idx, group_rewards in enumerate(rewards_by_group):
                             base_offset = g_idx * group_size
                             if objective == "rft":
+                                weights = rft_weights(
+                                    group_rewards, pass_at_k=pass_at_k, soft_reward=soft_reward
+                                )
+                                if g_idx not in kept_local:
+                                    weights[:] = 0.0
                                 added_any = False
                                 for local_i in range(group_size):
                                     seq_i = base_offset + local_i
-                                    if b_rewards[seq_i] >= 1.0 - 1e-6 and b_lengths[seq_i] > 0:
+                                    # With a teacher, unrewarded rollouts still carry the
+                                    # distillation term, at zero reward weight.
+                                    if b_lengths[seq_i] > 0 and (
+                                        weights[local_i] > 0.0 or distill_now > 0.0
+                                    ):
                                         prompt_ids_list.append(b_prompts[seq_i])
                                         comp_ids_list.append(b_comps[seq_i])
                                         comp_lengths.append(b_lengths[seq_i])
-                                        kept_advs.append(1.0)
-                                        added_any = True
+                                        kept_advs.append(float(weights[local_i]))
+                                        added_any = added_any or weights[local_i] > 0.0
+                                if rescue_weight > 0.0 and not (group_rewards >= PASS_REWARD).any():
+                                    c_ids = _encode_ids(
+                                        tok,
+                                        str(prompt_batch[g_idx]["answer"])
+                                        + (getattr(tok, "eos_token", None) or ""),
+                                        add_special_tokens=False,
+                                    )[:max_new_tokens]
+                                    if c_ids:
+                                        prompt_ids_list.append(b_prompts[base_offset])
+                                        comp_ids_list.append(c_ids)
+                                        comp_lengths.append(len(c_ids))
+                                        kept_advs.append(float(rescue_weight))
+                                        # Not counted as a kept group: rescue adds to the
+                                        # on-policy signal, it must not replace any.
+                                        rescued += 1
                                 if added_any:
                                     kept_group_count += 1
+                            elif g_idx not in kept_local:
+                                continue
                             else:
-                                adv = group_advantages(rewards_by_group[g_idx])
+                                adv = group_advantages(group_rewards)
                                 for local_i in range(group_size):
                                     prompt_ids_list.append(b_prompts[base_offset + local_i])
                                     comp_ids_list.append(b_comps[base_offset + local_i])
@@ -441,11 +587,12 @@ def run_grpo(
                 loss_val = 0.0
                 train_kl_sum = 0.0
                 train_kl_toks = 0.0
+                distill_kl_sum = 0.0
                 kept_seq_indices = list(range(len(prompt_ids_list)))
                 total_kept_tokens = sum(comp_lengths)
 
                 if (
-                    kept_group_count >= min_update_groups
+                    (kept_group_count >= min_update_groups or distill_now > 0.0)
                     and kept_seq_indices
                     and total_kept_tokens > 0
                 ):
@@ -457,6 +604,10 @@ def run_grpo(
                         kept_lengths_arr,
                     )
 
+                    # Weighted token count; equals the plain count when every weight is 1.
+                    weighted_tokens = float(
+                        sum(w * n for w, n in zip(kept_advs, comp_lengths, strict=True))
+                    )
                     model.train()
                     optimizer.zero_grad(set_to_none=True)
 
@@ -509,7 +660,14 @@ def run_grpo(
                         ).view(mb_n, max_c)
                         tok_lp = -nll_tok
                         if objective in {"sft", "rft"}:
-                            mb_loss = (nll_tok * mb_comp_mask).sum() / float(total_kept_tokens)
+                            mb_w = torch.tensor(
+                                [kept_advs[i] for i in mb_seq_idxs],
+                                dtype=torch.float32,
+                                device=device,
+                            ).unsqueeze(-1)
+                            mb_loss = (nll_tok * mb_comp_mask * mb_w).sum() / max(
+                                weighted_tokens, 1e-6
+                            )
                         else:
                             seq_lp = (tok_lp * mb_comp_mask).sum(dim=-1)
                             mb_weights = torch.tensor(
@@ -519,7 +677,10 @@ def run_grpo(
                             del seq_lp, mb_weights
 
                         if kl_beta > 0.0:
-                            with adapter_disabled(model, adapter, adapter_type), torch.no_grad():
+                            with (
+                                reference_policy(model, adapter, adapter_type, parent_adapter_name),
+                                torch.no_grad(),
+                            ):
                                 ref_logits = model(
                                     input_ids=mb_ids,
                                     attention_mask=mb_attn,
@@ -543,6 +704,19 @@ def run_grpo(
                             train_kl_sum += float((kl_tok.detach() * mb_comp_mask).sum().item())
                             train_kl_toks += float(mb_comp_mask.sum().item())
                             del ref_lp, kl_tok
+
+                        if distill_now > 0.0:
+                            with torch.no_grad():
+                                teacher_logits = teacher(
+                                    input_ids=mb_ids,
+                                    attention_mask=mb_attn,
+                                    use_cache=False,
+                                    logits_to_keep=max_c + 1,
+                                ).logits[:, :-1, :]
+                            rkl_sum = _reverse_kl_sum(logits_comp, teacher_logits, mb_comp_mask)
+                            mb_loss = mb_loss + distill_now * rkl_sum / float(total_kept_tokens)
+                            distill_kl_sum += float(rkl_sum.detach().item())
+                            del teacher_logits, rkl_sum
 
                         mb_loss.backward()
                         loss_val += float(mb_loss.detach().item())
@@ -582,6 +756,7 @@ def run_grpo(
                         device=device,
                         anchor_batches=anchor_batches,
                         micro_batch=micro_batch,
+                        parent_adapter_name=parent_adapter_name,
                     )
                     anchor_kl_val = kl_stats["anchor_kl"]
                     max_logit_shift_val = kl_stats["max_logit_shift"]
@@ -610,6 +785,10 @@ def run_grpo(
                     ),
                     "train_kl": round(train_kl_val, 8) if train_kl_val is not None else None,
                 }
+                if rescue_weight > 0.0:
+                    record["rescued"] = rescued
+                if teacher is not None:
+                    record["distill_kl"] = round(distill_kl_sum / max(total_kept_tokens, 1), 8)
                 if adapter_type == "tinylora":
                     record["v_norm"] = round(adapter.v_norm(), 6)
 
@@ -626,6 +805,8 @@ def run_grpo(
                     flush=True,
                 )
 
+                if sampler is not None:
+                    sampler.save(sampler_path)
                 if save_every > 0 and step % save_every == 0:
                     _save_adapter(
                         adapter=adapter,
@@ -664,7 +845,7 @@ def run_grpo(
         print(f"GRPO_OK steps={completed_steps} last_anchor_kl={last_anchor_kl}")
         return summary
     finally:
-        del model, adapter, optimizer, scheduler, anchor_batches
+        del model, adapter, optimizer, scheduler, anchor_batches, teacher
         gc.collect()
         sync_and_free(device)
 
