@@ -1,0 +1,15 @@
+# PR-049 x PR-077: the drift_x32 schedule on Qwen/Qwen3-1.7B (60.75% dev before training).
+# The 0.6B control recipe moved 1.7B by -0.05 points at KL 0.0008; this asks whether the
+# larger budget helps a stronger base as much as it helped 0.6B. Seeds 0 and 1, dev only.
+extends: ../loop_text2sql_compound_0_6b.yaml
+run_id: exp_ladder_1_7b_x32
+model: Qwen/Qwen3-1.7B
+rounds: 1
+dev_only: true
+eval_batch_size: 64
+train:
+  lr: 0.00004
+  kl_beta: 0.15
+  steps: 30
+gate:
+  kl_budget: 0.107584

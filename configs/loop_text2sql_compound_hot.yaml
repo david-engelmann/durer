@@ -1,0 +1,11 @@
+# PR-047 rerun at the drift_hot schedule, chosen instead of x32 only if drift_hot beat drift_x32
+# on dev (z >= 1.5) with retention passing and measured TV <= 0.068 (campaign_push.sh).
+# Everything else, including the test slices, is configs/loop_text2sql_compound_x32.yaml.
+extends: loop_text2sql_compound_x32.yaml
+run_id: pr077_compound_hot_qwen3_0_6b_text2sql_lora_r8
+train:
+  lr: 0.00008
+  kl_beta: 0.05
+  steps: 60
+gate:
+  kl_budget: 0.430336

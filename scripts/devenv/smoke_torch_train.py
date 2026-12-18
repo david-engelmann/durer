@@ -17,9 +17,7 @@ QUESTION = (
     "Natalia sold clips to 48 of her friends in April, and then she sold half as many "
     "clips in May. How many clips did Natalia sell altogether in April and May?"
 )
-ANSWER = (
-    "In May she sold 48 / 2 = 24 clips. Altogether she sold 48 + 24 = 72 clips.\n#### 72"
-)
+ANSWER = "In May she sold 48 / 2 = 24 clips. Altogether she sold 48 + 24 = 72 clips.\n#### 72"
 
 
 def mem_gb(torch) -> float:
@@ -64,8 +62,10 @@ def main() -> int:
     model.eval()
     n_params = sum(p.numel() for p in model.parameters())
     p0 = next(model.parameters())
-    print(f"[load] model={args.model} params={n_params:,} dtype={p0.dtype} device={p0.device} "
-          f"load_s={time.time() - t0:.2f}")
+    print(
+        f"[load] model={args.model} params={n_params:,} dtype={p0.dtype} device={p0.device} "
+        f"load_s={time.time() - t0:.2f}"
+    )
     peak = max(peak, mem_gb(torch))
 
     # 2. generate
@@ -74,7 +74,7 @@ def main() -> int:
     t0 = time.time()
     with torch.no_grad():
         gen = model.generate(**enc, max_new_tokens=64, do_sample=False)
-    new = gen[0, enc["input_ids"].shape[1]:]
+    new = gen[0, enc["input_ids"].shape[1] :]
     gen_s = time.time() - t0
     print(f"[generate] new_tokens={new.numel()} s={gen_s:.2f} tok_per_s={new.numel() / gen_s:.1f}")
     print("[generate] text:", repr(tok.decode(new, skip_special_tokens=True)))
@@ -88,15 +88,22 @@ def main() -> int:
         logits = model(input_ids=ids).logits.float()
     lp = torch.log_softmax(logits[0, :-1], dim=-1)
     tgt = ids[0, 1:]
-    tok_lp = lp.gather(-1, tgt[:, None])[:, 0][p_ids.shape[1] - 1:]
-    print(f"[logprob] answer_tokens={tok_lp.numel()} sum={tok_lp.sum().item():.4f} "
-          f"mean={tok_lp.mean().item():.4f}")
+    tok_lp = lp.gather(-1, tgt[:, None])[:, 0][p_ids.shape[1] - 1 :]
+    print(
+        f"[logprob] answer_tokens={tok_lp.numel()} sum={tok_lp.sum().item():.4f} "
+        f"mean={tok_lp.mean().item():.4f}"
+    )
     print("[logprob] first8:", [round(x, 4) for x in tok_lp[:8].tolist()])
     peak = max(peak, mem_gb(torch))
 
     # 4. LoRA SFT steps
-    cfg = LoraConfig(r=8, lora_alpha=16, lora_dropout=0.0, target_modules=["q_proj", "v_proj"],
-                     task_type="CAUSAL_LM")
+    cfg = LoraConfig(
+        r=8,
+        lora_alpha=16,
+        lora_dropout=0.0,
+        target_modules=["q_proj", "v_proj"],
+        task_type="CAUSAL_LM",
+    )
     model = get_peft_model(model, cfg)
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"[lora] trainable_params={trainable:,} ({100 * trainable / n_params:.4f}%)")
@@ -115,8 +122,10 @@ def main() -> int:
         dt = time.time() - t0
         peak = max(peak, mem_gb(torch))
         losses.append(loss.item())
-        print(f"[train] step={step} loss={loss.item():.4f} s_per_step={dt:.3f} "
-              f"mps_driver_mem_gb={mem_gb(torch):.2f}")
+        print(
+            f"[train] step={step} loss={loss.item():.4f} s_per_step={dt:.3f} "
+            f"mps_driver_mem_gb={mem_gb(torch):.2f}"
+        )
     print(f"[train] peak_mps_driver_mem_gb={peak:.2f}")
     if not all(b < a for a, b in zip(losses, losses[1:], strict=False)):
         print(f"FAIL: loss did not decrease monotonically: {losses}", file=sys.stderr)

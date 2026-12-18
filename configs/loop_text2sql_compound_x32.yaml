@@ -1,0 +1,23 @@
+# PR-047 rerun at the drift_x32 schedule (ADR-0011 Amendment 1): Qwen3-0.6B, LoRA r=8, rft,
+# three rounds, seeds 0 and 1. Run only after drift_x32's test read on slice 6 beats the base.
+# - Training: lr 4e-5, kl_beta 0.15, 30 steps; checkpoints up to 85% of 0.107584 nats.
+# - Drift: each round's measured TV from its parent must be <= 0.068, checked before any test
+#   row is read. Three such rounds stay under the 0.205 total cap by the triangle inequality
+#   alone (MultiRoundEnvelope.lean, measured_three_round_cap); Pinsker is not needed.
+# - Test: 1,750-row slices 14-19 (rows 24,500-35,000), the last unread rows of the pool.
+#   Seed 0 reads slices 14-16, seed 1 reads 17-19. 1,750 rows detect about +2 points.
+# - Retention: gsm8k (500) and code_pytest, paired by question (PR-078).
+# Exit (PR-047): >= 3 consecutive promotions on >= 2 seeds, retention passing.
+extends: loop_text2sql_compound_0_6b.yaml
+run_id: pr077_compound_x32_qwen3_0_6b_text2sql_lora_r8
+test_limit: 1750
+test_slicing:
+  enabled: true
+  offset: 14
+train:
+  lr: 0.00004
+  kl_beta: 0.15
+  steps: 30
+gate:
+  kl_budget: 0.107584
+  per_round_tv_cap: 0.068

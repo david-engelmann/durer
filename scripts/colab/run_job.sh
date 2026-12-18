@@ -210,6 +210,151 @@ case "$JOB" in
       --resume \
       "$@"
     ;;
+  loop-compound)
+    # PR-047: 3 rounds x seeds 0,1, per-round drift policy, fresh test slice per gate.
+    # CONFIG picks a schedule, e.g. configs/loop_text2sql_compound_x32.yaml (PR-077).
+    python -m durer.cli loop \
+      --config "${CONFIG:-configs/loop_text2sql_compound_0_6b.yaml}" \
+      --out-root "$OUT_ROOT/loop" \
+      --all-seeds \
+      --resume \
+      "$@"
+    ;;
+  campaign)
+    # The whole unattended queue, resumable (scripts/colab/campaign.sh).
+    OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign.sh
+    ;;
+  campaign-drift)
+    # The second unattended queue: drift frontier and L4 teacher (scripts/colab/campaign_drift.sh).
+    OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign_drift.sh
+    ;;
+  campaign-push)
+    # The third queue: confirm drift_x32 on slice 6, then push the frontier (campaign_push.sh).
+    OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign_push.sh
+    ;;
+  drift)
+    # Anchor KL and TV drift of one adapter (ADAPTER) from the base, on the gate's 512 anchors.
+    python - "${ADAPTER:?ADAPTER must be set}" "$OUT_ROOT/drift/${NAME:?NAME must be set}.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from durer.train.kl import measure_adapter_anchor_kl
+
+out = measure_adapter_anchor_kl(
+    model_id="Qwen/Qwen3-0.6B",
+    adapter_type="lora",
+    adapter_path=sys.argv[1],
+    task_name="text2sql_heldout",
+    anchor_limit=512,
+    max_new_tokens=64,
+    seed=0,
+)
+Path(sys.argv[2]).parent.mkdir(parents=True, exist_ok=True)
+Path(sys.argv[2]).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+print(json.dumps(out))
+PY
+    ;;
+  retention)
+    # Retention battery for one model or adapter: NAME, and optionally MODEL, ADAPTER.
+    # gsm8k (500 test rows) and code_pytest (all 40). Pair runs with `durer.train.arms evals`.
+    ADAPTER_ARGS=()
+    if [ -n "${ADAPTER:-}" ]; then
+      ADAPTER_ARGS=(--adapter-type lora --adapter "$ADAPTER")
+    fi
+    for RTASK in gsm8k code_pytest; do
+      RLIMIT=500
+      if [ "$RTASK" = code_pytest ]; then
+        RLIMIT=40
+      fi
+      python -m durer.train.eval_gsm8k \
+        --task "$RTASK" --split test --limit "$RLIMIT" --seed 0 \
+        --model "${MODEL:-Qwen/Qwen3-0.6B}" ${ADAPTER_ARGS[@]+"${ADAPTER_ARGS[@]}"} \
+        --batch-size "${BATCH:-64}" --resume \
+        --out "$OUT_ROOT/retention/${NAME:?NAME must be set}/$RTASK" \
+        "$@"
+    done
+    ;;
+  exp)
+    # One pre-registered experiment arm (dev only), then its comparison with the control.
+    EXP="${EXP:?EXP must name a file in configs/experiments (without .yaml)}"
+    CONTROL="$OUT_ROOT/loop/pr047_compound_qwen3_0_6b_text2sql_lora_r8"
+    BASE_DEV="$CONTROL/seed_0/round_01/base_dev"
+    ARM_DIR="$OUT_ROOT/loop/exp_$EXP"
+    # The base model's dev eval is the same for every 0.6B arm and seed, so reuse it.
+    if [ -f "$BASE_DEV/summary.json" ] && [[ "$EXP" != ladder_* ]]; then
+      for SEED_N in 0 1 2; do
+        DEST="$ARM_DIR/seed_$SEED_N/round_01"
+        if [ ! -d "$DEST/base_dev" ]; then
+          mkdir -p "$DEST" && cp -r "$BASE_DEV" "$DEST/base_dev"
+        fi
+      done
+    fi
+    python -m durer.cli loop \
+      --config "configs/experiments/$EXP.yaml" \
+      --out-root "$OUT_ROOT/loop" \
+      --all-seeds \
+      --resume \
+      "$@"
+    if [ "$EXP" != control_seed2 ] && [[ "$EXP" != ladder_* ]]; then
+      python -m durer.train.arms runs --control "$CONTROL" --arm "$ARM_DIR" \
+        --out "$ARM_DIR/comparison.json"
+    fi
+    ;;
+  eval-dev)
+    # Dev eval of any model or adapter: NAME, and optionally MODEL, ADAPTER, VOTE_N.
+    VOTE_N="${VOTE_N:-1}"
+    ADAPTER_ARGS=()
+    if [ -n "${ADAPTER:-}" ]; then
+      ADAPTER_ARGS=(--adapter-type lora --adapter "$ADAPTER")
+    fi
+    python -m durer.train.eval_gsm8k \
+      --task text2sql_heldout --split dev --limit 2000 --seed 0 --split-seed 0 \
+      --model "${MODEL:-Qwen/Qwen3-0.6B}" ${ADAPTER_ARGS[@]+"${ADAPTER_ARGS[@]}"} \
+      --vote-n "$VOTE_N" --batch-size "${BATCH:-$((128 / VOTE_N))}" \
+      --max-new-tokens 256 --resume \
+      --out "$OUT_ROOT/eval-dev/${NAME:?NAME must be set}" \
+      "$@"
+    ;;
+  soup)
+    # PR-058: ADAPTERS="dir dir dir" (space separated). Merge, evaluate on dev, measure KL.
+    SOUP_ROOT="$OUT_ROOT/soup"
+    BASE_DEV="$OUT_ROOT/loop/pr047_compound_qwen3_0_6b_text2sql_lora_r8/seed_0/round_01/base_dev"
+    read -r -a SOUP_INPUTS <<< "${ADAPTERS:?ADAPTERS must list the adapter folders}"
+    for METHOD in plain ties dare; do
+      SOUP="$SOUP_ROOT/$METHOD"
+      python -m durer.train.merge soup --adapters "${SOUP_INPUTS[@]}" \
+        --method "$METHOD" --rank 8 --out "$SOUP/adapter"
+      NAME="soup-$METHOD" ADAPTER="$SOUP/adapter" bash "$0" eval-dev
+      python -m durer.train.gate --task text2sql_heldout --adapter-type lora \
+        --adapter "$SOUP/adapter" --seed 0 \
+        --base "$BASE_DEV/eval.jsonl" --cand "$OUT_ROOT/eval-dev/soup-$METHOD/eval.jsonl"
+    done
+    ;;
+  compare-dev)
+    # Paired comparison of two dev evals: CONTROL and ARM are eval.jsonl paths.
+    python -m durer.train.arms evals \
+      --control "${CONTROL:?}" --arm "${ARM:?}" "$@"
+    ;;
+  confirm)
+    # The one test read an experiment gets: NAME, SLICE (6-9), then arms.py options.
+    python -m durer.train.arms confirm --root "$OUT_ROOT/loop" \
+      --name "${NAME:?NAME must be set}" --slice "${SLICE:?SLICE must be set (6-9)}" \
+      --batch-size 128 "$@"
+    ;;
+  rescore-vacuous)
+    # CPU only: re-score saved text2sql gates without the rows a constant query passes.
+    python scripts/colab/rescore_vacuous.py "$OUT_ROOT/loop" "$@"
+    ;;
+  lean-multiround)
+    # Type-check the new MultiRoundEnvelope proof without a full DurerVerify build.
+    if ! command -v lake >/dev/null 2>&1; then
+      curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+        | sh -s -- -y --default-toolchain none
+      export PATH="$HOME/.elan/bin:$PATH"
+    fi
+    (cd formal_lean && lake exe cache get && lake build DurerVerify.MultiRoundEnvelope)
+    ;;
   linux-ring0-smoke)
     SMOKE_LOG="$OUT_ROOT/linux_ring0_smoke.txt"
     WORK_DIR="/tmp/durer-colab-smoke"
@@ -296,9 +441,11 @@ case "$JOB" in
           find grpo -type f \
             \( -name 'metrics.jsonl' -o -name 'summary.json' -o -name 'selection.json' -o -path '*/final/*.json' \)
         fi
-        if [ -d loop ]; then
-          find loop -type f \( -name '*.json' -o -name '*.jsonl' -o -name 'Solution.lean' -o -name 'durer.receipt.sig' \)
-        fi
+        for DIR in loop soup eval-dev confirm campaign campaign-drift campaign-push retention drift; do
+          if [ -d "$DIR" ]; then
+            find "$DIR" -type f \( -name '*.json' -o -name '*.jsonl' -o -name '*.txt' -o -name '*.log' -o -name 'Solution.lean' -o -name 'durer.receipt.sig' \)
+          fi
+        done
       } | zip -@ /content/durer-results.zip
     )
     ls -lh /content/durer-results.zip

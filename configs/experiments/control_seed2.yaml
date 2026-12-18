@@ -1,0 +1,6 @@
+# Third seed of the control recipe, only needed as a seed-soup ingredient (PR-058).
+extends: ../loop_text2sql_compound_0_6b.yaml
+run_id: exp_control_seed2
+rounds: 1
+dev_only: true
+seeds: [2]

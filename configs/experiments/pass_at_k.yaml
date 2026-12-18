@@ -1,0 +1,10 @@
+# PR-057 training: weight each correct rollout by its marginal pass@4.
+# Second metric: accuracy with 8-way execution voting (job eval-dev, VOTE_N=8).
+# Metric: paired dev accuracy against the control (round 1 of pr047_compound), seeds 0 and 1.
+# Advance to one test read if delta > 0 and z >= 1.5 at anchor KL within budget.
+extends: ../loop_text2sql_compound_0_6b.yaml
+run_id: exp_pass_at_k
+rounds: 1
+dev_only: true
+train:
+  pass_at_k: 4
