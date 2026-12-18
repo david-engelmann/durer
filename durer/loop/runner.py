@@ -30,21 +30,51 @@ from durer.tasks.azr_synth import (
     synthesize_azr_code_examples,
     synthesize_azr_sql_examples,
 )
+from durer.tasks.eval_cone import build_eval_cone, pin_eval_cone
+from durer.tasks.vacuity import DEFAULT_MAX_GUESS_RATE, is_vacuous_example, probe_grader
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
 from durer.train.eval_gsm8k import evaluate_task
 from durer.train.gate import (
     DEFAULT_EVALUE_ALPHA,
     DEFAULT_KL_BUDGET,
+    DEFAULT_TOTAL_DRIFT_TV_CAP,
     _load_eval_rows,
+    pinsker_tv_chain_bound,
     promotion_decision,
+    retention_decision,
     sequential_e_process,
 )
 from durer.train.grpo import run_grpo
 from durer.train.kl import measure_adapter_anchor_kl
 from durer.train.mech_audit_torch import audit_adapter_svd_concentration
+from durer.train.merge import gain_retention, round_interference
 from durer.train.multiseed import combine_multiseed_decisions
 from durer.train.select_checkpoint import final_info, select_checkpoint
-from durer.train.splits import select_split_examples, write_split_manifest
+from durer.train.splits import (
+    claim_test_slice,
+    select_split_examples,
+    select_split_slice,
+    write_split_manifest,
+)
+
+
+def load_loop_config(path: str | Path) -> dict[str, Any]:
+    """Read a loop config. `extends: other.yaml` starts from that file and overrides keys.
+
+    Nested sections merge key by key, so an experiment config lists only what it changes.
+    """
+    cfg_path = Path(path)
+    cfg: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    parent = cfg.pop("extends", None)
+    if parent is None:
+        return cfg
+    merged = load_loop_config(cfg_path.parent / str(parent))
+    for key, value in cfg.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **value}
+        else:
+            merged[key] = value
+    return merged
 
 
 def _budget_remaining_min(t0: float, max_wall_min: float | None) -> float | None:
@@ -178,6 +208,7 @@ def _make_live_hpo_evaluator(
     adapter_path: str | None,
     hpo_limit: int,
     round_seed: int,
+    split_seed: int,
     eval_batch_size: int,
     eval_max_new_tokens: int | None,
     round_dir: Path,
@@ -195,6 +226,7 @@ def _make_live_hpo_evaluator(
             split="dev",
             limit=hpo_limit,
             seed=round_seed,
+            split_seed=split_seed,
             batch_size=eval_batch_size,
             max_new_tokens=patch.max_new_tokens or eval_max_new_tokens,
             out_dir=round_dir / "h_step" / patch.patch_id,
@@ -228,7 +260,7 @@ def run_loop(
 ) -> dict[str, Any]:
     """Execute bounded RSI loop with ledger persistence, `--resume`, and test-split isolation."""
     cfg_path = Path(config_path)
-    cfg: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    cfg = load_loop_config(cfg_path)
 
     run_id = str(cfg.get("run_id") or cfg_path.stem)
     out_root = (
@@ -278,7 +310,52 @@ def run_loop(
             f"gate.mode must be 'z_score', 'anytime_evalue', or 'hybrid', got {gate_mode!r}"
         )
     evalue_alpha = float(gate_cfg.get("evalue_alpha", DEFAULT_EVALUE_ALPHA))
+    gate_anchor_limit = min(anchor_size, int(gate_cfg.get("anchor_limit", 32)))
     gate_anchor_max_new_tokens = int(gate_cfg.get("anchor_max_new_tokens", 64))
+    # Multi-round drift policy (ADR-0011). "cumulative": every round's KL is measured
+    # against the original base and must fit one budget. "per_round": each round's KL is
+    # measured against its promoted parent, and total drift from the base is capped in
+    # mean total variation (default: five full-budget rounds, 5 * sqrt(0.003362 / 2)).
+    drift_policy = str(gate_cfg.get("drift_policy", "cumulative"))
+    if drift_policy not in {"cumulative", "per_round"}:
+        raise ValueError(
+            f"gate.drift_policy must be 'cumulative' or 'per_round', got {drift_policy!r}"
+        )
+    if drift_policy == "per_round" and adapter_type != "lora":
+        raise ValueError("gate.drift_policy='per_round' requires adapter_type='lora'")
+    total_drift_tv_cap = float(gate_cfg.get("total_drift_tv_cap", DEFAULT_TOTAL_DRIFT_TV_CAP))
+    if not (0.0 < total_drift_tv_cap <= 1.0):
+        raise ValueError(f"gate.total_drift_tv_cap must be in (0, 1], got {total_drift_tv_cap}")
+    per_round_drift = drift_policy == "per_round"
+    # Measured TV of one round from its parent (ADR-0011 Amendment 1); None turns it off.
+    per_round_tv_cap = (
+        float(gate_cfg["per_round_tv_cap"])
+        if gate_cfg.get("per_round_tv_cap") is not None
+        else None
+    )
+    if per_round_tv_cap is not None and not (0.0 < per_round_tv_cap <= total_drift_tv_cap):
+        raise ValueError("gate.per_round_tv_cap must be in (0, total_drift_tv_cap]")
+    # The envelope theorem needs rounds * per-round cap <= total cap (MultiRoundEnvelope.lean).
+    if per_round_tv_cap is not None and rounds * per_round_tv_cap > total_drift_tv_cap + 1e-9:
+        raise ValueError(
+            f"{rounds} rounds x gate.per_round_tv_cap {per_round_tv_cap} exceeds "
+            f"gate.total_drift_tv_cap {total_drift_tv_cap}"
+        )
+    # Single-use test slices (PR-047): round r of seed s reads slice
+    # offset + s * rounds + (r - 1) of the task's held-out test pool, never reused.
+    slicing_cfg: dict[str, Any] = dict(cfg.get("test_slicing", {}))
+    test_slicing = bool(slicing_cfg.get("enabled", False))
+    test_slice_offset = int(slicing_cfg.get("offset", 0))
+    # Grader vacuity probe (PR-052): refuse to spend GPU time on a task whose grader
+    # accepts wrong answers.
+    vacuity_cfg: dict[str, Any] = dict(cfg.get("vacuity_probe", {}))
+    # One claims file next to all runs, so separate runs cannot read the same slice.
+    runs_root = out_root.parent if out_root_override is None else out_root.parent.parent
+    test_slice_ledger = Path(slicing_cfg.get("ledger") or runs_root / "test_slices.json")
+    # Experiments iterate on dev and never read a test slice (roadmap protocol).
+    dev_only = bool(cfg.get("dev_only", False))
+    if test_slicing and test_limit is None:
+        raise ValueError("test_slicing requires test_limit (the slice size)")
 
     curriculum_cfg: dict[str, Any] = dict(cfg.get("curriculum", {}))
     azr_enabled = bool(curriculum_cfg.get("azr_enabled", False))
@@ -306,7 +383,8 @@ def run_loop(
             train_size=120,
             dev_size=max(int(dev_limit or 40), 40),
             anchor_size=max(anchor_size, 8),
-            test_size=max(int(test_limit or 40), 40),
+            test_size=max(int(test_limit or 40), 40)
+            * (test_slice_offset + (seed + 1) * rounds if test_slicing else 1),
         )
         effective_task_name = task.name
     else:
@@ -326,6 +404,7 @@ def run_loop(
         if hpo_enabled
         else None
     )
+    promoted_round_kls: list[float] = []
     if resume:
         for (r_idx, st_name), entry in sorted(completed.items()):
             if st_name == "promote_base" and entry.get("artifacts", {}).get("active_adapter_path"):
@@ -333,6 +412,8 @@ def run_loop(
                 active_adapter_type = str(
                     entry["artifacts"].get("active_adapter_type", adapter_type)
                 )
+                if entry.get("metrics", {}).get("drift_round_kl") is not None:
+                    promoted_round_kls.append(float(entry["metrics"]["drift_round_kl"]))
                 _ = r_idx
 
     round_summaries: list[dict[str, Any]] = []
@@ -357,6 +438,12 @@ def run_loop(
         round_dir = out_root / f"round_{round_idx:02d}"
         round_dir.mkdir(parents=True, exist_ok=True)
         round_seed = seed + round_idx - 1
+        # Re-anchored rounds share one train/dev/anchor partition: re-splitting per round
+        # would put earlier rounds' training rows in dev and let later rounds train on the
+        # anchors. `round_seed` still varies which train prompts each round samples.
+        # `split_seed` in the config shares one partition across seeds too, so adapters from
+        # different seeds can be compared or merged without one's train rows in another's dev.
+        split_seed = int(cfg.get("split_seed", seed if per_round_drift else round_seed))
 
         def _maybe_crash(stage_name: str) -> None:
             if fail_after_stage == stage_name:
@@ -366,19 +453,19 @@ def run_loop(
         if (round_idx, "split_manifest") in completed:
             manifest_entry = completed[(round_idx, "split_manifest")]
             manifest_path = Path(manifest_entry["artifacts"]["manifest_path"])
-            all_splits = task.splits(seed=round_seed)
+            all_splits = task.splits(seed=split_seed)
             manifest_sha = manifest_entry["metrics"].get("manifest_sha256")
         else:
             if hasattr(task, "split_manifest_and_splits"):
                 try:
                     manifest, all_splits = task.split_manifest_and_splits(
-                        seed=round_seed,
+                        seed=split_seed,
                         anchor_size=anchor_size,
                     )
                 except TypeError:
-                    manifest, all_splits = task.split_manifest_and_splits(seed=round_seed)
+                    manifest, all_splits = task.split_manifest_and_splits(seed=split_seed)
             else:
-                all_splits = task.splits(seed=round_seed)
+                all_splits = task.splits(seed=split_seed)
                 manifest = {"task": effective_task_name, "manifest_sha256": None}
             manifest_path = write_split_manifest(manifest, round_dir / "split_manifest.json")
             manifest_sha = manifest.get("manifest_sha256")
@@ -389,6 +476,31 @@ def run_loop(
                 artifacts={"manifest_path": str(manifest_path)},
             )
         _maybe_crash("split_manifest")
+
+        if vacuity_cfg.get("enabled") and (round_idx, "grader_probe") not in completed:
+            probe = probe_grader(
+                task,
+                select_split_examples(
+                    all_splits["dev"],
+                    limit=min(int(vacuity_cfg.get("examples", 200)), len(all_splits["dev"])),
+                    seed=split_seed,
+                ),
+                seed=split_seed,
+                max_guess_rate=float(vacuity_cfg.get("max_guess_rate", DEFAULT_MAX_GUESS_RATE)),
+            )
+            probe_path = round_dir / "grader_probe.json"
+            probe_path.write_text(json.dumps(probe, indent=2) + "\n", encoding="utf-8")
+            if not probe["passed"]:
+                raise ValueError(
+                    f"Grader for task {task.name!r} failed the vacuity probe: "
+                    + "; ".join(probe["reasons"])
+                )
+            ledger.record(
+                round_idx,
+                "grader_probe",
+                metrics={"accept_rates": probe["accept_rates"]},
+                artifacts={"grader_probe_json": str(probe_path)},
+            )
 
         # 2. base_dev_eval
         dev_eval_limit = int(dev_limit) if dev_limit is not None else None
@@ -418,6 +530,7 @@ def run_loop(
                     split="dev",
                     limit=dev_eval_limit,
                     seed=round_seed,
+                    split_seed=split_seed,
                     batch_size=eval_batch_size,
                     max_new_tokens=eval_max_new_tokens,
                     out_dir=round_dir / "base_dev",
@@ -482,6 +595,7 @@ def run_loop(
                         adapter_path=active_adapter_path,
                         hpo_limit=hpo_limit,
                         round_seed=round_seed,
+                        split_seed=split_seed,
                         eval_batch_size=eval_batch_size,
                         eval_max_new_tokens=eval_max_new_tokens,
                         round_dir=round_dir,
@@ -534,7 +648,7 @@ def run_loop(
                     zero_signal_threshold=zero_signal_threshold,
                 )
                 if f_stats["should_synthesize"] or round_idx >= 2:
-                    if task_name == "text2sql":
+                    if task_name.startswith("text2sql"):
                         syn_examples = synthesize_azr_sql_examples(
                             count=azr_budget,
                             seed=round_seed * 100 + 7,
@@ -545,6 +659,14 @@ def run_loop(
                             count=azr_budget,
                             seed=round_seed * 100 + 7,
                         )
+                    # A generated task that a question-blind answer passes is free reward.
+                    n_generated = len(syn_examples)
+                    syn_grader = get_task(
+                        "text2sql" if task_name.startswith("text2sql") else "code_pytest"
+                    )
+                    syn_examples = [
+                        ex for ex in syn_examples if not is_vacuous_example(syn_grader, ex)
+                    ]
                     human_train = list(all_splits["train"])
                     train_examples_override, mix_summary = build_frontier_curriculum(
                         human_train,
@@ -567,6 +689,7 @@ def run_loop(
                             "zero_signal_frac": f_stats["zero_signal_frac"],
                             "human_count": mix_summary["human_count"],
                             "synthetic_count": mix_summary["synthetic_count"],
+                            "synthetic_vetoed": n_generated - len(syn_examples),
                             "human_fraction": mix_summary["human_fraction"],
                             "mix_sha256": mix_summary["mix_sha256"],
                         },
@@ -622,6 +745,18 @@ def run_loop(
                     rollout_backend_url=effective_train_cfg.get("rollout_backend_url"),
                     rollout_concurrency=int(effective_train_cfg.get("rollout_concurrency", 16)),
                     train_examples_override=train_examples_override,
+                    reference_adapter=active_adapter_path if per_round_drift else None,
+                    split_seed=split_seed,
+                    frontier_sampling=bool(effective_train_cfg.get("frontier_sampling", False)),
+                    frontier_state=(
+                        out_root / f"round_{round_idx - 1:02d}" / "train" / "frontier_state.json"
+                    ),
+                    rescue_weight=float(effective_train_cfg.get("rescue_weight", 0.0)),
+                    soft_reward=bool(effective_train_cfg.get("soft_reward", False)),
+                    pass_at_k=int(effective_train_cfg.get("pass_at_k", 1)),
+                    teacher_model=effective_train_cfg.get("teacher_model"),
+                    distill_lambda=float(effective_train_cfg.get("distill_lambda", 0.0)),
+                    distill_steps=effective_train_cfg.get("distill_steps"),
                 )
             ledger.record(
                 round_idx,
@@ -687,6 +822,7 @@ def run_loop(
                     split="dev",
                     limit=dev_eval_limit,
                     seed=round_seed,
+                    split_seed=split_seed,
                     batch_size=eval_batch_size,
                     max_new_tokens=eval_max_new_tokens,
                     out_dir=round_dir / "cand_dev",
@@ -702,13 +838,32 @@ def run_loop(
             )
         _maybe_crash("cand_dev_eval")
 
+        # Round interference (PR-067): does this round's update undo its parent's?
+        if per_round_drift and active_adapter_path is not None and round_idx > 1 and not dry_run:
+            first_base_dev = out_root / "round_01" / "base_dev" / "eval.jsonl"
+            interference = round_interference(active_adapter_path, cand_adapter_path)
+            if first_base_dev.is_file():
+                interference["dev_gain"] = gain_retention(
+                    *(
+                        _load_eval_rows(path)
+                        for path in (
+                            first_base_dev,
+                            round_dir / "base_dev" / "eval.jsonl",
+                            round_dir / "cand_dev" / "eval.jsonl",
+                        )
+                    )
+                )
+            (round_dir / "round_interference.json").write_text(
+                json.dumps(interference, indent=2) + "\n", encoding="utf-8"
+            )
+
         dev_improved = cand_dev_acc > base_dev_acc
-        if not dev_improved and not eval_test_on_non_improvement:
+        if dev_only or (not dev_improved and not eval_test_on_non_improvement):
             if (round_idx, "round_complete") not in completed:
                 ledger.record(
                     round_idx,
                     "round_complete",
-                    status="skipped_test_dev_not_improved",
+                    status="dev_only" if dev_only else "skipped_test_dev_not_improved",
                     metrics={"base_dev_acc": base_dev_acc, "cand_dev_acc": cand_dev_acc},
                 )
             round_summaries.append(
@@ -722,17 +877,103 @@ def run_loop(
             )
             continue
 
+        # 5b. Drift precheck (ADR-0011 Amendment 1). With `gate.per_round_tv_cap`, drift is
+        # measured before a test slice is read, so a candidate that moved too far never spends
+        # held-out rows. The gate reuses this measurement.
+        drift_pre: dict[str, Any] | None = None
+        if per_round_tv_cap is not None:
+            if (round_idx, "drift_precheck") in completed:
+                drift_pre = completed[(round_idx, "drift_precheck")]["metrics"]
+            else:
+                drift_pre = measure_round_drift(
+                    dry_run=dry_run,
+                    dry_run_kl=float(cfg.get("dry_run_kl", 0.001)),
+                    promoted_round_kls=promoted_round_kls,
+                    model_id=model_id,
+                    adapter_type=adapter_type,
+                    adapter_path=cand_adapter_path,
+                    task_name=effective_task_name,
+                    anchor_limit=gate_anchor_limit,
+                    max_new_tokens=gate_anchor_max_new_tokens,
+                    micro_batch=int(train_cfg.get("micro_batch", 4)),
+                    seed=split_seed,
+                    parent_adapter_path=active_adapter_path if per_round_drift else None,
+                )
+                ledger.record(
+                    round_idx,
+                    "drift_precheck",
+                    status="ok" if drift_pre["round_tv"] <= per_round_tv_cap else "failed",
+                    metrics={**drift_pre, "per_round_tv_cap": per_round_tv_cap},
+                )
+            if drift_pre["round_tv"] > per_round_tv_cap:
+                if (round_idx, "round_complete") not in completed:
+                    ledger.record(
+                        round_idx,
+                        "round_complete",
+                        status="rejected_by_drift_precheck",
+                        metrics={"base_dev_acc": base_dev_acc, "cand_dev_acc": cand_dev_acc},
+                    )
+                round_summaries.append(
+                    {
+                        "round": round_idx,
+                        "base_dev_acc": base_dev_acc,
+                        "cand_dev_acc": cand_dev_acc,
+                        "test_evaluated": False,
+                        "promoted": False,
+                    }
+                )
+                continue
+
         # 6. base_test_eval (only reached after dev gate passes)
         test_eval_limit = int(test_limit) if test_limit is not None else None
+        test_slice_index = (
+            test_slice_offset + seed * rounds + (round_idx - 1) if test_slicing else None
+        )
+
+        def _current_cone(
+            rows: list[dict[str, Any]] = all_splits["test"],
+            manifest_digest: str | None = manifest_sha,
+            sample_seed: int = round_seed,
+            slice_index: int | None = test_slice_index,
+        ) -> dict[str, Any]:
+            return build_eval_cone(
+                task,
+                manifest_sha256=manifest_digest,
+                test_rows=rows,
+                eval_config={
+                    "split": "test",
+                    "limit": test_limit,
+                    "seed": sample_seed,
+                    "test_slice": slice_index,
+                    "max_new_tokens": eval_max_new_tokens,
+                },
+            )
+
         if (round_idx, "base_test_eval") in completed:
+            base_cone = completed[(round_idx, "base_test_eval")]["metrics"].get("eval_cone_blake3")
             base_test_path = Path(
                 completed[(round_idx, "base_test_eval")]["artifacts"]["eval_jsonl"]
             )
             base_test_acc = float(completed[(round_idx, "base_test_eval")]["metrics"]["accuracy"])
         else:
+            if test_slice_index is not None and not dry_run:
+                claim_test_slice(
+                    test_slice_ledger,
+                    task=task.name,
+                    slice_index=test_slice_index,
+                    slice_size=int(test_limit),
+                    owner=f"{run_id}/seed_{seed}/round_{round_idx:02d}",
+                )
+            base_cone = pin_eval_cone(round_dir / "base_test", _current_cone())
             if dry_run:
-                test_examples = select_split_examples(
-                    all_splits["test"], limit=test_eval_limit, seed=round_seed
+                test_examples = (
+                    select_split_examples(
+                        all_splits["test"], limit=test_eval_limit, seed=round_seed
+                    )
+                    if test_slice_index is None
+                    else select_split_slice(
+                        all_splits["test"], slice_index=test_slice_index, slice_size=int(test_limit)
+                    )
                 )
                 base_test_sum, base_test_path = _dry_run_eval_rows(
                     test_examples,
@@ -751,6 +992,8 @@ def run_loop(
                     split="test",
                     limit=test_eval_limit,
                     seed=round_seed,
+                    split_seed=split_seed,
+                    test_slice=test_slice_index,
                     batch_size=eval_batch_size,
                     max_new_tokens=eval_max_new_tokens,
                     out_dir=round_dir / "base_test",
@@ -761,21 +1004,33 @@ def run_loop(
             ledger.record(
                 round_idx,
                 "base_test_eval",
-                metrics={"accuracy": base_test_acc, "n": base_test_sum["n"]},
+                metrics={
+                    "accuracy": base_test_acc,
+                    "n": base_test_sum["n"],
+                    "eval_cone_blake3": base_cone,
+                },
                 artifacts={"eval_jsonl": str(base_test_path)},
             )
         _maybe_crash("base_test_eval")
 
         # 7. cand_test_eval
         if (round_idx, "cand_test_eval") in completed:
+            cand_cone = completed[(round_idx, "cand_test_eval")]["metrics"].get("eval_cone_blake3")
             cand_test_path = Path(
                 completed[(round_idx, "cand_test_eval")]["artifacts"]["eval_jsonl"]
             )
             cand_test_acc = float(completed[(round_idx, "cand_test_eval")]["metrics"]["accuracy"])
         else:
+            cand_cone = pin_eval_cone(round_dir / "cand_test", _current_cone())
             if dry_run:
-                test_examples = select_split_examples(
-                    all_splits["test"], limit=test_eval_limit, seed=round_seed
+                test_examples = (
+                    select_split_examples(
+                        all_splits["test"], limit=test_eval_limit, seed=round_seed
+                    )
+                    if test_slice_index is None
+                    else select_split_slice(
+                        all_splits["test"], slice_index=test_slice_index, slice_size=int(test_limit)
+                    )
                 )
                 test_gain = float(cfg.get("dry_run_test_gain", 0.25))
                 base_acc_ref = float(cfg.get("dry_run_base_acc", 0.50))
@@ -796,6 +1051,8 @@ def run_loop(
                     split="test",
                     limit=test_eval_limit,
                     seed=round_seed,
+                    split_seed=split_seed,
+                    test_slice=test_slice_index,
                     batch_size=eval_batch_size,
                     max_new_tokens=eval_max_new_tokens,
                     out_dir=round_dir / "cand_test",
@@ -806,7 +1063,11 @@ def run_loop(
             ledger.record(
                 round_idx,
                 "cand_test_eval",
-                metrics={"accuracy": cand_test_acc, "n": cand_test_sum["n"]},
+                metrics={
+                    "accuracy": cand_test_acc,
+                    "n": cand_test_sum["n"],
+                    "eval_cone_blake3": cand_cone,
+                },
                 artifacts={"eval_jsonl": str(cand_test_path)},
             )
         _maybe_crash("cand_test_eval")
@@ -823,24 +1084,25 @@ def run_loop(
             since_promotion_pairs.append(pair)
             seq_e_summary = sequential_e_process(round_discordant_pairs, alpha=evalue_alpha)
         else:
-            if dry_run:
-                measured_kl = float(cfg.get("dry_run_kl", 0.001))
-                measured_shift: float | None = 0.02
-                kl_source = "dry_run_fake"
-            else:
-                kl_stats = measure_adapter_anchor_kl(
+            if drift_pre is None:
+                drift_pre = measure_round_drift(
+                    dry_run=dry_run,
+                    dry_run_kl=float(cfg.get("dry_run_kl", 0.001)),
+                    promoted_round_kls=promoted_round_kls,
                     model_id=model_id,
                     adapter_type=adapter_type,
                     adapter_path=cand_adapter_path,
                     task_name=effective_task_name,
-                    anchor_limit=min(anchor_size, 32),
+                    anchor_limit=gate_anchor_limit,
                     max_new_tokens=gate_anchor_max_new_tokens,
                     micro_batch=int(train_cfg.get("micro_batch", 4)),
-                    seed=round_seed,
+                    seed=split_seed,
+                    parent_adapter_path=active_adapter_path if per_round_drift else None,
                 )
-                measured_kl = float(kl_stats["anchor_kl"])
-                measured_shift = float(kl_stats["max_logit_shift"])
-                kl_source = "measured"
+            measured_kl = float(drift_pre["anchor_kl"])
+            measured_shift = drift_pre["max_logit_shift"]
+            kl_source = str(drift_pre["kl_source"])
+            drift_stats: dict[str, Any] = dict(drift_pre["drift"])
 
             gate_res = promotion_decision(
                 base_test_path,
@@ -877,6 +1139,35 @@ def run_loop(
                     and positive_gain
                     and (gate_res["z_pass"] or gate_res["e_pass"])
                 )
+            drift_chain = [*promoted_round_kls, measured_kl]
+            gate_res["test_slice_index"] = test_slice_index
+            gate_res["drift_policy"] = drift_policy
+            gate_res.update(drift_stats)
+            gate_res["drift_chain_kls"] = drift_chain
+            gate_res["drift_tv_chain_bound"] = pinsker_tv_chain_bound(drift_chain)
+            if per_round_drift:
+                tv_total = drift_stats.get("tv_vs_base")
+                gate_res["total_drift_tv_cap"] = total_drift_tv_cap
+                gate_res["total_drift_pass"] = bool(
+                    tv_total is not None and float(tv_total) <= total_drift_tv_cap
+                )
+                gate_res["promote"] = bool(gate_res["promote"] and gate_res["total_drift_pass"])
+            if per_round_tv_cap is not None:
+                gate_res["per_round_tv"] = drift_pre["round_tv"]
+                gate_res["per_round_tv_cap"] = per_round_tv_cap
+                gate_res["per_round_tv_pass"] = drift_pre["round_tv"] <= per_round_tv_cap
+                gate_res["promote"] = bool(gate_res["promote"] and gate_res["per_round_tv_pass"])
+            # Which MultiRoundEnvelope theorem the certificate may cite for total drift.
+            if per_round_drift:
+                gate_res["drift_envelope"] = (
+                    "total_tv_le_measured_chain"
+                    if per_round_tv_cap is not None
+                    else "multi_round_tv_envelope"
+                )
+            # Both arms must have been scored by the same grader on the same rows.
+            gate_res["eval_cone_blake3"] = cand_cone
+            gate_res["eval_cone_pass"] = base_cone == cand_cone
+            gate_res["promote"] = bool(gate_res["promote"] and gate_res["eval_cone_pass"])
             gate_res["task"] = effective_task_name
             gate_res["manifest_sha256"] = manifest_sha
             promotion_path.write_text(json.dumps(gate_res, indent=2) + "\n", encoding="utf-8")
@@ -895,6 +1186,10 @@ def run_loop(
                     "e_pass": gate_res["e_pass"],
                     "anchor_kl": gate_res["anchor_kl"],
                     "anchor_kl_source": gate_res["anchor_kl_source"],
+                    "drift_policy": drift_policy,
+                    "tv_vs_base": gate_res.get("tv_vs_base"),
+                    "total_drift_pass": gate_res.get("total_drift_pass"),
+                    "eval_cone_pass": gate_res["eval_cone_pass"],
                 },
                 artifacts={"promotion_json": str(promotion_path)},
             )
@@ -904,62 +1199,61 @@ def run_loop(
         reject_reason = "rejected_by_gate"
         retention_cfg = cfg.get("retention")
 
-        # 8b. cross-task retention anchor gate (optional)
-        if promoted and isinstance(retention_cfg, dict) and retention_cfg.get("task"):
-            ret_task_name = str(retention_cfg["task"])
-            ret_split = str(retention_cfg.get("split", "test"))
-            ret_limit = int(retention_cfg.get("limit", 40))
+        # 8b. cross-task retention gate (optional). `retention.tasks` lists several tasks;
+        # the older single `retention.task` still works. See `retention_decision` (PR-078).
+        ret_tasks = _retention_tasks(retention_cfg)
+        if promoted and ret_tasks:
             ret_max_drop = float(retention_cfg.get("max_drop", 0.02))
+            ret_z_loss = float(retention_cfg.get("z_loss", 1.645))
+            # The single-task form always used the loop's eval token limit; keep that.
+            ret_legacy_tokens = None if "tasks" in retention_cfg else eval_max_new_tokens
             if (round_idx, "retention_eval") in completed:
                 ret_metrics = completed[(round_idx, "retention_eval")]["metrics"]
                 ret_pass = bool(ret_metrics.get("retention_pass", False))
             else:
-                if dry_run:
-                    ret_base_acc = float(cfg.get("dry_run_retention_base_acc", 0.70))
-                    ret_delta = float(cfg.get("dry_run_retention_delta", 0.0))
-                    ret_cand_acc = ret_base_acc + ret_delta
-                else:
-                    ret_base_dir = out_root / "retention_base"
-                    ret_base_sum_p = ret_base_dir / "summary.json"
-                    if ret_base_sum_p.is_file():
-                        ret_base_sum = json.loads(ret_base_sum_p.read_text(encoding="utf-8"))
-                    else:
-                        ret_base_sum = evaluate_task(
-                            model_id=model_id,
-                            task_name=ret_task_name,
-                            adapter_type=active_adapter_type,
-                            adapter_path=active_adapter_path,
-                            split=ret_split,
-                            limit=ret_limit,
-                            seed=seed,
-                            batch_size=eval_batch_size,
-                            max_new_tokens=eval_max_new_tokens,
-                            out_dir=ret_base_dir,
-                            resume=resume,
+                ret_results: list[dict[str, Any]] = []
+                for ret in ret_tasks:
+                    if dry_run:
+                        ret_base_acc = float(cfg.get("dry_run_retention_base_acc", 0.70))
+                        ret_delta = float(cfg.get("dry_run_retention_delta", 0.0))
+                        ret_results.append(
+                            {
+                                "task": ret["task"],
+                                "base_acc": ret_base_acc,
+                                "cand_acc": ret_base_acc + ret_delta,
+                                "delta": ret_delta,
+                                "pass": ret_delta >= -ret_max_drop - 1e-12,
+                            }
                         )
-                    ret_cand_sum = evaluate_task(
-                        model_id=model_id,
-                        task_name=ret_task_name,
-                        adapter_type=adapter_type,
-                        adapter_path=cand_adapter_path,
-                        split=ret_split,
-                        limit=ret_limit,
-                        seed=seed,
-                        batch_size=eval_batch_size,
-                        max_new_tokens=eval_max_new_tokens,
-                        out_dir=round_dir / "retention_cand",
-                        resume=resume,
+                        continue
+                    ret_results.append(
+                        measure_retention(
+                            ret,
+                            several=len(ret_tasks) > 1,
+                            base_dir=out_root / "retention_base",
+                            cand_dir=round_dir / "retention_cand",
+                            base_adapter=(active_adapter_type, active_adapter_path),
+                            cand_adapter=(adapter_type, cand_adapter_path),
+                            eval_kwargs={
+                                "model_id": model_id,
+                                "seed": seed,
+                                "batch_size": eval_batch_size,
+                                "resume": resume,
+                            },
+                            default_max_new_tokens=ret_legacy_tokens,
+                            max_drop=ret_max_drop,
+                            z_loss=ret_z_loss,
+                        )
                     )
-                    ret_base_acc = float(ret_base_sum["accuracy"])
-                    ret_cand_acc = float(ret_cand_sum["accuracy"])
-                    ret_delta = ret_cand_acc - ret_base_acc
 
-                ret_pass = bool(ret_delta >= -ret_max_drop - 1e-12)
-                gate_res["retention_task"] = ret_task_name
-                gate_res["retention_base_acc"] = ret_base_acc
-                gate_res["retention_cand_acc"] = ret_cand_acc
-                gate_res["retention_delta"] = ret_delta
+                ret_pass = all(r["pass"] for r in ret_results)
+                first = ret_results[0]
+                gate_res["retention_task"] = ",".join(r["task"] for r in ret_results)
+                gate_res["retention_base_acc"] = first["base_acc"]
+                gate_res["retention_cand_acc"] = first["cand_acc"]
+                gate_res["retention_delta"] = min(r["delta"] for r in ret_results)
                 gate_res["retention_max_drop"] = ret_max_drop
+                gate_res["retention_tasks"] = ret_results
                 gate_res["retention_pass"] = ret_pass
                 if not ret_pass:
                     gate_res["promote"] = False
@@ -969,12 +1263,13 @@ def run_loop(
                     "retention_eval",
                     status="ok" if ret_pass else "failed",
                     metrics={
-                        "retention_task": ret_task_name,
-                        "base_acc": ret_base_acc,
-                        "cand_acc": ret_cand_acc,
-                        "delta": ret_delta,
+                        "retention_task": gate_res["retention_task"],
+                        "base_acc": first["base_acc"],
+                        "cand_acc": first["cand_acc"],
+                        "delta": gate_res["retention_delta"],
                         "max_drop": ret_max_drop,
                         "retention_pass": ret_pass,
+                        "tasks": ret_results,
                     },
                     artifacts={"promotion_json": str(promotion_path)},
                 )
@@ -1310,10 +1605,15 @@ def run_loop(
                 if (round_idx, "promote_base") not in completed:
                     active_adapter_path = promoted_adapter_path
                     active_adapter_type = adapter_type
+                    promoted_round_kls.append(float(gate_res["anchor_kl"]))
                     ledger.record(
                         round_idx,
                         "promote_base",
-                        metrics={"promoted": True, "cand_test_acc": cand_test_acc},
+                        metrics={
+                            "promoted": True,
+                            "cand_test_acc": cand_test_acc,
+                            "drift_round_kl": float(gate_res["anchor_kl"]),
+                        },
                         artifacts={
                             "active_adapter_path": active_adapter_path,
                             "active_adapter_type": active_adapter_type,
@@ -1450,6 +1750,166 @@ def run_loop(
     return final_summary
 
 
+def measure_round_drift(
+    *,
+    dry_run: bool,
+    dry_run_kl: float,
+    promoted_round_kls: list[float],
+    model_id: str,
+    adapter_type: str,
+    adapter_path: str | None,
+    task_name: str,
+    anchor_limit: int,
+    max_new_tokens: int,
+    micro_batch: int,
+    seed: int,
+    parent_adapter_path: str | None,
+) -> dict[str, Any]:
+    """Anchor KL and TV of a candidate, against its parent when there is one.
+
+    `round_tv` is this round's own movement: TV from the parent, or from the base in a
+    round with no promoted parent. Summed over rounds it bounds total drift by the triangle
+    inequality alone (`MultiRoundEnvelope.lean`, `total_tv_le_measured_chain`).
+    """
+    if dry_run:
+        drift = {
+            "kl_vs_base": dry_run_kl,
+            "tv_vs_base": pinsker_tv_chain_bound([*promoted_round_kls, dry_run_kl]),
+        }
+        return {
+            "anchor_kl": dry_run_kl,
+            "max_logit_shift": 0.02,
+            "kl_source": "dry_run_fake",
+            "drift": drift,
+            "round_tv": pinsker_tv_chain_bound([dry_run_kl]),
+        }
+    stats = measure_adapter_anchor_kl(
+        model_id=model_id,
+        adapter_type=adapter_type,
+        adapter_path=str(adapter_path),
+        task_name=task_name,
+        anchor_limit=anchor_limit,
+        max_new_tokens=max_new_tokens,
+        micro_batch=micro_batch,
+        seed=seed,
+        parent_adapter_path=parent_adapter_path,
+    )
+    keys = ("kl_vs_base", "tv_vs_base", "kl_vs_parent", "tv_vs_parent", "anchor_kl_ucb95")
+    drift = {k: stats[k] for k in (*keys, "n_anchors") if k in stats}
+    return {
+        "anchor_kl": float(stats["anchor_kl"]),
+        "max_logit_shift": float(stats["max_logit_shift"]),
+        "kl_source": "measured_vs_parent" if parent_adapter_path is not None else "measured",
+        "drift": drift,
+        "round_tv": float(stats.get("tv_vs_parent", stats["tv_vs_base"])),
+    }
+
+
+def _retention_tasks(retention_cfg: Any) -> list[dict[str, Any]]:
+    """Normalize `retention.tasks` (a list) or the older `retention.task` into one list."""
+    if not isinstance(retention_cfg, dict):
+        return []
+    entries = retention_cfg.get("tasks")
+    if entries is None:
+        entries = [retention_cfg] if retention_cfg.get("task") else []
+    return [
+        {
+            "task": str(e["task"]),
+            "split": str(e.get("split", retention_cfg.get("split", "test"))),
+            "limit": int(e.get("limit", retention_cfg.get("limit", 40))),
+            "max_new_tokens": e.get("max_new_tokens"),
+        }
+        for e in entries
+    ]
+
+
+def measure_retention(
+    ret: dict[str, Any],
+    *,
+    several: bool,
+    base_dir: Path,
+    cand_dir: Path,
+    base_adapter: tuple[str, str | None],
+    cand_adapter: tuple[str, str | None],
+    eval_kwargs: dict[str, Any],
+    default_max_new_tokens: int | None,
+    max_drop: float,
+    z_loss: float,
+    evaluate: Callable[..., Any] = evaluate_task,
+) -> dict[str, Any]:
+    """Evaluate one retention task for the base (once per run) and the candidate, and decide.
+
+    With one task the folders keep their original names, so earlier runs resume.
+    """
+    sub = ret["task"] if several else ""
+    base_dir, cand_dir = base_dir / sub, cand_dir / sub
+    for out_dir, (adapter_type, adapter_path) in (
+        (base_dir, base_adapter),
+        (cand_dir, cand_adapter),
+    ):
+        if not (out_dir / "eval.jsonl").is_file() or not (out_dir / "summary.json").is_file():
+            evaluate(
+                task_name=ret["task"],
+                adapter_type=adapter_type,
+                adapter_path=adapter_path,
+                split=ret["split"],
+                limit=ret["limit"],
+                max_new_tokens=ret["max_new_tokens"] or default_max_new_tokens,
+                out_dir=out_dir,
+                **eval_kwargs,
+            )
+    decision = retention_decision(
+        base_dir / "eval.jsonl", cand_dir / "eval.jsonl", max_drop=max_drop, z_loss=z_loss
+    )
+    return {"task": ret["task"], **decision}
+
+
+# Gates that block a seed's promotion for reasons other than its statistics. The multiseed
+# verdict pools the statistics, so it must honor these vetoes separately.
+SEED_VETO_KEYS = (
+    "retention_pass",
+    "mech_safety_pass",
+    "eval_cone_pass",
+    "total_drift_pass",
+    "per_round_tv_pass",
+)
+
+
+def seed_vetoes(seed_promotions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Seeds whose last test read failed a non-statistical gate, with the gates they failed."""
+    vetoes = []
+    for promo in seed_promotions:
+        failed = [k for k in SEED_VETO_KEYS if promo.get(k) is False]
+        if failed:
+            vetoes.append({"seed": promo.get("seed"), "failed": failed})
+    return vetoes
+
+
+def all_test_reads(seed_dirs: list[Path]) -> dict[str, Any]:
+    """Pool every test read of every seed and round. A report: the verdict reads only the last.
+
+    A loop that retries a recipe each round gets several chances to pass; this shows the
+    average over all of them next to the one the verdict used.
+    """
+    gains = losses = 0
+    deltas: list[float] = []
+    for seed_dir in seed_dirs:
+        for path in sorted(seed_dir.glob("round_*/cand_test/promotion.json")):
+            promo = json.loads(path.read_text(encoding="utf-8"))
+            gains += int(promo.get("discordant_gain", 0))
+            losses += int(promo.get("discordant_loss", 0))
+            deltas.append(float(promo.get("delta", 0.0)))
+    disc = gains + losses
+    return {
+        "n_reads": len(deltas),
+        "mean_delta": sum(deltas) / len(deltas) if deltas else None,
+        "n_positive": sum(d > 0 for d in deltas),
+        "pooled_discordant_gain": gains,
+        "pooled_discordant_loss": losses,
+        "pooled_z": (gains - losses) / disc**0.5 if disc else 0.0,
+    }
+
+
 def run_multiseed_loop(
     config_path: str | Path,
     *,
@@ -1466,7 +1926,7 @@ def run_multiseed_loop(
 ) -> dict[str, Any]:
     """Run `run_loop` across every seed in `cfg['seeds']` and aggregate `multiseed_summary.json`."""
     cfg_path = Path(config_path)
-    cfg: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    cfg = load_loop_config(cfg_path)
     run_id = str(cfg.get("run_id") or cfg_path.stem)
     base_out = (
         Path(out_root_base if out_root_base is not None else cfg.get("out_root", "runs/loop"))
@@ -1513,6 +1973,11 @@ def run_multiseed_loop(
             min_seeds=len(seeds),
             z_threshold=z_threshold,
         )
+        vetoes = seed_vetoes(seed_promotions)
+        combined["seed_vetoes"] = vetoes
+        if vetoes:
+            combined["promote"] = False
+        combined["all_test_reads"] = all_test_reads([base_out / f"seed_{s}" for s in seeds])
     else:
         combined = {
             "n_seeds": 0,

@@ -289,3 +289,27 @@ def test_loop_select_kl_margin_prefers_headroom_and_falls_back(tmp_path: Path) -
     )
     summary_b = run_loop(cfg_b, resume=True, dry_run=True)
     assert summary_b["rounds"][0]["adapter_dir"].endswith("step_0004")
+
+
+def test_multiseed_verdict_honors_seed_vetoes_and_reports_every_read(tmp_path: Path) -> None:
+    """2026-12-17 Colab run: pooled z passed while seed 1 failed retention; that is no promotion."""
+    from durer.loop.runner import all_test_reads, seed_vetoes
+
+    promos = [
+        {"seed": 0, "retention_pass": True, "eval_cone_pass": True},
+        {"seed": 1, "retention_pass": False, "eval_cone_pass": True},
+        {"seed": 2},
+    ]
+    assert seed_vetoes(promos) == [{"seed": 1, "failed": ["retention_pass"]}]
+
+    reads = [(1, 0.002, 22, 15), (2, 0.002, 28, 21), (3, 0.0057, 34, 14)]
+    for rnd, delta, gain, loss in reads:
+        d = tmp_path / "seed_0" / f"round_0{rnd}" / "cand_test"
+        d.mkdir(parents=True)
+        (d / "promotion.json").write_text(
+            json.dumps({"delta": delta, "discordant_gain": gain, "discordant_loss": loss})
+        )
+    report = all_test_reads([tmp_path / "seed_0", tmp_path / "seed_1"])
+    assert report["n_reads"] == 3 and report["n_positive"] == 3
+    assert (report["pooled_discordant_gain"], report["pooled_discordant_loss"]) == (84, 50)
+    assert report["pooled_z"] == pytest.approx(34 / 134**0.5)

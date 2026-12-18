@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -29,6 +30,23 @@ def filter_zero_signal_groups(rewards_by_group: Sequence[np.ndarray]) -> list[in
         if arr.size > 0 and float(np.max(arr) - np.min(arr)) > 0.0:
             kept.append(idx)
     return kept
+
+
+def pass_at_k_weights(passed: Sequence[bool], k: int) -> np.ndarray:
+    """Return each rollout's marginal contribution to the group's pass@k (PR-057).
+
+    A correct rollout adds to pass@k only when the other `k - 1` draws all fail, which has
+    probability `C(f, k-1) / C(n-1, k-1)` with `f` failures among the other `n - 1`. This is
+    the unbiased leave-one-out estimate. `k = 1` gives weight 1 to every correct rollout, so
+    it reduces to plain `rft`. Larger `k` moves weight to prompts that are rarely solved.
+    """
+    ok = np.asarray(passed, dtype=bool)
+    n = int(ok.size)
+    if not 1 <= k <= max(n, 1):
+        raise ValueError(f"pass@k needs 1 <= k <= group size, got k={k}, n={n}")
+    failures = n - int(ok.sum())
+    weight = math.comb(failures, k - 1) / math.comb(n - 1, k - 1) if n else 0.0
+    return np.where(ok, weight, 0.0).astype(np.float64)
 
 
 def token_level_pg_loss_weights(

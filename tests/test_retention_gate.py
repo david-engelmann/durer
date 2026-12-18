@@ -111,3 +111,93 @@ def test_multiround_v03_config_parses_and_runs_dry_run(
     stages = [e["stage"] for e in LoopLedger(out["ledger_path"]).load_entries()]
     assert "codelora_merge" in stages
     assert "retention_eval" in stages
+
+
+def _write_eval(path: Path, rows: list[tuple[str, bool]]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "".join(
+            json.dumps({"id": f"test:{i}", "question": q, "correct": c}) + "\n"
+            for i, (q, c) in enumerate(rows)
+        )
+    )
+    return path
+
+
+def test_retention_counts_a_repeated_question_once(tmp_path: Path) -> None:
+    """2026-12-18: three `code_pytest` rows are one problem; flipping it vetoed promotions."""
+    from durer.train.gate import retention_decision
+
+    questions = [f"q{i % 27}" for i in range(40)]  # 40 rows, 27 distinct problems
+    base = _write_eval(tmp_path / "b.jsonl", [(q, q in {"q7", "q8"}) for q in questions])
+    cand = _write_eval(tmp_path / "c.jsonl", [(q, q == "q8") for q in questions])
+    res = retention_decision(base, cand, max_drop=0.05)
+    assert (res["n_unique"], res["losses"], res["wins"]) == (27, 1, 0)
+    assert res["delta"] == pytest.approx(-1 / 27) and res["pass"]
+
+
+def test_retention_fails_only_on_a_large_significant_loss(tmp_path: Path) -> None:
+    from durer.train.gate import retention_decision
+
+    questions = [f"q{i}" for i in range(500)]
+    base = _write_eval(tmp_path / "b.jsonl", [(q, i < 300) for i, q in enumerate(questions)])
+    # 40 losses, 10 wins: -6 points, z = -30 / sqrt(50) = -4.2.
+    cand_rows = [(q, (i < 300 and i >= 40) or 300 <= i < 310) for i, q in enumerate(questions)]
+    res = retention_decision(base, _write_eval(tmp_path / "c.jsonl", cand_rows), max_drop=0.05)
+    assert res["delta"] == pytest.approx(-0.06) and not res["pass"]
+    # The same loss on 20 rows is not significant, so it does not veto.
+    small = retention_decision(
+        _write_eval(tmp_path / "b2.jsonl", [(f"s{i}", i < 2) for i in range(20)]),
+        _write_eval(tmp_path / "c2.jsonl", [(f"s{i}", False) for i in range(20)]),
+        max_drop=0.05,
+    )
+    assert small["delta"] == pytest.approx(-0.1) and small["pass"]
+
+
+def test_retention_tasks_accepts_a_list_or_the_single_form() -> None:
+    from durer.loop.runner import _retention_tasks
+
+    assert _retention_tasks({"task": "code_pytest", "limit": 40})[0]["limit"] == 40
+    multi = _retention_tasks(
+        {"tasks": [{"task": "gsm8k", "limit": 500}, {"task": "code_pytest"}], "limit": 40}
+    )
+    assert [(t["task"], t["limit"]) for t in multi] == [("gsm8k", 500), ("code_pytest", 40)]
+    assert _retention_tasks(None) == [] and _retention_tasks({"max_drop": 0.05}) == []
+
+
+def test_measure_retention_evaluates_base_once_and_candidate_each_round(tmp_path: Path) -> None:
+    from durer.loop.runner import measure_retention
+
+    calls: list[tuple[str, str]] = []
+
+    def fake_evaluate(**kw: Any) -> None:
+        calls.append((kw["task_name"], str(kw["out_dir"])))
+        good = kw["adapter_path"] is None  # the candidate fails every other question
+        _write_eval(
+            Path(kw["out_dir"]) / "eval.jsonl",
+            [(f"{kw['task_name']}{i}", good or i % 2 == 0) for i in range(kw["limit"])],
+        )
+        (Path(kw["out_dir"]) / "summary.json").write_text("{}")
+
+    def run(round_dir: str) -> dict[str, Any]:
+        return measure_retention(
+            {"task": "gsm8k", "split": "test", "limit": 200, "max_new_tokens": None},
+            several=True,
+            base_dir=tmp_path / "retention_base",
+            cand_dir=tmp_path / round_dir / "retention_cand",
+            base_adapter=("none", None),
+            cand_adapter=("lora", "adapter"),
+            eval_kwargs={"model_id": "m", "seed": 0, "batch_size": 8, "resume": True},
+            default_max_new_tokens=256,
+            max_drop=0.05,
+            z_loss=1.645,
+            evaluate=fake_evaluate,
+        )
+
+    first, second = run("round_01"), run("round_02")
+    assert [Path(out).relative_to(tmp_path).parts for _, out in calls] == [
+        ("retention_base", "gsm8k"),
+        ("round_01", "retention_cand", "gsm8k"),
+        ("round_02", "retention_cand", "gsm8k"),
+    ]
+    assert first["losses"] == 100 and not first["pass"] and second == first

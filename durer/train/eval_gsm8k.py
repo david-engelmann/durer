@@ -11,8 +11,29 @@ from typing import Any
 
 from durer.tasks import count_generated_tokens, get_task
 from durer.train.device import pick_device_and_dtype, runtime_versions, sync_and_free
-from durer.train.splits import select_split_examples, write_split_manifest
+from durer.train.splits import (
+    select_split_examples,
+    select_split_slice,
+    write_split_manifest,
+)
 from durer.train.tinylora_torch import TinyLoRAModel
+
+
+def execution_vote(task: Any, example: dict[str, Any], texts: list[str]) -> tuple[int, float]:
+    """Return the first answer in the largest same-result cluster, and that cluster's share.
+
+    Answers that do not run are not counted as votes. If none runs, the first answer is
+    returned with agreement 0, so a caller can abstain.
+    """
+    clusters: dict[Any, list[int]] = {}
+    for i, text in enumerate(texts):
+        key = task.execution_key(example, text)
+        if key is not None:
+            clusters.setdefault(key, []).append(i)
+    if not clusters:
+        return 0, 0.0
+    best = max(clusters.values(), key=len)
+    return best[0], len(best) / len(texts)
 
 
 def evaluate_task(
@@ -30,12 +51,27 @@ def evaluate_task(
     max_new_tokens: int | None = None,
     out_dir: str | Path = Path("runs/eval/default"),
     resume: bool = False,
+    test_slice: int | None = None,
+    split_seed: int | None = None,
+    vote_n: int = 1,
+    vote_temperature: float = 0.8,
 ) -> dict[str, Any]:
-    """Run batched greedy task evaluation and write `eval.jsonl` + `summary.json`."""
+    """Run batched greedy task evaluation and write `eval.jsonl` + `summary.json`.
+
+    `test_slice` reads single-use slice `test_slice` (size `limit`) of the test pool
+    instead of a seeded subsample, so each gate decision sees rows no earlier one saw.
+    `split_seed` fixes the split partition independently of the subsample `seed`.
+
+    `vote_n > 1` samples that many answers per row, runs each one, and scores the answer
+    whose result most samples agree on (PR-057). The task must provide `execution_key`.
+    """
+    if vote_n > 1 and not hasattr(get_task(task_name), "execution_key"):
+        raise ValueError(f"Task {task_name!r} has no execution_key, so it cannot vote")
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     task = get_task(task_name)
+    partition_seed = seed if split_seed is None else split_seed
     resolved_max_new_tokens = (
         int(max_new_tokens) if max_new_tokens is not None else int(task.max_new_tokens)
     )
@@ -81,22 +117,30 @@ def evaluate_task(
             raise ValueError(f"Unsupported adapter_type: {adapter_type!r}")
 
         model.eval()
+        torch.manual_seed(seed)  # only voting samples; greedy decoding is unaffected
 
         manifest: dict[str, Any] | None = None
         if hasattr(task, "split_manifest_and_splits"):
             try:
                 manifest, all_splits = task.split_manifest_and_splits(
-                    seed=seed, exclude_tail=legacy_exclude_tail
+                    seed=partition_seed, exclude_tail=legacy_exclude_tail
                 )
             except TypeError:
-                manifest, all_splits = task.split_manifest_and_splits(seed=seed)
+                manifest, all_splits = task.split_manifest_and_splits(seed=partition_seed)
             write_split_manifest(manifest, out_root / "split_manifest.json")
         else:
-            all_splits = task.splits(seed=seed)
+            all_splits = task.splits(seed=partition_seed)
 
         if split not in all_splits:
             raise ValueError(f"Unknown split {split!r} for task {task.name!r}")
-        examples = select_split_examples(all_splits[split], limit=limit, seed=seed)
+        if test_slice is not None:
+            if split != "test" or limit is None:
+                raise ValueError("test_slice requires split='test' and a limit (the slice size)")
+            examples = select_split_slice(
+                all_splits[split], slice_index=test_slice, slice_size=limit
+            )
+        else:
+            examples = select_split_examples(all_splits[split], limit=limit, seed=seed)
 
         eval_path = out_root / "eval.jsonl"
         summary_path = out_root / "summary.json"
@@ -146,21 +190,36 @@ def evaluate_task(
                     gen = model.generate(
                         **enc,
                         max_new_tokens=resolved_max_new_tokens,
-                        do_sample=False,
                         use_cache=True,
+                        **(
+                            {
+                                "do_sample": True,
+                                "temperature": vote_temperature,
+                                "num_return_sequences": vote_n,
+                            }
+                            if vote_n > 1
+                            else {"do_sample": False}
+                        ),
                     )
                 gen_cpu = gen.cpu()
                 del enc, gen
                 sync_and_free(device)
 
                 for i, ex in enumerate(batch):
-                    comp_ids = gen_cpu[i, prompt_len:].tolist()
-                    n_tok, truncated = count_generated_tokens(
-                        comp_ids,
-                        tok.eos_token_id,
-                        tok.pad_token_id,
+                    samples = []
+                    for comp_ids in gen_cpu[i * vote_n : (i + 1) * vote_n, prompt_len:].tolist():
+                        n_one, cut = count_generated_tokens(
+                            comp_ids, tok.eos_token_id, tok.pad_token_id
+                        )
+                        text = tok.decode(comp_ids[:n_one], skip_special_tokens=True)
+                        samples.append((text, n_one, cut))
+                    winner, agreement = (
+                        execution_vote(task, ex, [text for text, _, _ in samples])
+                        if vote_n > 1
+                        else (0, 1.0)
                     )
-                    comp_text = tok.decode(comp_ids[:n_tok], skip_special_tokens=True)
+                    comp_text, _, truncated = samples[winner]
+                    n_tok = sum(n for _, n, _ in samples)
                     ref = task.extract_reference(ex)
                     pred = task.extract_prediction(comp_text)
                     correct = task.is_correct(ex, comp_text)
@@ -180,6 +239,8 @@ def evaluate_task(
                         "n_tokens": n_tok,
                         "truncated": truncated,
                     }
+                    if vote_n > 1:
+                        row["agreement"] = round(agreement, 4)
                     fh.write(json.dumps(row) + "\n")
                 fh.flush()
 
@@ -212,6 +273,8 @@ def evaluate_task(
             "seed": seed,
             "manifest_sha256": manifest["manifest_sha256"] if manifest is not None else None,
             "legacy_exclude_tail": legacy_exclude_tail,
+            "vote_n": vote_n,
+            "tokens_per_row": round(total_tokens / n_total, 1) if n_total else 0.0,
         }
         summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         print(
@@ -245,6 +308,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-new-tokens", type=int, default=None)
     parser.add_argument("--out", default="runs/eval/default")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--test-slice", type=int, default=None)
+    parser.add_argument("--split-seed", type=int, default=None)
+    parser.add_argument("--vote-n", type=int, default=1)
+    parser.add_argument("--vote-temperature", type=float, default=0.8)
     args = parser.parse_args(argv)
 
     evaluate_task(
@@ -261,6 +328,10 @@ def main(argv: list[str] | None = None) -> int:
         max_new_tokens=args.max_new_tokens,
         out_dir=args.out,
         resume=args.resume,
+        test_slice=args.test_slice,
+        split_seed=args.split_seed,
+        vote_n=args.vote_n,
+        vote_temperature=args.vote_temperature,
     )
     return 0
 

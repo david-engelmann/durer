@@ -103,3 +103,58 @@ def select_split_examples(
         raise ValueError(f"limit={limit} out of range for split of size {len(split_rows)}")
     indices = sorted(random.Random(seed).sample(range(len(split_rows)), limit))
     return [split_rows[i] for i in indices]
+
+
+def select_split_slice(
+    split_rows: Sequence[dict[str, Any]],
+    *,
+    slice_index: int,
+    slice_size: int,
+    pool_seed: int = 0,
+) -> list[dict[str, Any]]:
+    """Return single-use slice `slice_index` of a held-out pool.
+
+    The pool is shuffled once with `pool_seed`, so slices are disjoint for every
+    `slice_index` and stable across runs and seeds. Reading slice `k` for one decision
+    and never again keeps each test read fresh.
+    """
+    if slice_index < 0 or slice_size <= 0:
+        raise ValueError("slice_index must be >= 0 and slice_size > 0")
+    start = slice_index * slice_size
+    end = start + slice_size
+    if end > len(split_rows):
+        raise ValueError(
+            f"slice {slice_index} of size {slice_size} needs {end} rows; "
+            f"the pool has {len(split_rows)}"
+        )
+    order = list(range(len(split_rows)))
+    random.Random(pool_seed).shuffle(order)
+    return [split_rows[i] for i in sorted(order[start:end])]
+
+
+def claim_test_slice(
+    ledger_path: str | Path, *, task: str, slice_index: int, slice_size: int, owner: str
+) -> None:
+    """Record that `owner` reads this slice, or refuse if another decision already used its rows.
+
+    A slice stops being held out once a decision has been made on it. Slices of different
+    sizes are compared by the pool rows they cover. Re-claiming by the same owner is allowed,
+    so an interrupted run can resume.
+    """
+    path = Path(ledger_path)
+    claims = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    start, end = slice_index * slice_size, (slice_index + 1) * slice_size
+    for claim in claims:
+        overlap = claim["task"] == task and start < claim["end"] and claim["start"] < end
+        if overlap and claim["owner"] != owner:
+            raise ValueError(
+                f"test rows {start}-{end} of {task!r} were already used by {claim['owner']}; "
+                f"pick an unused slice (ledger: {path})"
+            )
+        if overlap and (claim["start"], claim["end"]) == (start, end):
+            return
+    claims.append({"task": task, "start": start, "end": end, "owner": owner})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(claims, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
