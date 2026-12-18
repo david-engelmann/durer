@@ -8,10 +8,16 @@ authors.workspace = true
 publish = false
 description = "Native Rust async MCP JSON-RPC 2.0 and Ring-0 pinned OpenAI-compatible Edge gateway for Durer"
 
+[features]
+# Optional TypeSafe Jev client (PR-053). Off by default; nothing in Durer depends on it.
+jev = ["dep:blake3", "dep:flate2", "reqwest/rustls"]
+
 [dependencies]
 axum = "0.8"
+blake3 = { version = "1.8", default-features = false, features = ["std", "pure"], optional = true }
 clap = { version = "4.6", features = ["derive"] }
 durer = { version = "1.0.0", path = "../durer" }
+flate2 = { version = "1.1", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["json", "http2"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

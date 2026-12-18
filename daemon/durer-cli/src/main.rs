@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -34,6 +36,25 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
+    /// Ask pinned Jev typed questions from a JSONL file (`{"id", "state", "questions"}` per line).
+    ///
+    /// Reads the key from TYPESAFE_API_KEY. Without it, only cached answers are returned.
+    #[cfg(feature = "jev")]
+    JevAsk {
+        #[arg(long)]
+        requests: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        cache_dir: PathBuf,
+        /// The most API calls this command may make, retries included.
+        #[arg(long)]
+        max_live_calls: u64,
+        #[arg(long, default_value_t = 16)]
+        concurrency: usize,
+        #[arg(long, default_value_t = 20.0)]
+        max_rps: f64,
+    },
     /// Evaluate paired 2-sigma + min-n + McNemar + KL promotion gate on two eval.jsonl files.
     Gate {
         #[arg(long)]
@@ -626,6 +647,60 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
             let rcpt_path = adapter_dir.join(DIR_RECEIPT_FILENAME);
             fs::write(&rcpt_path, out_json.as_bytes())?;
             print!("{out_json}");
+        }
+        #[cfg(feature = "jev")]
+        Commands::JevAsk {
+            requests,
+            out,
+            cache_dir,
+            max_live_calls,
+            concurrency,
+            max_rps,
+        } => {
+            use durer_edge::jev::{JevConfig, PinnedJevClient};
+            let key = std::env::var("TYPESAFE_API_KEY").ok();
+            let mut config = JevConfig::new(cache_dir, key, max_live_calls);
+            config.min_interval = std::time::Duration::from_secs_f64(1.0 / max_rps.max(0.01));
+            let client = std::sync::Arc::new(PinnedJevClient::new(config)?);
+            let input = std::fs::read_to_string(&requests)?;
+            let rows = input
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .map(serde_json::from_str)
+                .collect::<Result<Vec<serde_json::Value>, _>>()?;
+            let started = std::time::Instant::now();
+            let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency.max(1)));
+            let mut tasks = Vec::with_capacity(rows.len());
+            for req in rows {
+                let (client, slots) = (client.clone(), slots.clone());
+                tasks.push(tokio::spawn(async move {
+                    let _slot = slots.acquire_owned().await.expect("semaphore stays open");
+                    let answer = client.ask(&req["state"], &req["questions"]).await;
+                    answer.map(|a| {
+                        serde_json::json!({
+                            "id": req["id"],
+                            "answers": a.answers,
+                            "input_tokens": a.input_tokens,
+                            "request_blake3": a.request_blake3,
+                            "cached": a.cached,
+                        })
+                    })
+                }));
+            }
+            // Answers already received stay in the cache if a later request fails.
+            let mut output = String::new();
+            let mut tokens = 0;
+            for task in tasks {
+                let row = task.await.expect("a request task does not panic")?;
+                tokens += row["input_tokens"].as_u64().unwrap_or(0);
+                output.push_str(&format!("{row}\n"));
+            }
+            std::fs::write(&out, output)?;
+            println!(
+                "JEV_OK live_calls={} input_tokens={tokens} wall_s={:.1}",
+                client.live_calls(),
+                started.elapsed().as_secs_f64()
+            );
         }
         Commands::Serve {
             stdio,

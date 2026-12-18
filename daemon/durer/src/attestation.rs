@@ -28,6 +28,10 @@ pub struct AdapterAttestation {
     pub base_model_revision: String,
     pub certificate_blake3: Option<String>,
     pub certificate_mode: String,
+    /// Digest of grader, manifest, test rows and eval settings. Omitted when absent, so
+    /// attestations written before it existed keep their bytes and digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eval_cone_blake3: Option<String>,
     pub eval_manifest_sha256: Option<String>,
     pub max_logit_shift: Option<f64>,
     pub measured_anchor_kl: Option<f64>,
@@ -124,6 +128,7 @@ struct PromotionDigestFields {
     anchor_kl: Option<f64>,
     max_logit_shift: Option<f64>,
     anchor_kl_source: Option<String>,
+    eval_cone_blake3: Option<String>,
 }
 
 /// Build `attestation.json` inside `adapter_dir` and return `(path, blake3_hex, attestation)`.
@@ -175,6 +180,7 @@ pub fn build_adapter_attestation(
         base_model_revision: base_model_revision.to_string(),
         certificate_blake3: cert_blake3,
         certificate_mode: certificate_mode.to_string(),
+        eval_cone_blake3: promo.eval_cone_blake3,
         eval_manifest_sha256: eval_manifest_sha256.map(ToString::to_string),
         max_logit_shift: promo.max_logit_shift,
         measured_anchor_kl: promo.anchor_kl,

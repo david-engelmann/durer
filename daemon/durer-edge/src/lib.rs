@@ -1,3 +1,8 @@
+#![forbid(unsafe_code)]
+
+#[cfg(feature = "jev")]
+pub mod jev;
+
 use std::io::{BufRead, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
