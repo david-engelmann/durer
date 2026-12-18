@@ -40,6 +40,21 @@ def list_tasks() -> list[str]:
 register_task(GSM8KTask())
 register_task(SyntheticArithmeticTask())
 register_task(Text2SQLTask())
+# Task for new runs (PR-047). Against `text2sql` it has 2k dev rows, a 35k held-out pool cut
+# into single-use test slices, no rows that a query ignoring the question would pass (27%
+# upstream), no rows whose reference query failed the audit (15% of the rest), and grading on
+# 8 extra databases (one database passes 55% of broken queries).
+register_task(
+    Text2SQLTask(
+        name="text2sql_heldout",
+        dev_size=2000,
+        anchor_size=512,
+        heldout_size=35_000,
+        drop_vacuous=True,
+        drop_wrong_references=True,
+        worlds=8,
+    )
+)
 register_task(CodePytestTask())
 
 __all__ = [
