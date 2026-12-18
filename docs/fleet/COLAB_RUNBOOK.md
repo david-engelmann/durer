@@ -37,6 +37,11 @@ The notebook runs `run_job.sh campaign-push` ([`scripts/colab/campaign_push.sh`]
 
 On the CPU, alongside the queue, `lean-multiround` type-checks the measured-TV envelope.
 
+To save compute units:
+- If ×32 does not beat the base on slice 6, the queue stops right after it. Everything later builds on ×32.
+- A step that runs past its time limit is killed and not retried. The limit is 4 hours, or 10 hours for the compounding run.
+- When the queue stops for any reason, the notebook's last cell releases the GPU. A failed preflight still leaves `durer-results.zip` on Drive.
+
 ### Second queue: drift frontier (PR-077, ran 2026-12-18)
 
 This queue was `run_job.sh campaign-drift` ([`scripts/colab/campaign_drift.sh`](../../scripts/colab/campaign_drift.sh)). It needs the first campaign's `durer-runs/loop/pr047_compound_...` on Drive, reads no test slice, and takes roughly 5 hours on an L4 (an estimate). In order:
