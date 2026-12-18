@@ -1,0 +1,16 @@
+# PR-077 drift frontier, second pass. drift_x32 (lr 4e-5, kl_beta 0.15, 30 steps) gained
+# +4.98 dev points at anchor KL 0.068 with no retention loss, and its last checkpoint was
+# still the best, so the frontier is not mapped yet. This arm trains 60 steps with
+# lr 0.00004 and kl_beta 0.15 under a per-round budget of 0.215168 nats.
+# Metric: paired dev accuracy against the control and against drift_x32, seeds 0 and 1,
+# plus the retention battery (run_job.sh retention). Dev only.
+extends: ../loop_text2sql_compound_0_6b.yaml
+run_id: exp_drift_x64
+rounds: 1
+dev_only: true
+train:
+  lr: 0.00004
+  kl_beta: 0.15
+  steps: 60
+gate:
+  kl_budget: 0.215168

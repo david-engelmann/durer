@@ -1,0 +1,24 @@
+# A few minutes of the flagship recipe on real weights, to catch GPU problems before the long
+# run. Its numbers mean nothing. Write it outside the runs folder (the `campaign` job does),
+# so it cannot claim a test slice.
+extends: loop_text2sql_compound_0_6b.yaml
+run_id: colab_preflight
+rounds: 1
+seeds: [0]
+dev_limit: 256
+test_limit: 128
+eval_test_on_non_improvement: true  # reach the gate even when nothing improved
+vacuity_probe:
+  examples: 20
+retention:
+  tasks:
+    - task: gsm8k
+      limit: 4
+    - task: code_pytest
+      limit: 4
+train:
+  steps: 2
+  save_every: 1
+  kl_every: 1
+gate:
+  per_round_tv_cap: 0.205  # runs the drift precheck on real weights (ADR-0011 Amendment 1)

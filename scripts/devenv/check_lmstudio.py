@@ -17,8 +17,14 @@ def _loaded_llm(base_url: str) -> str | None:
     try:
         url = base_url.rstrip("/").removesuffix("/v1") + "/api/v0/models"
         data = httpx.get(url, timeout=10).json().get("data", [])
-        return next((m["id"] for m in data if m.get("state") == "loaded"
-                     and m.get("type") in ("llm", "vlm")), None)
+        return next(
+            (
+                m["id"]
+                for m in data
+                if m.get("state") == "loaded" and m.get("type") in ("llm", "vlm")
+            ),
+            None,
+        )
     except Exception:  # noqa: BLE001
         return None
 
@@ -35,8 +41,8 @@ def main() -> int:
     client = OpenAI(base_url=args.base_url, api_key="lm-studio")
     ids = [m.id for m in client.models.list().data]
     print("[models]", ids)
-    model = args.model or _loaded_llm(args.base_url) or next(
-        (i for i in ids if "embed" not in i), None
+    model = (
+        args.model or _loaded_llm(args.base_url) or next((i for i in ids if "embed" not in i), None)
     )
     if not model:
         print("FAIL: no LLM available on server", file=sys.stderr)
@@ -55,8 +61,10 @@ def main() -> int:
     print(f"[judge] model={model} latency_s={dt:.2f} finish={r.choices[0].finish_reason}")
     if r.usage:
         ct = r.usage.completion_tokens
-        print(f"[judge] prompt_tokens={r.usage.prompt_tokens} completion_tokens={ct} "
-              f"tok_per_s_end_to_end={ct / dt:.1f}")
+        print(
+            f"[judge] prompt_tokens={r.usage.prompt_tokens} completion_tokens={ct} "
+            f"tok_per_s_end_to_end={ct / dt:.1f}"
+        )
     stats = getattr(r, "stats", None) or (r.model_extra or {}).get("stats")
     if stats:
         print("[judge] server_stats:", stats)

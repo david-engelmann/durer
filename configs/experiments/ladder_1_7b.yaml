@@ -1,0 +1,10 @@
+# PR-049 size ladder: the flagship recipe on Qwen/Qwen3-1.7B, 3 seeds, dev only. Fits an L4.
+# Report gain over its own base, anchor KL and gain per nat next to the 0.6B control.
+# No comparison with the control arm: the models differ, so the rows do not pair as arms.
+extends: ../loop_text2sql_compound_0_6b.yaml
+run_id: exp_ladder_1_7b
+model: Qwen/Qwen3-1.7B
+rounds: 1
+dev_only: true
+seeds: [0, 1, 2]
+eval_batch_size: 64

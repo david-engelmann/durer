@@ -1,0 +1,20 @@
+# PR-056 on an L4: reverse KL to Qwen3-8B on the student's own rollouts, at the x16 drift
+# budget of drift_x16.yaml (same lr, kl_beta and steps), so the two arms differ only in
+# the teacher. Qwen3-8B is 24 points above the 0.6B base on dev (2026-12-17 campaign).
+# micro_batch 1 keeps the 8B teacher (16 GB) and the student inside 22 GB; if it still
+# runs out of memory, the campaign records the failure and moves on.
+# Metric: paired dev accuracy against drift_x16 (and the control), seeds 0 and 1.
+extends: ../loop_text2sql_compound_0_6b.yaml
+run_id: exp_teacher_l4
+rounds: 1
+dev_only: true
+train:
+  lr: 0.00003
+  kl_beta: 0.3
+  steps: 30
+  micro_batch: 1
+  teacher_model: Qwen/Qwen3-8B
+  distill_lambda: 0.3
+  distill_steps: 16
+gate:
+  kl_budget: 0.053792

@@ -1,0 +1,18 @@
+# PR-077 drift frontier: the control recipe with a per-round KL budget x16 the default
+# (0.003362 -> 0.053792 nats), and a schedule that can spend it. Checkpoint selection still
+# picks the last checkpoint under the budget, so an aggressive schedule only stops earlier.
+# Why: on clean rows, gain tracked the KL spent in every run so far (2026-12-17 campaign,
+# docs/fleet/TRAINING_RESULTS.md section 9): +0.3 to +0.6 pts at 0.002 nats, +4.6 at 0.079.
+# Metric: paired dev accuracy against the control, seeds 0 and 1, plus retention
+# (gsm8k 500 rows, code_pytest 40) for the same adapters (run_job.sh retention).
+# Dev only. No test read until the frontier says which budget to adopt (ADR-0011 amendment).
+extends: ../loop_text2sql_compound_0_6b.yaml
+run_id: exp_drift_x16
+rounds: 1
+dev_only: true
+train:
+  lr: 0.00003
+  kl_beta: 0.3
+  steps: 30
+gate:
+  kl_budget: 0.053792
