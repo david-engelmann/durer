@@ -10,6 +10,8 @@
 //! assert!(verify_inclusion_proof(b"commit-v1", leaf_idx, tree.len(), &proof, &root));
 //! ```
 
+#![forbid(unsafe_code)]
+
 pub mod arch_registry;
 pub mod attestation;
 pub mod curriculum;
@@ -102,10 +104,11 @@ pub use static_gate::{
 pub use stats::{
     DEFAULT_BET_GRID, DEFAULT_EVALUE_ALPHA, DEFAULT_KL_BUDGET, DEFAULT_MIN_N, EValueReport,
     EValueRound, KL_BUDGET_SOURCE, MultiSeedSummary, PowerReport, PromotionDecision,
-    SequentialEProcess, combine_multiseed_decisions, discordant_rate_from_regression,
-    exact_mcnemar_pvalue, min_detectable_effect, normal_inv_cdf, paired_e_value, paired_z_score,
-    power_report, promotion_decision_from_jsonl, promotion_decision_from_pairs,
-    ratify_harness_promotion, ratify_meta_editor_ignition, required_n, sequential_e_process,
+    SequentialEProcess, calibrate_accept_threshold, clopper_pearson_upper,
+    combine_multiseed_decisions, discordant_rate_from_regression, exact_mcnemar_pvalue,
+    min_detectable_effect, normal_inv_cdf, paired_e_value, paired_z_score, power_report,
+    promotion_decision_from_jsonl, promotion_decision_from_pairs, ratify_harness_promotion,
+    ratify_meta_editor_ignition, required_n, sequential_e_process,
 };
 pub use sync_core::{
     ResolvedLora, SPARSE_DELTA_BUNDLE_SCHEMA, SparseDeltaBundle, SparseShardDeltaRaw,

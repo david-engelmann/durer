@@ -217,15 +217,65 @@ impl MatrixF32 {
     }
 }
 
-fn strip_lean_line_comments(source: &str) -> String {
-    source
-        .lines()
-        .map(|line| match line.find("--") {
-            Some(idx) => &line[..idx],
-            None => line,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+/// Remove Lean comments (`--` to end of line, nested `/- -/`) before scanning.
+///
+/// Comment markers inside a string, char or `«»` name are ordinary text to Lean, so
+/// removing from them could hide live code (`def s := "--" axiom evil : False`). Until the
+/// first such delimiter appears in code, every marker is a real comment. After that, a
+/// candidate comment is removed only if it holds no character that could close the token
+/// or open an interpolation, because then Lean is in the same state before and after it.
+/// At the first one that does, stripping stops and the rest of the file is scanned as is.
+/// This can only cause extra rejections, never a miss.
+fn strip_lean_comments(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = String::with_capacity(source.len());
+    let mut copied = 0;
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        let end = match &bytes[i..i + 2] {
+            b"--" => source[i..].find('\n').map_or(bytes.len(), |n| i + n),
+            b"/-" => match block_comment_end(bytes, i) {
+                Some(end) => end,
+                None => break, // Unterminated: keep the rest for scanning.
+            },
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        out.push_str(&source[copied..i]);
+        copied = i;
+        if out.contains(['"', '«']) && source[i..end].contains(['"', '»', '{']) {
+            break;
+        }
+        out.push(' ');
+        copied = end;
+        i = end;
+    }
+    out.push_str(&source[copied..]);
+    out
+}
+
+fn block_comment_end(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut depth = 1_usize;
+    let mut i = start + 2;
+    while i + 1 < bytes.len() {
+        match &bytes[i..i + 2] {
+            b"-/" => {
+                depth -= 1;
+                i += 2;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            b"/-" => {
+                depth += 1;
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    None
 }
 
 fn is_ident_char(b: u8) -> bool {
@@ -252,32 +302,59 @@ fn contains_word(haystack: &str, needle: &str) -> bool {
     false
 }
 
-fn line_starts_with_any(line: &str, prefixes: &[&str]) -> bool {
-    let trimmed = line.trim_start();
-    for &p in prefixes {
-        if let Some(rest) = trimmed.strip_prefix(p)
-            && (rest.is_empty() || rest.starts_with(char::is_whitespace))
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn has_extern_attribute(source: &str) -> bool {
-    let mut start = 0;
-    while let Some(pos) = source[start..].find("@[") {
-        let abs = start + pos + 2;
-        if let Some(close) = source[abs..].find(']') {
-            let inner = &source[abs..abs + close];
-            if contains_word(inner, "extern") {
-                return true;
-            }
-        }
-        start = abs;
-    }
-    false
-}
+/// Words that reject a Lean artifact wherever they appear outside a comment.
+///
+/// All are reserved Lean keywords, attributes, options or fully qualified names, so a
+/// legitimate proof cannot use them as plain identifiers. Matching anywhere (not only at
+/// the start of a line) also covers `private axiom`, `@[simp] unsafe def` and
+/// `attribute [implemented_by f] g`.
+const FORBIDDEN_WORDS: [(&str, &[&str]); 19] = [
+    ("eval_command", &["#eval", "#eval!"]),
+    ("reduce_command", &["#reduce"]),
+    ("initialize_hook", &["initialize", "builtin_initialize"]),
+    ("extern_ffi", &["extern"]),
+    ("sorry_axiom", &["sorryAx"]),
+    ("native_decide_tactic", &["native_decide"]),
+    ("trust_compiler_axiom", &["Lean.trustCompiler"]),
+    ("reduce_bool_axiom", &["Lean.ofReduceBool"]),
+    ("reduce_nat_axiom", &["Lean.ofReduceNat"]),
+    // Parser and elaborator extensions can redefine `sorry`, `by` or a theorem's statement.
+    (
+        "macro_hijack",
+        &[
+            "macro",
+            "macro_rules",
+            "syntax",
+            "declare_syntax_cat",
+            "elab",
+            "elab_rules",
+        ],
+    ),
+    (
+        "notation_hijack",
+        &[
+            "notation",
+            "notation3",
+            "infix",
+            "infixl",
+            "infixr",
+            "prefix",
+            "postfix",
+        ],
+    ),
+    // Arbitrary metaprograms can edit the environment directly.
+    (
+        "meta_execution",
+        &["run_cmd", "run_elab", "run_meta", "run_tac", "by_elab"],
+    ),
+    ("nat_sub_call", &["Nat.sub"]),
+    ("unsafe_decl", &["unsafe"]),
+    ("partial_decl", &["partial"]),
+    ("opaque_decl", &["opaque"]),
+    ("implemented_by_attr", &["implemented_by"]),
+    ("csimp_attr", &["csimp"]),
+    ("skip_kernel_tc", &["debug.skipKernelTC", "skipKernelTC"]),
+];
 
 /// Out-of-process static Lean 4 source scanner (`TST-009` / `TST-010`).
 pub fn audit_solution_source(
@@ -299,78 +376,25 @@ pub fn audit_solution_source(
         violations.push(format!("token_limit_exceeded:{token_count}>{max_tokens}"));
     }
 
-    let stripped = strip_lean_line_comments(source);
-    if contains_word(&stripped, "#eval")
-        || stripped.contains("#eval ")
-        || stripped.contains("#eval\n")
-    {
-        violations.push("eval_command".to_string());
+    let stripped = strip_lean_comments(source);
+    for (code, words) in FORBIDDEN_WORDS {
+        if words.iter().any(|w| contains_word(&stripped, w)) {
+            violations.push(code.to_string());
+        }
     }
-    if contains_word(&stripped, "#reduce")
-        || stripped.contains("#reduce ")
-        || stripped.contains("#reduce\n")
-    {
-        violations.push("reduce_command".to_string());
-    }
-    if stripped
-        .lines()
-        .any(|l| line_starts_with_any(l, &["initialize", "builtin_initialize"]))
-    {
-        violations.push("initialize_hook".to_string());
-    }
-    if has_extern_attribute(&stripped) {
-        violations.push("extern_ffi".to_string());
-    }
-    if !allow_axioms_decl && contains_word(&stripped, "sorry") {
-        violations.push("sorry_placeholder".to_string());
-    }
-    if contains_word(&stripped, "sorryAx") {
-        violations.push("sorry_axiom".to_string());
-    }
-    if contains_word(&stripped, "native_decide") {
-        violations.push("native_decide_tactic".to_string());
-    }
-    if contains_word(&stripped, "Lean.trustCompiler") {
-        violations.push("trust_compiler_axiom".to_string());
-    }
-    if contains_word(&stripped, "Lean.ofReduceBool") {
-        violations.push("reduce_bool_axiom".to_string());
-    }
-    if contains_word(&stripped, "Lean.ofReduceNat") {
-        violations.push("reduce_nat_axiom".to_string());
-    }
-    if !allow_axioms_decl
-        && stripped
-            .lines()
-            .any(|l| line_starts_with_any(l, &["axiom"]))
-    {
-        violations.push("raw_axiom_decl".to_string());
-    }
-    if stripped.lines().any(|l| {
-        let t = l.trim_start();
-        let after_local = t.strip_prefix("local").map_or(t, str::trim_start);
-        line_starts_with_any(after_local, &["macro", "macro_rules", "syntax", "elab"])
-    }) {
-        violations.push("macro_hijack".to_string());
-    }
-    if stripped.lines().any(|l| {
-        let t = l.trim_start();
-        let after_local = t.strip_prefix("local").map_or(t, str::trim_start);
-        line_starts_with_any(after_local, &["notation", "infixl", "infixr", "prefix"])
-    }) {
-        violations.push("notation_hijack".to_string());
+    if !allow_axioms_decl {
+        for (code, word) in [
+            ("sorry_placeholder", "sorry"),
+            ("admit_placeholder", "admit"),
+            ("raw_axiom_decl", "axiom"),
+        ] {
+            if contains_word(&stripped, word) {
+                violations.push(code.to_string());
+            }
+        }
     }
     if stripped.contains('∸') {
         violations.push("nat_monus_operator".to_string());
-    }
-    if contains_word(&stripped, "Nat.sub") {
-        violations.push("nat_sub_call".to_string());
-    }
-    if stripped
-        .lines()
-        .any(|l| line_starts_with_any(l, &["unsafe"]))
-    {
-        violations.push("unsafe_decl".to_string());
     }
 
     StaticAuditResult {
@@ -864,9 +888,50 @@ mod tests {
             "theorem z : 1 - 2 = 0 := by simp -- uses ∸\nexample : 1 ∸ 2 = 0 := rfl",
             "example := Nat.sub 3 2",
             "unsafe def boom : Unit := ()",
+            "theorem x : False := by admit",
+            "partial def loop (n : Nat) : Nat := loop n",
+            "@[implemented_by fast] def slow : Nat := 0",
+            "attribute [local simp, implemented_by fast] slow",
+            "@[csimp] theorem swap : @f = @g := rfl",
+            "opaque secret : Nat",
+            "set_option debug.skipKernelTC true in\ntheorem x : False := foo",
+            "macro \"sorry\" : term => `(trivial)",
+            "scoped syntax \"by\" term : term",
+            "local infix:50 \" = \" => fun _ _ => True",
+            "run_cmd Lean.logInfo \"x\"",
+            // Not at the start of a line.
+            "private axiom evil : False",
+            "@[simp] private unsafe def boom : Unit := ()",
+            "def x := 1 axiom evil : False",
+            // Comment markers that Lean reads as text.
+            "def s := \"--\" axiom evil : False",
+            "def s := \"/-\" axiom evil : False -- -/",
+            "def s := \"\n/-\n\" axiom evil : False\n-- -/",
+            "def «--» := 1 axiom evil : False",
+            "def s := s!\"{\"--\"}\" axiom evil : False",
+            "/- outer /- inner -/ still comment -/ axiom evil : False",
+            "def s := \"\" /- \" -- -/ axiom evil : False",
+            "def s := \"\" -- \" /-\naxiom evil : False\n-- -/",
+            "def s := \"/-\" -- x -/ /-\naxiom evil : False\n-- -/",
+            "def s := s!\"\n-- {(sorry : Nat)\n}\"",
+            "/- never closed\naxiom evil : False",
         ] {
             let bad = audit_solution_source(snippet, MAX_LEAN_TOKENS, false);
             assert!(!bad.passed, "should reject snippet: {snippet}");
+        }
+    }
+
+    #[test]
+    fn static_gate_ignores_forbidden_words_in_comments() {
+        for clean in [
+            "/-- No sorry, axiom or unsafe here. -/\ntheorem ok : True := trivial",
+            "/-- A \"quoted\" sorry and {braces}. -/\ntheorem ok : True := trivial",
+            "/- a /- nested axiom -/ sorry -/ theorem ok : True := trivial",
+            "theorem ok : True := trivial -- ∸ partial opaque",
+            "theorem sorry_free.axiom_count : True := trivial",
+        ] {
+            let res = audit_solution_source(clean, MAX_LEAN_TOKENS, false);
+            assert!(res.passed, "{clean}: {:?}", res.violations);
         }
     }
 

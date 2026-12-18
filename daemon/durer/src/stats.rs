@@ -231,6 +231,86 @@ pub fn exact_mcnemar_pvalue(b: u64, c: u64) -> f64 {
     (2.0 * tail).clamp(0.0, 1.0)
 }
 
+/// `P(X <= k)` for `X ~ Binomial(n, p)`.
+fn binomial_cdf(k: u64, n: u64, p: f64) -> f64 {
+    if k >= n || p <= 0.0 {
+        return 1.0;
+    }
+    if p >= 1.0 {
+        return 0.0;
+    }
+    let lgamma_n1 = lgamma_pos((n + 1) as f64);
+    let tail: f64 = (0..=k)
+        .map(|i| {
+            (lgamma_n1 - lgamma_pos((i + 1) as f64) - lgamma_pos((n - i + 1) as f64)
+                + (i as f64) * p.ln()
+                + ((n - i) as f64) * (-p).ln_1p())
+            .exp()
+        })
+        .sum();
+    tail.clamp(0.0, 1.0)
+}
+
+/// Exact one-sided Clopper-Pearson upper bound on a rate after `k` events in `n` trials.
+///
+/// The true rate is above the returned value with probability at most `delta`.
+pub fn clopper_pearson_upper(k: u64, n: u64, delta: f64) -> Result<f64, DurerError> {
+    if n == 0 || k > n || !(delta > 0.0 && delta < 1.0) {
+        return Err(DurerError::InvalidInput(format!(
+            "clopper_pearson_upper needs 0 <= k <= n, n > 0 and 0 < delta < 1, got k={k} n={n} delta={delta}"
+        )));
+    }
+    if k == n {
+        return Ok(1.0);
+    }
+    let (mut lo, mut hi) = (k as f64 / n as f64, 1.0);
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        if binomial_cdf(k, n, mid) > delta {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    Ok(hi)
+}
+
+/// Calibrate an accept threshold for a judge's probabilities on labeled data.
+///
+/// Returns the lowest of `thresholds` at which accepting every item scored at or above it
+/// keeps the wrong-accept rate under `max_error`, with confidence `1 - delta`. Thresholds
+/// are tested from the strictest down and testing stops at the first failure (Learn-then-Test
+/// with fixed-sequence testing), so trying many of them does not weaken the guarantee. Fix
+/// `thresholds` before looking at the labels. `None` means no threshold is safe to use.
+pub fn calibrate_accept_threshold(
+    scored: &[(f64, bool)],
+    thresholds: &[f64],
+    max_error: f64,
+    delta: f64,
+) -> Result<Option<f64>, DurerError> {
+    let mut order = thresholds.to_vec();
+    if order
+        .iter()
+        .chain(scored.iter().map(|(p, _)| p))
+        .any(|v| !v.is_finite())
+    {
+        return Err(DurerError::InvalidInput(
+            "scores and thresholds must be finite".into(),
+        ));
+    }
+    order.sort_by(|a, b| b.total_cmp(a));
+    let mut best = None;
+    for t in order {
+        let accepted = scored.iter().filter(|(p, _)| *p >= t).count() as u64;
+        let wrong = scored.iter().filter(|(p, ok)| *p >= t && !ok).count() as u64;
+        if accepted == 0 || clopper_pearson_upper(wrong, accepted, delta)? > max_error {
+            break;
+        }
+        best = Some(t);
+    }
+    Ok(best)
+}
+
 /// Paired z-statistic `mean(diffs) / (s_diffs / sqrt(T))`, rejecting nonzero zero-variance diffs.
 pub fn paired_z_score(diffs: &[f64]) -> Result<f64, DurerError> {
     if diffs.len() < 2 {
@@ -942,5 +1022,31 @@ mod tests {
         assert!(seq.cumulative_e >= 100.0);
         assert!(seq.reject_null);
         assert!(seq.anytime_p_value <= 0.01);
+    }
+
+    #[test]
+    fn clopper_pearson_matches_closed_forms() {
+        // k = 0 has the closed form 1 - delta^(1/n).
+        let zero = clopper_pearson_upper(0, 100, 0.05).unwrap();
+        assert!((zero - (1.0 - 0.05_f64.powf(0.01))).abs() < 1e-9);
+        // Reference value from exact integer binomials.
+        let five = clopper_pearson_upper(5, 100, 0.05).unwrap();
+        assert!((five - 0.102_253).abs() < 1e-4, "{five}");
+        assert_eq!(clopper_pearson_upper(4, 4, 0.05).unwrap(), 1.0);
+        assert!(clopper_pearson_upper(1, 0, 0.05).is_err());
+    }
+
+    #[test]
+    fn threshold_calibration_stops_at_the_first_unsafe_threshold() {
+        let mut scored = vec![(0.95, true); 200];
+        scored.extend(vec![(0.75, true); 100]);
+        scored.extend(vec![(0.55, false); 100]);
+        scored.extend(vec![(0.35, true); 5000]);
+        let grid = [0.3, 0.5, 0.7, 0.9];
+        // 0.3 alone would pass, but the sequence stops at 0.5.
+        let t = calibrate_accept_threshold(&scored, &grid, 0.05, 0.05).unwrap();
+        assert_eq!(t, Some(0.7));
+        let few = calibrate_accept_threshold(&scored[..10], &grid, 0.05, 0.05).unwrap();
+        assert_eq!(few, None);
     }
 }
