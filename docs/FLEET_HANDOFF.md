@@ -1,11 +1,11 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-15T06:00:00Z"
+updated_utc: "2026-12-17T00:00:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "v1.0.0 Audited Release Readiness on main (PR-001..PR-041 excluding bare-metal GPU PR-003)"
+current_phase: "Road to Launch (re-baselined 2026-12-17): PR-001..PR-041 merged on main; PR-003 and PR-042..PR-076 open, see docs/ROADMAP.md"
 completed_prs:
   - PR-001
   - PR-002
@@ -49,6 +49,12 @@ completed_prs:
   - PR-041
 remaining_ops_prs:
   - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh; Colab L4 host is kernel 6.6.159+ without vllm)
+open_roadmap_prs:
+  - "PR-042..PR-049 Track L (launch truth; start with PR-042 truthful README, then PR-043 tag v1.0.0)"
+  - "PR-050..PR-052 Track H (reward-hacking defense)"
+  - "PR-053 Jev client + calibration (optional `jev` feature)"
+  - "PR-054..PR-070 experiments (Tier 1: PR-054..PR-059)"
+  - "PR-071..PR-076 Ray/Anyscale compatibility backends"
 ci_status: "green on main"
 published_versions:
   crates_io: "0.5.0 (durer, durer-commitd, durer-sandbox) via zero-secret OIDC Trusted Publishing; 1.0.0 staged on main awaiting tag sign-off"
@@ -66,7 +72,7 @@ This file is the canonical cold-start state record for any autonomous coding age
 
 1. Read `docs/FLEET_HANDOFF.md` (this file), `docs/ROADMAP.md`, and `docs/specs/README.md`.
 2. Inspect `git status -s` and `git log -n 5 --oneline`.
-3. `v0.1.2` is released to PyPI, crates.io, and GitHub Releases via zero-secret OIDC Trusted Publishing. Remaining hardware ops item: `PR-003` (live Linux `>= 6.7` + GPU vLLM cluster verification via `scripts/smoke/linux_vllm_smoke.sh`). See `docs/ROADMAP.md`.
+3. `v0.5.0` is the latest tag and the latest version on PyPI and crates.io; `1.0.0` is on `main` but untagged. Open work is the "Road to Launch & `v1.x`" section of `docs/ROADMAP.md` (`PR-003`, `PR-042`–`PR-076`). Start with its Carry-Over Audit and Suggested Sequencing. Background: [`docs/fleet/JEV_116_DIGEST.md`](fleet/JEV_116_DIGEST.md) and [`docs/fleet/RAY_ECOSYSTEM.md`](fleet/RAY_ECOSYSTEM.md).
 4. Verify `make lint && make test` before making any release tag or cluster deployment.
 
 ---
@@ -129,6 +135,7 @@ python3 -m build --no-isolation --outdir /tmp/durer-dist && rm -rf /tmp/durer-di
 
 ## 5. Training on this Mac / Google Colab Offload Policy
 
+- **Next Colab campaign**: follow [`fleet/COLAB_RUNBOOK.md`](fleet/COLAB_RUNBOOK.md) (compounding run, experiment arms, test-slice rules). Current state: [`fleet/HANDOFF_2026-12-17.md`](fleet/HANDOFF_2026-12-17.md).
 - **Offload Heavy GPU Work**: Do NOT run heavy model training or 500-item evaluations on the local Mac laptop without explicit user permission. Offload heavy training/evals to **Google Colab** on the user's personal Google account using `scripts/colab/run_job.sh` (fetch the repo via tarball `https://github.com/david-engelmann/durer/archive/refs/heads/main.tar.gz`, NOT `git clone`, due to SHA-256 Git format).
 - **No Paid Cloud**: Never run jobs against a local `gcloud` CLI config or spin up paid cloud resources.
 - **macOS 14 MPS Guard**: `pyproject.toml` automatically caps `torch<2.15` on Darwin Kernel 22/23 via `platform_version` markers (`2.7.1..2.14.1` pass MPS bfloat16 forward+backward; `2.15.0` crashes on macOS 14.6). `scripts/devenv/constraints-macos14.txt` remains as a fallback.

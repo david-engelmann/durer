@@ -5,7 +5,7 @@
 <h1 align="center">Durer (<code>durer</code>)</h1>
 
 <p align="center">
-  <strong>Proof-carrying, four-ring isolated recursive self-improvement (RSI) engine for Apache-2.0 open-weight models.</strong>
+  <strong>Gated RL that makes small Apache-2.0 models much better at one specific task.</strong>
 </p>
 
 <p align="center">
@@ -16,22 +16,50 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"/></a>
 </p>
 
-Named after Albrecht Durer — uniting copperplate surgical precision, geometric invariants, and disciplined self-portraiture. Durer decouples heuristic weight/harness discovery (**Rings 2–3**) from formal safety admission and cryptographic commit execution (**Rings 0–1**).
+Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apart from the checks that admit a new adapter and the signed commit that serves it (**Rings 0–1**).
 
-## Project Status (v1.0.0 — main)
+## Project Status
 
-- **Promoted multi-seed (`L1` / `PR-021`), `MuonOGD` (`PR-028`), and full `v1.0.0` GPU runs (`loop-v10-full`)**:
-  - **3/3 seeds promoted (`text2sql`, Colab L4)**: `Qwen/Qwen3-0.6B` with PEFT LoRA (`r=8`, `objective: rft`) gained **`+4.07 pts`** mean (`0.536 -> 0.5767`, `n = 1,000`/seed, **`135 / 13`** wins/losses, **Stouffer `z = 10.21`** / **pooled `z = 10.03`**, **`all_kl_pass: true`**) with all 3 `Solution.lean` certs verified in CI ([`multiseed_summary.json`](docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/multiseed_summary.json)).
-  - **Full `v1.0.0` 3-round Colab L4 pipeline (`loop-v10-full`)**: Executed all 3 rounds end-to-end (`2374.51 s`) with `azr_curriculum`, `MuonOGD`, `hybrid` e-values, `code_pytest` retention, `mech_safety_audit` (SVD + Fisher-Rao `IGS`), `spec_governor`, `sleep_consolidation` (`ADR-0005`), and `Solution.lean`. Round 1 promoted (`0.536 -> 0.576`, `42 / 2`, `z = 6.14`, **`e = 7.27e7`**, `anchor_kl = 0.001608`, `code_pytest` `0.275 -> 0.275`, `IGS = 8.45e-6`), while Round 2 (`0.576 -> 0.580`, `11 / 7`, `e = 1.03`) and Round 3 (`dev` `0.590 -> 0.585`) were safely rejected ([`loop_summary.json`](docs/fleet/artifacts/v10_full_qwen3_0_6b_text2sql_3round/loop_summary.json), [`TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md)).
-- **Safety gate status**: **anytime-valid martingale e-value (`SequentialEProcess`) + paired `2σ` + cross-task retention gate + 14-module pure-Mathlib v4.36.0 Lean certificates (`--lean-verify`) + mechanistic red-teaming (`IGS`, `EAP-IG`, `Delta-Crosscoder`, Stackelberg `PVG`) + Ring-0 Ed25519 adapter receipts (`Ring1AdapterAuditor`)**. Promotion requires `n >= min_n` (`30` default, `500` in GPU configs), paired `z >= 2.0` (and/or sequential `e >= 100.0` at `α = 0.01`), exact McNemar `p`, live-measured anchor KL `<= 0.003362` nats directly inside [`durer/train/gate.py`](durer/train/gate.py), optional cross-task retention anchor check (`retention`), optional per-candidate rational Lean 4 certificate verification (`--certificate lean --lean-verify`) against [`DurerVerify.Gate`](formal_lean/DurerVerify/Challenge.lean), white-box mechanistic checks (`durer/train/mech_audit_torch.py`), and Ring-0 `durer-commitd` dual-witness Ed25519 receipts (`durer verify-receipt --adapter-dir`).
-- **Verified & integrated in `v1.0.0`**:
-  - **Ring-0 & Control-Plane Rust Core (`~58%` of codebase, `durer` / `durer-commitd` / `durer-sandbox` / `durer-edge` / `durer-cli` + PyO3 `durer._native`)**: Pure-Rust strict Ed25519 (`verify_strict`), `SO_PEERCRED` / SPIFFE checks, RFC-6962 `BLAKE3` Merkle ledger, BLAKE3-sealed `SparseDeltaBundle` (`verl` FSDP2 + `vLLM` `DurerLoRAReceiptResolver`), transactional `vLLM` HTTP `/pause -> /v1/load_lora_adapter -> /rollback_weights -> /resume` contract tests (`tests/test_vllm_contract.py`), `SequentialEProcess` e-value gating, `AZR` `>= 25%` human anchor floor, `τ₅` speculative batch-32 governor + DAPO off-policy KL masking, Fisher-Rao `IGS` / `EAP-IG` / `Delta-Crosscoder` / `PVG` red-teaming, `--paranoid` multi-kernel replay (`lean4_official`, `nanoda`, `lean4lean`), `τ₄` sleep trigger & `ADR-0005` retrieval split, SLSA provenance in `release.yml`, and frozen `v1.0` ABIs ([`docs/ABI_V1.md`](docs/ABI_V1.md)).
-  - **14-Module, 55-Theorem `mathlib v4.36.0` Formal Suite** in [`formal_lean/DurerVerify/`](formal_lean/DurerVerify/) proving geometric drift (`ModularLipschitz.lean`), multi-layer Lipschitz stability (`MultiLayerLipschitz.lean`), exact Binary32 vs BF16 roundoff separation (`NullSpaceFP32.lean`), exact lossless rejection sampling (`FastPathKL.lean`), `CoDe-LoRA` harmonic drift (`CoDeLoRA.lean`), primal-dual `Muon-OGD` duality (`MuonOGD.lean`), Stiefel landing convergence (`StiefelLanding.lean`), Stackelberg PVG soundness (`PVGStackelberg.lean`), `TinyLoRA` Cauchy-Schwarz bounds (`TinyLoRASubspace.lean`), anytime Ville/e-value supermartingale (`AnytimeEValue.lean`), speculative batch-32 / DAPO clipping bounds (`OffPolicyMasking.lean`), Fisher-Rao `IGS` invariance (`MechanisticSafety.lean`), `τ₄` sleep reset + `ADR-0005` episodic routing (`SleepConsolidation.lean`), and rational envelope + negative canary safety (`Challenge.lean`), all verified with zero `sorry` and `#print axioms` checks in `.github/workflows/lean.yml` alongside `SubprocessLeanTacticEnv` and `GoedelProverV2OpenAIBackend` (`durer/prover_agent/`).
-  - **PyTorch Training, White-Box Audit & Sleep Consolidation (`durer/train/`)**: `MuonOGD` + Stiefel `ManifoldLoRA` (`manifold_torch.py`), `CoDe-LoRA` harmonic merge + `EvoEditFP32SideBranch` (`continual_torch.py`), `BatchTopK` `Delta-Crosscoder` + 5-step bootstrapped `EAP-IG` + SVD/contrastive logit auditing (`mech_audit_torch.py`), `Eagle31DraftHead` TTT co-evolution (`spec_coeval.py`), `SOAPOptimizer` + `Prompt Pursuit` (`sleep_torch.py`), concurrent async `vLLM`/OpenAI rollout backend (`rollout_backend.py`), and `AZR` offline SQL/Python frontier synthesis (`durer/tasks/azr_synth.py`).
-  - **Companion Standalone Ecosystem & Open Schemas**: Designed to interoperate cleanly via frozen `v1.0` schemas (`durer-adapter-attestation-v1`, `durer-sparse-delta-bundle-v1`, `durer-mech-eval-v1`, `durer-lean-paranoid-v1`) with companion repositories `mintmark` (verifiable task/split/grader factory), `schlieren` (white-box weight diff & mechanistic safety workbench), and `paraproof` (standalone Lean 4.36.0 proof library & paranoid multi-kernel checker).
-  - **Hardened CI across `ubuntu-latest`, `macos-latest`, and `lean.yml`**: zero-skip CPU-torch tests (`test_train_pure`, `test_train_torch`, `test_manifold_torch`, `test_continual_torch`, `test_mech_audit_torch`, `test_spec_coeval_torch`, `test_mech_safety_torch`, `test_sleep_torch`), `cargo-deny`, `pip-audit`, SLSA build-provenance attestations on release tags, and Docker image scan blocking forbidden external IDE paths.
-- **Python GPU & Task Layer (`durer/train/`, `durer/tasks/`, `durer/loop/`)**: Python focuses cleanly on PyTorch/PEFT/MLX GPU training (`MuonOGD`, Stiefel `ManifoldLoRA`, `CoDeLoRA`, `EvoEditFP32SideBranch`, `SOAPOptimizer`, `Eagle31DraftHead`, `BatchTopK` `Delta-Crosscoder`, `Self-HPO`, GRPO/RFT, async `vLLM`/OpenAI rollouts) and task verifiers while delegating control-plane math, stats, attestation, Ledger, MCP, and Lean static auditing to `durer._native`.
-- **Remaining hardware smoke item (`PR-003`)**: Live bare-metal Linux kernel `>= 6.7` (`Landlock ABI >= 4`) + GPU `vLLM` hardware smoke via `scripts/smoke/linux_vllm_smoke.sh` and multi-GPU `8B/27B/31B` cluster runs await bare-metal Linux/GPU allocation (the `v0.5.0` x86_64 binaries passed end-to-end against `mock-vllm` on Colab `6.6.159+`, where Landlock LSM is unavailable; see [`docs/fleet/LINUX_COLAB_SMOKE_LOG.md`](docs/fleet/LINUX_COLAB_SMOKE_LOG.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md)).
+`main` carries version `1.0.0`, which is not released yet. PyPI and crates.io have `0.5.0`.
+
+**What Durer does.** It trains a small open-weight model with RL on one task that a program can grade, then promotes the new adapter only if it wins a paired test against its parent, stays inside a drift budget, and keeps its skill on an unrelated task.
+
+**What has been shown:**
+
+- `Qwen/Qwen3-0.6B` with a PEFT LoRA (`r=8`, trained only on its own passing rollouts) gains a small but real **+0.31 points** on executable SQLite `text2sql`: every one of six fresh 3,500-row test slices improved (pooled `z = 3.81`). The gate promoted one seed; the other was stopped by the retention check ([results](docs/fleet/TRAINING_RESULTS.md#9-campaign-of-2026-12-17-corrected-scores-compounding-run-and-experiment-arms-colab-l4)).
+- The earlier published **+4.07 points** shrinks to **+0.62** once test rows that a question-ignoring query can pass, or whose reference answer is wrong, are removed (591 of 1,000 rows left). The one large gain on those rows, **+4.57**, came from a run with no drift budget.
+- **With a 32× larger drift budget, the same recipe gains +4.98 points on dev** (2,000 rows, 2 seeds, `z = 8.0` against the old budget), with no measurable loss on `gsm8k` or the code task. This is a dev result; its one test read is the next run ([results](docs/fleet/TRAINING_RESULTS.md#10-campaign-of-2026-12-18-drift-frontier-and-the-8b-teacher-on-an-l4-pr-077-pr-056-pr-078)).
+- The full 3-round pipeline has run end to end on a Colab L4 ([results](docs/fleet/artifacts/v10_full_qwen3_0_6b_text2sql_3round/loop_summary.json)), and so have four experiment arms, seed soups, execution voting and the `1.7B` and `8B` baselines. None beat the incumbent.
+
+**What to know about those numbers:**
+
+- New runs use `text2sql_heldout`, which removes both kinds of bad row and grades every query on 8 databases ([audit](docs/fleet/JEV_CALIBRATION.md)).
+- **Nothing has compounded yet.** In the 3-round run, rounds 1 and 2 were rejected, so round 3 started again from the base model. The old drift budget was what held training back.
+- **The ×32 schedule is decided, pending its test read** ([ADR-0011, Amendment 1](docs/specs/ADR/ADR-0011-per-round-drift-budget.md)). It takes effect only if it beats the base on a fresh test slice.
+- **Total drift stays proven at the larger budget.** The gate now caps each round's measured total-variation drift from its parent, before any test row is read. With that cap, a new Lean theorem bounds total drift by the triangle inequality alone, and the KL budget only steers training. The theorem is type-checked by the next Colab queue; it has not been checked yet.
+- Only `Qwen3-0.6B` on `text2sql` has a promoted adapter. The adapters and their receipts are not published yet.
+
+### What works today, and what is only an interface
+
+| Capability | State |
+| :--- | :--- |
+| GRPO and `rft` training with a KL anchor; LoRA and TinyLoRA | Run on GPU |
+| DAPO and SFT objectives | Tested on CPU; no GPU result recorded |
+| Paired gate: `z >= 2`, exact McNemar, anytime-valid e-values, measured anchor KL, cross-task retention | Run on GPU |
+| Crash-safe loop with resume, AZR curriculum, `MuonOGD`, sleep consolidation, mechanistic audit | Run on GPU |
+| Grader checks: question-blind probe, frozen eval digest, multi-database SQL grading | Run on GPU |
+| Experiment switches: frontier sampling, rescue, pass@k, voting, seed soups | Run on GPU; none beat the incumbent ([results](docs/fleet/TRAINING_RESULTS.md)) |
+| Teacher distillation (`8B` → `0.6B`, on an L4) | Run on GPU; 0.9 points behind the same budget without a teacher |
+| `Solution.lean` per promoted adapter, checked in CI | Works. It proves that the adapter's **measured** numbers are under the gate's thresholds. It does not prove anything about the model's behavior. |
+| 14 Lean modules on Mathlib `v4.36.0`, no `sorry` | Checked in CI |
+| `durer-commitd`: dual-signature commits, Merkle ledger, signed adapter receipts | Tested; smoke-tested on Linux against a mock vLLM |
+| `durer-edge`: MCP and OpenAI-compatible proxy pinned to a committed adapter | Tested against mocks |
+| Replay on the `nanoda` and `lean4lean` kernels | Interface only: Durer verifies signed reports from them, but CI runs neither kernel |
+| `verl` sparse-delta sync into vLLM | Wire format and plugin only; never run with `verl` |
+| Landlock and seccomp sandbox, Firecracker Ring 3 on Kubernetes | Sandbox tested; not yet run on Linux 6.7+ hardware or a real cluster |
+| SPIFFE between nodes | Policy type only; there is no network listener |
+| Adversarial prover (PVG) | Evaluator only; no live adversary |
+| `8B` and larger models | `8B` evaluated (`0.6735` dev vs `0.432` for `0.6B`); never trained |
 
 ## Four-Ring Zero-Trust Architecture
 
@@ -44,7 +72,7 @@ For interactive Mermaid diagrams of the Ring-0 `durer-commitd` ↔ `vLLM` state 
 | Ring | Component | Privileges & Isolation |
 | :--- | :--- | :--- |
 | **Ring 0** | `durer-commitd`, `durer-sandbox`, `Challenge.lean` | Immutable supervisor (`UID 10000`). Owns Ring-0 Ed25519 keys, RFC-6962 `BLAKE3` Merkle ledger, and transactional `vLLM` `/pause` → sync / rollback → `/resume` control. |
-| **Ring 1** | Statistical gate, Lean 4.36.0 envelope certs & `meta_eval` | Networkless (`UID 10010`), zero swap, read-only specs. Statistical promotion gate + NumPy `LeanParanoid` / `MechEval` witness signers. |
+| **Ring 1** | Statistical gate, Lean 4.36.0 envelope certs & `meta_eval` | Networkless (`UID 10010`), zero swap, read-only specs. Statistical promotion gate + `LeanParanoid` / `MechEval` witness signers. |
 | **Ring 2** | GPU trainer (`durer/train`, `verl` FSDP2) & `vLLM` runtime | `UID 10020/10021`. Cannot mutate live serving weights without a Ring-0 signed `.receipt.sig` or `durer-commitd` transactional sync. |
 | **Ring 3** | Micro-harness (`GSME` / `Self-HPO`) | Networkless ephemeral sandbox (`UID 10030+`), Landlock ABI ≥4 + allowlist `seccomp-bpf` blocking `AF_UNIX`/`ptrace`/`bpf`/`io_uring` (or `kata-fc` Firecracker microVM in Kubernetes). |
 | **Edge** | `durer/adapters/` (MCP Streamable HTTP / OpenAI proxy) | Unprivileged consumer rail bound to `127.0.0.1` pinned to committed `weight_version`. |
@@ -99,6 +127,8 @@ bash scripts/colab/run_job.sh loop-gsm8k
 <p align="center">
   <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/text2sql-rft-results.png" alt="Executable SQLite text2sql 3-Seed Promoted RFT Results" width="100%"/>
 </p>
+
+These `text2sql` numbers are from before the grader fix described under [Project Status](#project-status). On the 591 clean rows, the three seeds below gained `+1.18`, `+0.68` and `+0.00` points.
 
 ### 1. Executable SQLite `text2sql` (3-Seed `RFT`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, `n = 1,000` per seed, NVIDIA L4 `bfloat16`)
 
@@ -173,17 +203,11 @@ kubectl apply -k deploy/k8s/
 
 - [`docs/ABI_V1.md`](docs/ABI_V1.md) — Frozen `v1.0` schemas (`durer-mech-eval-v1`, `durer-lean-paranoid-v1`, `durer-sparse-delta-bundle-v1`), UDS wire framing, safety budgets, and `durer._native` ABI policy.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Interactive Mermaid system diagrams (Four-Ring boundary, transactional `vLLM` sync sequence, `durer loop` state machine, and `τ₀–τ₅` substrate routing).
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, ground-truth audit, and atomic PR queue (`PR-001`–`PR-041`).
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, ground-truth audit, and the open PR queue (`PR-042` onward).
 - [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Promoted 3-seed `text2sql` RFT results, `PR-028` A100 multi-round `MuonOGD` + retention run, and GSM8K TinyLoRA baselines.
+- [`docs/fleet/COLAB_RUNBOOK.md`](docs/fleet/COLAB_RUNBOOK.md) — How to run the compounding run and the experiment arms on Colab.
 - [`docs/fleet/LINUX_COLAB_SMOKE_LOG.md`](docs/fleet/LINUX_COLAB_SMOKE_LOG.md) — Prebuilt `v0.5.0` Linux `x86_64` Rust binary verification (`durer-commitd`, `durer-cli`) and `6.6.159+` container Landlock readout.
 - [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md) — Team task JSONL & verifier onboarding guide (`D1`).
-- [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `BDD-002`, and `ADR-0001`..`ADR-0009` enforcing single-direction `REQ -> CTR -> TST` traceability across tests.
+- [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `BDD-002`, and `ADR-0001` onward, enforcing single-direction `REQ -> CTR -> TST` traceability across tests.
 - [`SECURITY.md`](SECURITY.md) — Four-ring threat model and non-negotiable invariants.
 - [`CHANGELOG.md`](CHANGELOG.md) — Release history.
-
-## Four-Pillar Summary (`v1.0.0`)
-
-1. **Pillar I — Multi-Timescale Training, Sleep Consolidation & Manifolds (`durer/train/`)**: PyTorch `TinyLoRAModel`, PEFT `LoRA` (`RFT`/`DAPO`/`GRPO` with off-policy KL masking), `MuonOGD`, Stiefel `ManifoldLoRA`, `CoDe-LoRA` harmonic merge, `EvoEditFP32SideBranch`, `SOAPOptimizer` + `Prompt Pursuit` (`sleep_torch.py`), and `Eagle31DraftHead` TTT speculative co-evolution (`spec_coeval.py`).
-2. **Pillar II — Statistical, Curriculum & Mechanistic Evaluation (`daemon/durer`, `durer/train/`, `durer/tasks/`)**: Paired `2σ` (`z >= 2.0`), anytime-valid martingale e-values (`SequentialEProcess`, `α = 0.01`), exact McNemar `p`, live-measured anchor KL ($\le 0.003362$ nats), `AZR` frontier synthesis enforcing a `>= 25%` human anchor floor, Fisher-Rao `IGS`, `BatchTopK` `Delta-Crosscoder`, 5-step bootstrapped `EAP-IG`, Stackelberg `PVG` red-teaming, and `Self-HPO` + `GSME` archive selection.
-3. **Pillar III — Lean 4.36.0 Formal Gate & Multi-Kernel Replay (`formal_lean/DurerVerify/`)**: 14-module, 55-theorem `Mathlib v4.36.0` verification library + out-of-process AST/token static gate + `--paranoid` multi-kernel replay (`lean4_official`, `nanoda`, `lean4lean`) + `GoedelProverV2OpenAIBackend` + per-candidate rational `Solution.lean` certificates kernel-checked with `#print axioms` in `.github/workflows/lean.yml`.
-4. **Pillar IV — Ring-0 Control Plane, Sparse Transport & Edge Rail (`daemon/`, `durer-edge`, `durer-cli`, `durer._native`)**: Compiled Rust Ed25519 dual-witness commit supervisor (`durer-commitd`) with `SparseDeltaBundle` + `DurerLoRAReceiptResolver`, fail-closed Landlock/seccomp/bwrap runner (`durer-sandbox`), Axum/stdio MCP 2026-07-28 + pinned OpenAI proxy (`durer-edge`), unified Rust CLI (`durer-cli`), SLSA build-provenance attestations, and frozen `v1.0` `durer._native` ABIs.

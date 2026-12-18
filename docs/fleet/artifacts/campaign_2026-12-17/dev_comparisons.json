@@ -1,0 +1,218 @@
+{
+  "control seed 0 (greedy) vs base": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 22,
+    "losses": 12,
+    "delta_pts": 0.5,
+    "se_pts": 0.291,
+    "z": 1.716,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 23,
+      "losses": 9,
+      "delta_pts": 0.7,
+      "se_pts": 0.282,
+      "z": 2.479
+    }
+  },
+  "base vote8 vs base greedy": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 64,
+    "losses": 58,
+    "delta_pts": 0.3,
+    "se_pts": 0.552,
+    "z": 0.543,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 65,
+      "losses": 62,
+      "delta_pts": 0.15,
+      "se_pts": 0.563,
+      "z": 0.266
+    }
+  },
+  "control seed 0 vote8 vs its greedy": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 62,
+    "losses": 42,
+    "delta_pts": 1.0,
+    "se_pts": 0.509,
+    "z": 1.963,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 59,
+      "losses": 44,
+      "delta_pts": 0.75,
+      "se_pts": 0.507,
+      "z": 1.479
+    }
+  },
+  "control seed 0 vote8 vs base greedy": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 66,
+    "losses": 36,
+    "delta_pts": 1.5,
+    "se_pts": 0.504,
+    "z": 2.977,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 67,
+      "losses": 38,
+      "delta_pts": 1.45,
+      "se_pts": 0.511,
+      "z": 2.836
+    }
+  },
+  "pass_at_k seed 0 vote8 vs control seed 0 vote8": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 54,
+    "losses": 72,
+    "delta_pts": -0.9,
+    "se_pts": 0.561,
+    "z": -1.605,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 55,
+      "losses": 73,
+      "delta_pts": -0.9,
+      "se_pts": 0.565,
+      "z": -1.592
+    }
+  },
+  "Qwen3-8B greedy vs control seed 0 vote8": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 518,
+    "losses": 65,
+    "delta_pts": 22.65,
+    "se_pts": 1.096,
+    "z": 20.668,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 500,
+      "losses": 69,
+      "delta_pts": 21.55,
+      "se_pts": 1.091,
+      "z": 19.752
+    }
+  },
+  "Qwen3-8B greedy vs 0.6B base greedy": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 536,
+    "losses": 53,
+    "delta_pts": 24.15,
+    "se_pts": 1.087,
+    "z": 22.224,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 521,
+      "losses": 61,
+      "delta_pts": 23.0,
+      "se_pts": 1.091,
+      "z": 21.08
+    }
+  },
+  "Qwen3-1.7B base vs 0.6B base": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 405,
+    "losses": 54,
+    "delta_pts": 17.55,
+    "se_pts": 0.997,
+    "z": 17.607,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 390,
+      "losses": 54,
+      "delta_pts": 16.8,
+      "se_pts": 0.984,
+      "z": 17.068
+    }
+  },
+  "soup-dare vs control seed 0": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 15,
+    "losses": 12,
+    "delta_pts": 0.15,
+    "se_pts": 0.26,
+    "z": 0.577,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 11,
+      "losses": 12,
+      "delta_pts": -0.05,
+      "se_pts": 0.24,
+      "z": -0.209
+    }
+  },
+  "soup-dare vs control seed 1": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 17,
+    "losses": 14,
+    "delta_pts": 0.15,
+    "se_pts": 0.278,
+    "z": 0.539,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 17,
+      "losses": 13,
+      "delta_pts": 0.2,
+      "se_pts": 0.274,
+      "z": 0.73
+    }
+  },
+  "soup-plain vs control seed 0": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 15,
+    "losses": 14,
+    "delta_pts": 0.05,
+    "se_pts": 0.269,
+    "z": 0.186,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 12,
+      "losses": 14,
+      "delta_pts": -0.1,
+      "se_pts": 0.255,
+      "z": -0.392
+    }
+  },
+  "soup-ties vs control seed 0": {
+    "n_rows": 2000,
+    "n_pairs": 2000,
+    "wins": 12,
+    "losses": 16,
+    "delta_pts": -0.2,
+    "se_pts": 0.265,
+    "z": -0.756,
+    "besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 2000,
+      "wins": 10,
+      "losses": 16,
+      "delta_pts": -0.3,
+      "se_pts": 0.255,
+      "z": -1.177
+    }
+  }
+}

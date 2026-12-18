@@ -10,7 +10,7 @@ status: accepted
 
 <!-- CTR:CTR-001 -> REQ-002 -->
 ### CTR-001: Kernel Peer Authentication & Dual-Transport Identity
-`durer-commitd` MUST authenticate every connection on its Unix domain socket via kernel `SO_PEERCRED` (`uid`, `gid`, `pid` on Linux; `getpeereid` + `LOCAL_PEERPID` on macOS) against an explicit UID allowlist, and support SPIFFE/mTLS peer identity verification for cross-node Kubernetes deployments.
+`durer-commitd` MUST authenticate every connection on its Unix domain socket via kernel `SO_PEERCRED` (`uid`, `gid`, `pid` on Linux; `getpeereid` + `LOCAL_PEERPID` on macOS) against an explicit UID allowlist, and define a SPIFFE peer identity policy for cross-node Kubernetes deployments (the mTLS listener that would use it is planned, not built).
 
 <!-- CTR:CTR-002 -> REQ-005 -->
 ### CTR-002: Byte-Counted Strict-JSON Wire Framing

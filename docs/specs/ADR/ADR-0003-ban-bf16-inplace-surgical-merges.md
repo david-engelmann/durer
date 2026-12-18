@@ -13,4 +13,4 @@ Numerical verification showed that merging FP32 `EvoEdit` null-space projections
 All `τ₂` surgical edits MUST remain inside unmerged IEEE-754 `FP32` low-rank side-branches during online serving and fold into base weights only during `τ₄` `SOAP` sleep consolidation at 60% null-space deflation.
 
 ## Falsifiability
-`FloatLib` `Binary32` null-space check in `Challenge.lean` rejects any candidate exceeding `epsNullFp32Max = 1e-5`.
+Rational null-space check in `Challenge.lean` rejects any candidate exceeding `epsNullFp32Max = 1e-5`.

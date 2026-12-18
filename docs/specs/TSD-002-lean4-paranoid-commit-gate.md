@@ -10,7 +10,7 @@ status: accepted
 
 <!-- CTR:CTR-015 -> REQ-005 -->
 ### CTR-015: Four-Part Bounded Commit Invariants
-`formal_lean/DurerVerify/Challenge.lean` MUST enforce: (1) modular Lipschitz spectral step cap, (2) `FloatLib` `Binary32` null-space Frobenius bound, (3) non-negative bounded logit displacement, and (4) quadratic KL step budget `(1/2) * maxLogitShift^2 <= klStepBudgetNats` feeding Lyapunov supermartingale convergence.
+`formal_lean/DurerVerify/Challenge.lean` MUST enforce: (1) modular Lipschitz spectral step cap, (2) rational null-space Frobenius bound (a `FloatLib` `Binary32` proof is planned), (3) non-negative bounded logit displacement, and (4) quadratic KL step budget `(1/2) * maxLogitShift^2 <= klStepBudgetNats` feeding Lyapunov supermartingale convergence.
 
 <!-- CTR:CTR-016 -> REQ-005 -->
 ### CTR-016: Strict Three-Axiom & Five-Kernel Paranoid Replay
