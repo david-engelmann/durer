@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared helpers for the unattended Colab queues (campaign.sh, campaign_drift.sh,
-# campaign_push.sh).
+# campaign_push.sh, campaign_scale.sh).
 # The caller sets RUNS, STATE, LOCAL and JOB before sourcing this file.
 
 note() { echo "$(date -u '+%F %H:%M') $*" | tee -a "$STATE/STATUS.txt"; }

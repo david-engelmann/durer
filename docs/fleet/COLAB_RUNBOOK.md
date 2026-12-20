@@ -23,9 +23,23 @@ For the agent that runs the GPU work on Colab. The first campaign ran on 2026-12
 
 Progress is in `durer-runs/campaign/STATUS.txt`, with one log per step next to it. A failed step does not stop the others. To retry one, choose **Run all** again. To repeat a finished step, delete its `.done` file. The run never reads a test slice outside `loop-compound`, so step 6 (choose the winners, then `confirm`) is left for whoever reads the results. `teacher` and `ladder_8b` are skipped on an L4; run the notebook again on an A100 to add them.
 
-### Third queue: confirm and push (current notebook)
+### Fourth queue: scale to 1.7B and break saturation (current notebook)
 
-The notebook runs `run_job.sh campaign-push` ([`scripts/colab/campaign_push.sh`](../../scripts/colab/campaign_push.sh)). It needs the first two campaigns' folders on Drive and takes roughly 9 hours on an L4 (an estimate). Progress: `durer-runs/campaign-push/STATUS.txt`. In order:
+The notebook runs `run_job.sh campaign-scale` ([`scripts/colab/campaign_scale.sh`](../../scripts/colab/campaign_scale.sh)). It needs the third campaign's folders on Drive (the hot compounding run, `exp_ladder_1_7b_x32`, `retention/base`). It reads **no test rows**: the held-out pool is spent. Roughly 9 hours on an L4 (an estimate). Progress: `durer-runs/campaign-scale/STATUS.txt`. Most important first, so a queue cut short keeps what matters:
+
+1. **8-vote** dev eval of the three-round adapter (seed 0; single sample `0.5795`): `eval-dev/compound_hot-s0-vote8`.
+2. **`1.7B` at the hot schedule** (`ladder_1_7b_hot`): the `1.7B` retention base, the arm, its comparison with `exp_ladder_1_7b_x32` (`comparison.json`) and with its start (`vs_start_s*.json`), retention against the `1.7B` base, and TV.
+3. **A fourth round** from the compounding run's seed 0 adapter: plain (`r4_hot`), then with rescue (`r4_rescue`, compared with `r4_hot`). Retention against the `0.6B` base, TV from the base and from the three-round adapter.
+4. **`1.7B` at four times the hot LR** (`ladder_1_7b_blaze`, same KL budget), compared with `exp_ladder_1_7b_x32`.
+
+Decision rules, fixed before the run:
+- **`1.7B` schedule.** Among `ladder_1_7b_x32`, `_hot` and `_blaze`, the one with the largest dev gain over the `1.7B` base, among those that beat `ladder_1_7b_x32` on dev (`Δ > 0`, `z ≥ 1.5`), lost nothing significant on retention for either seed, and moved at most `0.068` TV from the base. If neither beats x32, x32. That schedule is the one `1.7B` compounds at, under PR-079.
+- **Rescue.** It joins the compounding recipe for rounds 2 and later if `r4_rescue` beats `r4_hot` on dev (`Δ > 0`, `z ≥ 1.5`), passes retention, and moves at most `0.068` TV from its parent. If `r4_hot` itself gains nothing on dev (`z < 1.5` against its start), three rounds is the plain schedule's limit.
+- **Voting.** Reported only; it changes inference cost, not the weights.
+
+### Third queue: confirm and push (ran 2026-12-18)
+
+The notebook ran `run_job.sh campaign-push` ([`scripts/colab/campaign_push.sh`](../../scripts/colab/campaign_push.sh)). It needs the first two campaigns' folders on Drive and takes roughly 9 hours on an L4 (an estimate). Progress: `durer-runs/campaign-push/STATUS.txt`. In order:
 
 1. **Test read:** slice 6 (rows 21,000–24,500), for `drift_x32` against the base model (`loop/confirm/drift_x32/confirm.json`).
 2. **Dev only:**

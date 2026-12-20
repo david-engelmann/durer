@@ -280,3 +280,23 @@ def test_per_round_tv_cap_checks_drift_before_any_test_row_is_read(tmp_path: Pat
     (tmp_path / "c").mkdir()
     with pytest.raises(ValueError, match="per_round_tv_cap"):
         run_loop(_cfg(tmp_path / "c", gate={**gate, "per_round_tv_cap": 0.1}), dry_run=True)
+
+
+def test_init_adapter_expands_out_root_and_must_exist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Experiments that continue a finished run name its adapter as ${OUT_ROOT}/loop/..."""
+    monkeypatch.setenv("OUT_ROOT", str(tmp_path / "drive"))
+    cfg = {
+        "run_id": "r4",
+        "model": "Qwen/Qwen3-0.6B",
+        "task": "arithmetic",
+        "adapter_type": "lora",
+        "rounds": 1,
+        "dev_only": True,
+        "init_adapter": "${OUT_ROOT}/loop/run/seed_0/round_03/train/step_0060",
+    }
+    path = tmp_path / "r4.yaml"
+    path.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(FileNotFoundError, match=str(tmp_path / "drive" / "loop" / "run")):
+        run_loop(path, dry_run=False, out_root_override=tmp_path / "out")

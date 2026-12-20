@@ -232,9 +232,15 @@ case "$JOB" in
     # The third queue: confirm drift_x32 on slice 6, then push the frontier (campaign_push.sh).
     OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign_push.sh
     ;;
+  campaign-scale)
+    # The fourth queue: 1.7B at the hot schedule and breaking saturation (campaign_scale.sh).
+    OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign_scale.sh
+    ;;
   drift)
-    # Anchor KL and TV drift of one adapter (ADAPTER) from the base, on the gate's 512 anchors.
-    python - "${ADAPTER:?ADAPTER must be set}" "$OUT_ROOT/drift/${NAME:?NAME must be set}.json" <<'PY'
+    # Anchor KL and TV drift of one adapter (ADAPTER) from its base model (MODEL), on the
+    # gate's 512 anchors. With PARENT, also from that adapter (`tv_vs_parent`).
+    python - "${ADAPTER:?ADAPTER must be set}" "$OUT_ROOT/drift/${NAME:?NAME must be set}.json" \
+      "${MODEL:-Qwen/Qwen3-0.6B}" "${PARENT:-}" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -242,13 +248,14 @@ from pathlib import Path
 from durer.train.kl import measure_adapter_anchor_kl
 
 out = measure_adapter_anchor_kl(
-    model_id="Qwen/Qwen3-0.6B",
+    model_id=sys.argv[3],
     adapter_type="lora",
     adapter_path=sys.argv[1],
     task_name="text2sql_heldout",
     anchor_limit=512,
     max_new_tokens=64,
     seed=0,
+    parent_adapter_path=sys.argv[4] or None,
 )
 Path(sys.argv[2]).parent.mkdir(parents=True, exist_ok=True)
 Path(sys.argv[2]).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
@@ -281,8 +288,9 @@ PY
     CONTROL="$OUT_ROOT/loop/pr047_compound_qwen3_0_6b_text2sql_lora_r8"
     BASE_DEV="$CONTROL/seed_0/round_01/base_dev"
     ARM_DIR="$OUT_ROOT/loop/exp_$EXP"
-    # The base model's dev eval is the same for every 0.6B arm and seed, so reuse it.
-    if [ -f "$BASE_DEV/summary.json" ] && [[ "$EXP" != ladder_* ]]; then
+    # The base model's dev eval is the same for every 0.6B arm and seed, so reuse it. Arms
+    # on another model (ladder_*) or starting from a trained adapter (r4_*) have their own.
+    if [ -f "$BASE_DEV/summary.json" ] && [[ "$EXP" != ladder_* && "$EXP" != r4_* ]]; then
       for SEED_N in 0 1 2; do
         DEST="$ARM_DIR/seed_$SEED_N/round_01"
         if [ ! -d "$DEST/base_dev" ]; then
@@ -296,7 +304,7 @@ PY
       --all-seeds \
       --resume \
       "$@"
-    if [ "$EXP" != control_seed2 ] && [[ "$EXP" != ladder_* ]]; then
+    if [ "$EXP" != control_seed2 ] && [[ "$EXP" != ladder_* && "$EXP" != r4_* ]]; then
       python -m durer.train.arms runs --control "$CONTROL" --arm "$ARM_DIR" \
         --out "$ARM_DIR/comparison.json"
     fi
@@ -441,7 +449,7 @@ PY
           find grpo -type f \
             \( -name 'metrics.jsonl' -o -name 'summary.json' -o -name 'selection.json' -o -path '*/final/*.json' \)
         fi
-        for DIR in loop soup eval-dev confirm campaign campaign-drift campaign-push retention drift; do
+        for DIR in loop soup eval-dev confirm campaign campaign-drift campaign-push campaign-scale retention drift; do
           if [ -d "$DIR" ]; then
             find "$DIR" -type f \( -name '*.json' -o -name '*.jsonl' -o -name '*.txt' -o -name '*.log' -o -name 'Solution.lean' -o -name 'durer.receipt.sig' \)
           fi
