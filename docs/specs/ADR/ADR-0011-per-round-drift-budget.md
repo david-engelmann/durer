@@ -27,7 +27,7 @@ The promotion gate holds each candidate's mean anchor KL under `0.003362` nats. 
 
 ## Amendment 1 (decided 2026-12-18): train at 32 times the budget, bound drift by measured TV
 
-**Status:** decided by the owner's delegate on 2026-12-18; **in effect since 2026-12-19.** The training schedule was conditional on `drift_x32` passing its one test read (slice 6): it did, `+4.77` points pooled, `z = 11.05`, both seeds positive. By the pre-registered rule of point 5 the compounding schedule became `drift_hot`. See *Outcome* below.
+**Status:** decided by the owner's delegate on 2026-12-18; **in effect since 2026-12-18**, when the slice-6 read passed. The training schedule was conditional on `drift_x32` passing its one test read (slice 6): it did, `+4.77` points pooled, `z = 11.05`, both seeds positive. By the pre-registered rule of point 5 the compounding schedule became `drift_hot`. See *Outcome* below.
 
 **Context.**
 - At `0.003362` nats no training change moved the model. Every arm of 2026-12-17 differed from the control on under 2% of dev answers, and the control gained `+0.31` points on test.

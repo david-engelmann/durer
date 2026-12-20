@@ -26,19 +26,19 @@ Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apar
 
 **What has been shown:**
 
-- **Training compounds on `Qwen/Qwen3-0.6B`: three promoted rounds in a row on one seed, two on the other.** On executable SQLite `text2sql`, each round of the "hot" schedule trained on top of the previous adapter, and each was judged on its own fresh 1,750-row test slice. Seed 0 gained **+10.5, +3.8 and +1.8 points**; seed 1 gained +10.4, then +4.3 from its round-1 adapter. All six test reads improved (pooled `z = 16.5`). Added up, that is about **+16 and +15 points, from roughly 43% to 58%**. On dev the two final adapters score 57.9% and 57.7%, against 43.2% for the base and 67.4% for `Qwen3-8B`: three rounds close about 60% of the gap to a model 13 times larger ([results](docs/fleet/TRAINING_RESULTS.md#11-campaign-of-2026-12-18-the-x32-test-read-and-three-compounded-rounds-pr-077-pr-047)).
+- **Training compounds on `Qwen/Qwen3-0.6B`: three promoted rounds in a row on one seed, two on the other.** On executable SQLite `text2sql`, each round of the "hot" schedule trained on top of the previous adapter, and each was judged on its own fresh 1,750-row test slice. Seed 0 gained **+10.5, +3.8 and +1.8 points**; seed 1 gained +10.4, then +4.3 from its round-1 adapter. All six test reads improved (pooled `z = 16.5`). Added up, that is about **+16 and +15 points, from roughly 43% to 58%**. On dev the two final adapters score 58.0% and 57.7%, against 43.2% for the base and 67.4% for `Qwen3-8B`: three rounds close about 60% of the gap to a model 13 times larger ([results](docs/fleet/TRAINING_RESULTS.md#11-campaign-of-2026-12-18-the-x32-test-read-and-three-compounded-rounds-pr-077-pr-047)).
 - **The model writes better SQL, not just the columns the dataset expects.** With extra or reordered columns forgiven, the same reads add up to +15.1 and +12.5 points.
-- **Drift stays small, under a proven cap.** Measured total-variation drift from the base never passed `0.074`, against a cap of `0.205` that a Lean theorem guarantees from per-round measurements. No adapter lost measurable `gsm8k` accuracy.
+- **Drift stays small, under a Lean-checked cap.** Measured total-variation drift from the base peaked at `0.074`, against a cap of `0.205` that a Lean theorem derives from the per-round measurements (mean TV on 512 fixed anchor prompts). No adapter lost measurable `gsm8k` accuracy.
 - **The ×32 drift budget passed its test read**: +4.77 points on 3,500 fresh rows (`z = 11.0`, both seeds positive), so it replaced the old budget ([ADR-0011, Amendment 1](docs/specs/ADR/ADR-0011-per-round-drift-budget.md)).
 - The earlier published **+4.07 points** shrinks to **+0.62** once test rows that a question-ignoring query can pass, or whose reference answer is wrong, are removed. The old drift budget was what held training back.
 
 **What to know about those numbers:**
 
 - New runs use `text2sql_heldout`, which removes both kinds of bad row and grades every query on 8 databases ([audit](docs/fleet/JEV_CALIBRATION.md)).
-- **Gains shrink each round** (+10.4, +3.8, +1.8). The next Colab queue tests whether training on the reference answer where every attempt fails breaks that.
+- **Gains shrink each round** (+10.5, +3.8, +1.8 on seed 0). The next Colab queue tests whether training on the reference answer where every attempt fails breaks that.
 - **Seed 1's round 2 was stopped by a false alarm.** It gained +3.8 points on its test slice but lost 3 of 27 code problems, which happens by chance one time in eight. The retention rule now uses an exact test. So the roadmap's bar for compounding, three promotions in a row on two seeds, is met on one seed; the second waits for new test rows.
-- **The code retention task is too small to rule out a small loss.** Every high-drift adapter now fails one of its 27 problems (`compare_semver`) that the base solved, and none lost significantly. A larger code battery is next.
-- **`1.7B` barely moved at the ×32 schedule** (+0.9 dev points): under the same settings it drifted 15 times less than `0.6B`. The next queue trains it harder.
+- **The code retention task is too small to rule out a small loss.** Each of the six adapters trained past the ×32 schedule fails one of its 27 problems (`compare_semver`) that the base solved, and none lost significantly. A larger code battery is next.
+- **`1.7B` barely moved at the ×32 schedule** (+0.9 dev points): under the same settings it drifted about 13 times less than `0.6B`. The next queue trains it harder.
 - **The held-out test pool is spent.** 2,330 rows that no run has read are reserved for one final end-to-end read of the launch candidate.
 - Only `Qwen3-0.6B` on `text2sql` has promoted adapters. The adapters and their receipts are not published yet.
 
@@ -54,7 +54,7 @@ Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apar
 | Experiment switches: frontier sampling, rescue, pass@k, voting, seed soups | Run on GPU; none beat the incumbent at the old drift budget ([results](docs/fleet/TRAINING_RESULTS.md#93-experiment-arms-dev-only-seeds-0-and-1-paired-against-round-1-of-the-control)). Rescue and voting are being retested at the new one. |
 | Per-round drift policy with a measured-TV cap, checked before any test row is read | Run on GPU (three compounded rounds) |
 | Teacher distillation (`8B` → `0.6B`, on an L4) | Run on GPU; 0.9 points behind the same budget without a teacher |
-| `Solution.lean` per promoted adapter, checked in CI | Works. It proves that the adapter's **measured** numbers are under the gate's thresholds. It does not prove anything about the model's behavior. |
+| `Solution.lean` per promoted adapter | It proves that the adapter's **measured** numbers are under the gate's thresholds, not anything about the model's behavior. CI compiles the committed certificates of the 2026-12-15 adapters. The compounded rounds' certificates passed the static gate on Colab but were not compiled or committed. |
 | 15 Lean modules on Mathlib `v4.36.0`, no `sorry`, axioms audited, including the multi-round drift envelope | Checked in CI |
 | `durer-commitd`: dual-signature commits, Merkle ledger, signed adapter receipts | Tested; smoke-tested on Linux against a mock vLLM |
 | `durer-edge`: MCP and OpenAI-compatible proxy pinned to a committed adapter | Tested against mocks |
@@ -139,7 +139,7 @@ Each round trains on top of the last promoted adapter and is judged on its own 1
 | `seed_0` | 1 | `0.430 -> 0.535` | **`+10.46`** | `241 / 58` | `10.94` | `+9.77` | `0.045` | **promoted** |
 | `seed_0` | 2 | `0.536 -> 0.574` | **`+3.83`** | `131 / 64` | `4.83` | `+3.83` | `0.065` | **promoted** |
 | `seed_0` | 3 | `0.561 -> 0.579` | **`+1.77`** | `97 / 66` | `2.43` | `+1.54` | `0.074` | **promoted** |
-| `seed_1` | 1 | `0.424 -> 0.528` | **`+10.40`** | `257 / 75` | `10.29` | `+8.40` | `0.053` | **promoted** |
+| `seed_1` | 1 | `0.424 -> 0.528` | **`+10.40`** | `257 / 75` | `10.28` | `+8.40` | `0.053` | **promoted** |
 | `seed_1` | 2 | `0.554 -> 0.592` | `+3.77` | `122 / 56` | `4.98` | `+3.83` | `0.058` | vetoed by a retention false alarm, since fixed |
 | `seed_1` | 3 | `0.527 -> 0.570` | **`+4.29`** | `123 / 48` | `5.79` | `+4.06` | `0.060` | **promoted** (trained from round 1) |
 
