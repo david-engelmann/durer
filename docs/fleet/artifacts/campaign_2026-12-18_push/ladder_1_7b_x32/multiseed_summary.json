@@ -1,0 +1,73 @@
+{
+  "run_id": "exp_ladder_1_7b_x32",
+  "out_dir": "/content/drive/MyDrive/durer-runs/loop/exp_ladder_1_7b_x32",
+  "model": "Qwen/Qwen3-1.7B",
+  "task": "text2sql_heldout",
+  "dry_run": false,
+  "seeds_requested": [
+    0,
+    1
+  ],
+  "n_seeds": 0,
+  "min_seeds": 2,
+  "all_positive_direction": false,
+  "all_kl_pass": false,
+  "z_threshold": 2.0,
+  "promote": false,
+  "reason": "no_seed_evaluated_test_split",
+  "seeds": [],
+  "runs": [
+    {
+      "seed": 0,
+      "run_id": "exp_ladder_1_7b_x32",
+      "out_dir": "/content/drive/MyDrive/durer-runs/loop/exp_ladder_1_7b_x32/seed_0",
+      "ledger_path": "/content/drive/MyDrive/durer-runs/loop/exp_ladder_1_7b_x32/seed_0/ledger.jsonl",
+      "model": "Qwen/Qwen3-1.7B",
+      "task": "text2sql_heldout",
+      "dry_run": false,
+      "certificate": "lean",
+      "gate_mode": "z_score",
+      "sequential_e_process": null,
+      "rounds_requested": 1,
+      "rounds_completed": 1,
+      "active_adapter_path": null,
+      "active_adapter_type": "none",
+      "wall_s": 2409.11,
+      "rounds": [
+        {
+          "round": 1,
+          "base_dev_acc": 0.6075,
+          "cand_dev_acc": 0.624,
+          "test_evaluated": false,
+          "promoted": false
+        }
+      ]
+    },
+    {
+      "seed": 1,
+      "run_id": "exp_ladder_1_7b_x32",
+      "out_dir": "/content/drive/MyDrive/durer-runs/loop/exp_ladder_1_7b_x32/seed_1",
+      "ledger_path": "/content/drive/MyDrive/durer-runs/loop/exp_ladder_1_7b_x32/seed_1/ledger.jsonl",
+      "model": "Qwen/Qwen3-1.7B",
+      "task": "text2sql_heldout",
+      "dry_run": false,
+      "certificate": "lean",
+      "gate_mode": "z_score",
+      "sequential_e_process": null,
+      "rounds_requested": 1,
+      "rounds_completed": 1,
+      "active_adapter_path": null,
+      "active_adapter_type": "none",
+      "wall_s": 2341.24,
+      "rounds": [
+        {
+          "round": 1,
+          "base_dev_acc": 0.6075,
+          "cand_dev_acc": 0.609,
+          "test_evaluated": false,
+          "promoted": false
+        }
+      ]
+    }
+  ]
+}

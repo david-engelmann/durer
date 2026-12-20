@@ -1,0 +1,15 @@
+Decompressed 9117 file(s)
+Already decompressed 9117 file(s)
+⚠ [2054/2055] Built DurerVerify.MultiRoundEnvelope (1.6s)
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Basic.Real.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Algebra.BigOperators.Ring.Finset` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Tactic.NormNum` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Tactic.Linarith` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Tactic.Ring` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [2055/2055] Ran DurerVerify.MultiRoundEnvelope:irArts
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Basic.Real.Basic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Algebra.BigOperators.Ring.Finset` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Tactic.NormNum` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Tactic.Linarith` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: DurerVerify/MultiRoundEnvelope.lean: imports `Mathlib.Tactic.Ring` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+Build completed successfully (2055 jobs).

@@ -1,0 +1,45 @@
+{
+  "seeds": [
+    "seed_0",
+    "seed_1"
+  ],
+  "control": {
+    "gain_over_base_pts": 4.975,
+    "anchor_kl": 0.068212825,
+    "gain_pts_per_millinat": 0.073,
+    "train_wall_min": 16.6,
+    "adapters": [
+      "/content/drive/MyDrive/durer-runs/loop/exp_drift_x32/seed_0/round_01/train/step_0030",
+      "/content/drive/MyDrive/durer-runs/loop/exp_drift_x32/seed_1/round_01/train/step_0030"
+    ]
+  },
+  "arm": {
+    "gain_over_base_pts": 11.55,
+    "anchor_kl": 0.24992127000000003,
+    "gain_pts_per_millinat": 0.046,
+    "train_wall_min": 39.2,
+    "adapters": [
+      "/content/drive/MyDrive/durer-runs/loop/exp_drift_hot/seed_0/round_01/train/step_0060",
+      "/content/drive/MyDrive/durer-runs/loop/exp_drift_hot/seed_1/round_01/train/step_0060"
+    ]
+  },
+  "paired": {
+    "n_rows": 2000,
+    "n_pairs": 4000,
+    "wins": 375,
+    "losses": 112,
+    "delta_pts": 6.575,
+    "se_pts": 0.646,
+    "z": 10.173
+  },
+  "paired_besides_columns": {
+    "n_rows": 2000,
+    "n_pairs": 4000,
+    "wins": 341,
+    "losses": 124,
+    "delta_pts": 5.425,
+    "se_pts": 0.64,
+    "z": 8.476
+  },
+  "advance_to_test": true
+}
