@@ -154,6 +154,28 @@ def test_retention_fails_only_on_a_large_significant_loss(tmp_path: Path) -> Non
     assert small["delta"] == pytest.approx(-0.1) and small["pass"]
 
 
+def test_retention_uses_an_exact_test_on_few_changed_questions(tmp_path: Path) -> None:
+    """2026-12-20: 3 losses and no wins of 27 problems vetoed a +3.8-point round (p = 1/8)."""
+    from durer.train.gate import retention_decision, sign_test_p_loss
+
+    assert sign_test_p_loss(0, 3) == pytest.approx(0.125)
+    assert sign_test_p_loss(0, 5) == pytest.approx(1 / 32)
+    assert sign_test_p_loss(4, 0) == 1.0 and sign_test_p_loss(0, 0) == 1.0
+
+    def run(n_lost: int) -> dict[str, Any]:
+        base = [(f"p{i}", i < 8) for i in range(27)]
+        cand = [(q, ok and i >= n_lost) for i, (q, ok) in enumerate(base)]
+        return retention_decision(
+            _write_eval(tmp_path / f"b{n_lost}.jsonl", base),
+            _write_eval(tmp_path / f"c{n_lost}.jsonl", cand),
+            max_drop=0.05,
+        )
+
+    three, five = run(3), run(5)
+    assert three["z"] < -1.645 and three["pass"]  # the normal approximation used to veto this
+    assert five["p_loss"] < five["alpha"] and not five["pass"]
+
+
 def test_retention_tasks_accepts_a_list_or_the_single_form() -> None:
     from durer.loop.runner import _retention_tasks
 

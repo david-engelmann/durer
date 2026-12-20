@@ -208,6 +208,14 @@ def confirm(
     arm = evaluate("arm", arm_model, arm_adapters, arm_vote_n, arm_rows)
     per_pair = [paired_delta([pair]) for pair in zip(control, arm, strict=True)]
     pooled = paired_delta(zip(control, arm, strict=True))
+
+    def side_file(side: str, adapters: list[str], i: int) -> Path:
+        return out / f"{side}_{i if len(adapters) > 1 else 0}" / "eval.jsonl"
+
+    pairs = [
+        (side_file("control", control_adapters, i), side_file("arm", arm_adapters, i))
+        for i in range(n)
+    ]
     report = {
         "name": name,
         "slice": slice_index,
@@ -215,6 +223,8 @@ def confirm(
         "arm": {"model": arm_model, "adapters": arm_adapters, "vote_n": arm_vote_n},
         "pooled": pooled,
         "per_pair": per_pair,
+        # A report, never a criterion: the same read with extra or reordered columns forgiven.
+        "besides_columns": _besides_columns(pairs),
         "beats_control": pooled["z"] >= CONFIRM_Z and all(p["delta_pts"] > 0 for p in per_pair),
     }
     (out / "confirm.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

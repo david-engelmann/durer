@@ -1114,6 +1114,20 @@ def run_loop(
                 kl_budget=kl_budget,
                 min_n=min_n,
             )
+            # The native gate reports the default budget's provenance whatever budget it got.
+            gate_res["kl_budget"] = kl_budget
+            if abs(kl_budget - DEFAULT_KL_BUDGET) > 1e-12:
+                gate_res["kl_budget_source"] = f"gate.kl_budget = {kl_budget} nats (config)"
+            if effective_task_name.startswith("text2sql") and not dry_run:
+                from durer.train.arms import _besides_columns
+
+                # A report, never a criterion: did the gain survive forgiving extra columns?
+                try:
+                    gate_res["besides_columns"] = _besides_columns(
+                        [(base_test_path, cand_test_path)]
+                    )
+                except Exception as exc:  # a report must never stop a round
+                    gate_res["besides_columns"] = {"error": str(exc)[:200]}
             pair = (int(gate_res["discordant_gain"]), int(gate_res["discordant_loss"]))
             round_discordant_pairs.append(pair)
             since_promotion_pairs.append(pair)
@@ -1189,6 +1203,12 @@ def run_loop(
                     "drift_policy": drift_policy,
                     "tv_vs_base": gate_res.get("tv_vs_base"),
                     "total_drift_pass": gate_res.get("total_drift_pass"),
+                    "per_round_tv": gate_res.get("per_round_tv"),
+                    "per_round_tv_pass": gate_res.get("per_round_tv_pass"),
+                    "drift_envelope": gate_res.get("drift_envelope"),
+                    "besides_columns_delta_pts": (gate_res.get("besides_columns") or {}).get(
+                        "delta_pts"
+                    ),
                     "eval_cone_pass": gate_res["eval_cone_pass"],
                 },
                 artifacts={"promotion_json": str(promotion_path)},
