@@ -1,3 +1,5 @@
 # One-Way Client Shim Exporter
 
-Optional Phase 6 CLI exporter (`durer export-shims`) generating portable client markdown files with `disable-model-invocation: true` guards. Durer itself never reads external IDE configuration files.
+`durer-cli export-skill` writes a portable `SKILL.md` for client tools, with a `disable-model-invocation: true` guard. Durer itself never reads external IDE configuration files.
+
+Implementation: [`durer/adapters/edge_rail.py`](../edge_rail.py) and [`daemon/durer-edge`](../../../daemon/durer-edge/).

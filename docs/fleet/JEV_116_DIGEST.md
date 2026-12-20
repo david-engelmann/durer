@@ -1,16 +1,16 @@
-# Digest: Gemini "Jev 1.16 LTSafe Pre-Launch Playbook" → Durer Roadmap Triage
+# Digest: an external Jev 1.16 research report, triaged for Durer
 
-Source: `gemini.md` (a local research file at the repo root, generated 2026-12-16; deliberately kept out of git). Triaged on 2026-12-17 against `main` @ `9a8428d`
+Source: an external research report on Jev 1.16 and launch practice (generated 2026-12-16; not in this repository). Triaged on 2026-12-17 against `main` @ `a1adb95`
 (version `1.0.0` on `main`, not yet tagged). The adopted work is in [`docs/ROADMAP.md`](../ROADMAP.md#road-to-launch--v1x-re-baselined-2026-12-17): Track H (PR-050 – PR-052), the Jev client (PR-053), the Jev-backed experiments (PR-055, PR-059 – PR-061, PR-063, PR-068), and the null-space idea inside PR-067.
 
 ## 1. How to read the source document
 
-`gemini.md` is a research synthesis, not a spec. Three things about it matter before acting on it:
+The report is a research synthesis, not a spec. Three things about it matter before acting on it:
 
 1. **It targets a different `durer` than the one in this repo.** It assumes a `crates/durer-core` crate, a `proofs/`
    directory, Lean `v4.22.0` / `v4.35.0`, a `con-ron` kernel, a Lean-for-Rust code-verification product (`google/anneal`
    MIR refinement), and a pre-`v1.0` codebase with no public source. This repo is an RL/LoRA self-improvement kernel at version `1.0.0` with a frozen ABI ([`ABI_V1.md`](../ABI_V1.md)), Lean `v4.36.0` in `formal_lean/`, and
-   `lean4_official` + `nanoda` + `lean4lean` paranoid replay. Every recommendation below is re-mapped onto the real modules.
+   signed-report replay for `lean4_official`, `nanoda` and `lean4lean` (interface only; CI runs neither `nanoda` nor `lean4lean`). Every recommendation below is re-mapped onto the real modules.
 2. **Many of its features already exist under other names** (see §3). Re-building them would duplicate shipped code.
 3. **Most third-party numbers are unverified.** The vendor facts were checked against the live TypeSafe docs (§2). The
    arXiv results (`JevOut`, `JevCoder`, `Confidence Is Not a Promise`, `LiteEvo`, `OrthoEdit`, Typed-IR, `Runoff`,
@@ -19,7 +19,7 @@ Source: `gemini.md` (a local research file at the repo root, generated 2026-12-1
 
 ## 2. Fact check of load-bearing claims
 
-| Claim in `gemini.md` | Status | Evidence / correction |
+| Claim in the report | Status | Evidence / correction |
 | :--- | :--- | :--- |
 | `jev-1.16.0` is TypeSafe's first LTSafe model; 24-month life to at least 2028-12-16; ≥12 months' deprecation notice | **Verified** | `docs.typesafe.ai/go/models.md` |
 | $0.042/M input tokens; 50%-off promo ($0.021/M) through 2026-12-31 UTC; output free | **Verified** | models page. Promo is 1.16-only. |
@@ -29,18 +29,18 @@ Source: `gemini.md` (a local research file at the repo root, generated 2026-12-1
 | Noul answers carry only `noul`, with no `confidence`; Choice criteria is a map (≤255); Score criteria is an array of ≤10 levels | **Verified** | `docs.typesafe.ai/go/api.md` (OpenAPI). The schema accepts 1–10 Score levels; the Score page describes 2–10. |
 | 32 MiB body cap (compressed and decompressed), single-layer zstd with window ≤8 MiB, nesting ≤64, finite numbers only; 429/529 retryable | **Verified** | `docs.typesafe.ai/api/errors.md`. gzip is also accepted. |
 | Jev is weak at arithmetic, counting and date comparison, and has first-option position bias | **Verified** | `docs.typesafe.ai/go/jaggedness.md`. Weakness at "simulation / lookahead" is not named there; the closest entry is "indirection". |
-| **Use opaque Choice keys `opt_0`, `opt_1`, … to remove label bias** | **Contradicted by vendor guidance** | The TypeSafe skill and docs say option names are sent to the model, that descriptive names help, and that positional names "give it nothing meaningful to go on and can bias the answer". **Durer uses descriptive option names** and controls order bias with permutation checks (PR-053). |
+| **Use opaque Choice keys `opt_0`, `opt_1`, … to remove label bias** | **Contradicted by vendor guidance** | The TypeSafe skill and docs say option names are sent to the model, that descriptive names help, and that positional names "give it nothing meaningful to go on and can bias the answer". **Durer uses descriptive option names.** Order bias is not controlled yet: no option-order permutation check is built. |
 | Exact Clopper–Pearson bounds in Table 3.3A | **Verified** | Recomputed by exact binomial inversion. All nine rows match to within ±0.0002. |
 | Table 3.3B savings (−70% spend, −72% wall-clock, 81.8% rank retained) | **Model output, not evidence** | It rests on assumed rejection and rank-loss rates. To be replaced by Durer's own measurements in PR-053. |
 | `SelectiveCeiling.lean` / `DynamicGate.lean` exist in `pcbrom/typed-deciders-audit` | **Unverified** | Re-derive in `formal_lean/` (optional, alongside PR-053) rather than vendor an unchecked file. |
-| `peira`, `catchledger` and `arvin` are available ecosystem crates | **Not in local workspace** | `~/personal` has `canaryfield`, `hardground`, `paperproof`, `westering`, `stillgate` and the `agent_economics/*` crates, but not `peira`, `catchledger` or `arvin`. |
+| Several named ecosystem crates are available to depend on | **Not checked** | Durer depends on none of them. |
 
 ## 3. Already shipped in Durer (do not rebuild)
 
-| `gemini.md` proposal | Existing Durer equivalent |
+| Proposal in the report | Existing Durer equivalent |
 | :--- | :--- |
 | Tier-A deterministic Lean pre-flight (`sorry`, `axiom`, `unsafe`, FFI) | `daemon/durer/src/static_gate.rs` (zero-regex AST gate: `sorry`, `axiom`, `native_decide`, `unsafe`, `@[extern]`) + `#print axioms` in `lean.yml`. **Gaps remain** → PR-050. |
-| Multi-kernel replay (`nanoda`, `con-ron`) | `evaluate_paranoid_replay` (`lean4_official` + `nanoda` + `lean4lean`), signed `durer-lean-paranoid-v1` |
+| Multi-kernel replay (`nanoda`, `con-ron`) | `evaluate_paranoid_replay` (`lean4_official` + `nanoda` + `lean4lean`), signed `durer-lean-paranoid-v1`. Interface only: CI runs neither `nanoda` nor `lean4lean` (PR-045). |
 | `wald` anytime-valid e-processes | `stats.rs` `SequentialEProcess` / `paired_e_value` + `AnytimeEValue.lean` |
 | Ed25519/BLAKE3 Merkle receipts | `attestation.rs`, `merkle.rs`, `ADR-0004`, `ADR-0009`, `durer verify-receipt` |
 | `LiteEvo` "route lessons to non-parametric rules before spending weight rank" | `ADR-0005` + `route_memory_payload` (procedural vs. domain framing vs. episodic) |
@@ -63,16 +63,16 @@ deterministically by `generate-solution-lean`. They are:
 Hence PR-050 (close static-gate gaps), PR-051 (freeze the eval cone by digest) and PR-052 (grader vacuity mutation probe).
 
 The same idea applies to Durer's own spec. The code audit found that `SafeWeightCommit` does not enforce the
-logit-shift envelope its KL budget is derived from, which is exactly the kind of weakened specification `gemini.md`
+logit-shift envelope its KL budget is derived from, which is exactly the kind of weakened specification the report
 warns about. That is fixed in PR-046.
 
 ### Adopt Jev where it makes the RL loop stronger (optional, `jev` feature)
 
 One pinned `jev-1.16.0` client (PR-053) with exact Clopper–Pearson / Learn-then-Test threshold calibration.
-Calibration spend is small: about 2k input tokens per judgment, so 50k labels cost roughly $2 at promo rates and $4
-after. The promo, which ends 2026-12-31 UTC, therefore does not drive the schedule.
+Calibration spend is small: the whole PR-053 calibration cost about $0.60 ([`JEV_CALIBRATION.md`](JEV_CALIBRATION.md)),
+and 50k judgments of about 2k input tokens each cost a few dollars.
 
-From `gemini.md`, Durer keeps the reward-hack pre-screen, folded into the grader vacuity probe (PR-052). It also uses
+From the report, Durer keeps the reward-hack pre-screen, folded into the grader vacuity probe (PR-052). It also uses
 Jev wherever a TypeSafe-documented pattern fits a real seam in the RL loop:
 
 - **Failure taxonomy driving the curriculum** (PR-055)
@@ -91,8 +91,8 @@ bundling many questions per request and from the client's rate limiter and conte
 The progressive (OrthoEdit-style) null-space basis feeding the sleep trigger is folded into **PR-067**, behind a
 diagnostic that first checks whether rounds interfere at all. `OrthoEdit` itself is an unverified citation, so the
 update rule is derived in-tree. The other research items in
-`gemini.md` are deferred: shadow-ablation credit, 1-step REPL lookahead in `prover_agent`, `paperproof` DSSE export,
-and `westering` stall detection.
+the report are deferred: shadow-ablation credit, 1-step REPL lookahead in `prover_agent`, a DSSE export of receipts,
+and stall detection.
 
 ### Rejected or deferred, with reasons
 
@@ -100,17 +100,20 @@ and `westering` stall detection.
 | :--- | :--- | :--- |
 | `Jevstiller` 15 ms ONNX edge router + 2% live audit | Defer | `durer-edge` proxies generation to `vLLM`; it has no high-volume closed-set classification traffic to distil. |
 | Typed-IR wave executor, `JevPTS-Gating`, Dual-View TV guard, embedding-probe tolls | Defer | Durer is not a tool-calling agent runtime. Revisit only if `durer-edge` grows Jev-gated tool routing. |
-| Wiring all 11 Agent Economics crates (`vickrey` escrows, `deror` Karma, `walras` GE, `pigou` tolls, `kamenica`, `brierbook`, `harsanyi`, `kantor`, `weitzman`, `chow`) | Reject for v1.x | They solve multi-tenant market problems Durer does not have, and they would add many dependencies to the Ring-0 trust base. Revisit only if an experiment shows a measured need. |
+| Wiring in a family of market-mechanism crates (escrows, reputation, general equilibrium, tolls) | Reject for v1.x | They solve multi-tenant market problems Durer does not have, and they would add many dependencies to the Ring-0 trust base. Revisit only if an experiment shows a measured need. |
 | `TWLR` / `NP-LoRA` probationary adapter staging | Defer | The source itself notes both were validated on diffusion LoRAs. Existing CoDe-LoRA covers merge interference. |
 | CatBoost AutoResearch co-evolution | Defer | Needs a labeled corpus; revisit once the loop ledger has ≥2k labeled verdicts. |
 | `google/anneal` Receipt v3 / MIR refinement | Reject | Durer does not verify Rust programs in Lean. The TCB zone-isolation *idea* is kept in PR-051. |
-| `peira` v2.6.0 Jev audit + TypeSafe Discord "3-plate" showcase | Defer, out of scope | It benchmarks Jev, not Durer. A Durer launch post should lead with Durer's own promoted-adapter results. |
+| A third-party Jev benchmark audit and a community showcase | Defer, out of scope | It benchmarks Jev, not Durer. A Durer launch post should lead with Durer's own promoted-adapter results. |
 | `durer-core` crate, `#![forbid(unsafe_code)]` sweep, `CONTRACT.md` per slice | Partial | There is no `durer-core`. A `forbid(unsafe_code)` audit of `daemon/durer` is cheap and folded into PR-050. |
 | 2027-01-15 cutover deadline | Drop | Unsupported by vendor docs (§2). |
 
 ## 5. What this digest does not change
 
-Nothing in `gemini.md` touches the items that were already planned and never finished, or the structural reasons
-Round 2 has never promoted: a cumulative KL budget, an underpowered test split and a noisy dev pre-check. Those
-matter more for launch than anything in the source document. They are tracked in the roadmap's
+Nothing in the report touched the items that were already planned and never finished, or the structural reasons
+Round 2 had never promoted: a cumulative KL budget, an underpowered test split and a noisy dev pre-check. Those
+mattered more for launch than anything in the source document. They are tracked in the roadmap's
 [Carry-Over Audit](../ROADMAP.md#carry-over-audit-promised-but-not-yet-live) and Track L.
+
+*Update 2026-12-20:* all three are fixed (`ADR-0011`, 1,750-row test slices, a 2,000-row dev set), and rounds now
+compound: three promotions in a row on one seed and two on the other ([`TRAINING_RESULTS.md`](TRAINING_RESULTS.md) §11).

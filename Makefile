@@ -34,7 +34,7 @@ package-check:
 clean:
 	rm -rf target dist build *.egg-info .pytest_cache
 
-# Dev/training env checks (see docs/fleet/DEVENV_REPORT.md)
+# Dev/training env checks (scripts/devenv/)
 VENV_PY ?= .venv/bin/python
 
 .PHONY: devenv-check train-baseline train-grpo train-test launch-check

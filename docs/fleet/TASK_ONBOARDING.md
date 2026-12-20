@@ -1,36 +1,58 @@
-# Team Task Onboarding Guide (Decision D1)
+# Adding your own task
 
-This guide defines what David's team needs to supply to onboard 1 to 3 internal tasks into Durer's training, evaluation, and promotion-gate pipeline (`durer/tasks/`).
+Durer trains on any task where a program can say whether an answer is right. This guide covers what a task needs: data in JSONL, a verifier, and a test set large enough for the gate to see the gain you are after. The built-in tasks in [`durer/tasks/`](../../durer/tasks/) (`gsm8k`, `text2sql`, `text2sql_heldout`, `code_pytest`, `arithmetic`) are working examples.
 
-## 1. Required Inputs Per Team Task
+## 1. What to supply
 
-For each target task, provide:
+1. **A name and a data decision.**
+   - A short `snake_case` name, such as `sql_fix` or `pr_triage`.
+   - Where the prompts and reference answers may be processed. Either on your own hardware only (never uploaded to Colab, the Hugging Face Hub or an external API), or on a hosted GPU such as Colab, which suits public or cleared data.
+2. **Two JSONL files.**
+   - `data/<task>/train.jsonl`: Durer carves `train`, `dev` (checkpoint choice) and `anchor` (drift measurement) out of it.
+   - `data/<task>/test.jsonl`: the held-out rows. The loop reads them only when a candidate has already improved on dev, and each promotion reads a fresh slice.
+   - One example per line:
 
-1. **Task Identifier & License / Data Classification**
-   - Short kebab-case name (for example `sql-fix` or `pr-triage`).
-   - Explicit confirmation of whether prompts and ground-truth labels may be processed on:
-     - **Option A**: Local hardware / private GPU only (never uploaded to Google Colab, Hugging Face, or external APIs), OR
-     - **Option B**: Colab GPU (only anonymized or cleared non-sensitive datasets).
-2. **Local JSONL Dataset Files**
-   - `data/<task>/train.jsonl`: used to carve `train`, `dev` (checkpoint selection), and `anchor` (KL measurement).
-   - `data/<task>/test.jsonl`: sealed held-out evaluation split touched **only** when dev improves and the promotion gate runs.
-   - Canonical fields per JSONL line:
      ```json
-     {"question": "<exact user task prompt>", "answer": "<reference output or expected tag>", "meta": {"id": "..."}}
+     {"question": "<the exact prompt>", "answer": "<the reference output>", "meta": {"id": "..."}}
      ```
-3. **Sample Size Targets (`python -m durer.train.power`)**
-   - Run `.venv/bin/python -m durer.train.power --p0 <baseline_acc> --n <test_count>` before committing a split.
-   - To detect a `+3.0` percentage-point improvement at 80% power (`z >= 2.0`, 1.5% discordant regression rate), target **at least 1,000 test examples** (`MDE ~ 3.0 pts` requires ~1,100 paired items at `p0=0.60`; 500 items only resolves ~`4.2–4.5 pts` reliably).
-   - Reserve **32 anchor items** from `train` (never from `test`) and **100–500 dev items** from `train`.
 
-## 2. Automatic Verifier vs. Judge Backend
+     `JsonlTask` reads `question` and `answer` by default; `prompt_key` and `answer_key` change that.
+3. **Enough test rows.** Check before you split:
 
-- **Preferred (Determinism + RLVR)**: Supply a pure Python verifier `verify(example, completion) -> bool` using regex, AST/JSON schema validation, unit-test execution, or SQL result checks. Wire it with `JsonlTask` or subclass/implement `Task` in `durer/tasks/<your_task>.py` and call `register_task(...)`.
-- **Open-Ended Rubrics (Model Judge)**: If no deterministic programmatic verifier exists, route scoring through Durer's `durer.meta_eval.meta_rewarding` Battle-Matrix interface rather than ad-hoc prompts.
-  - Note on local judge: LM Studio (`http://127.0.0.1:1234/v1`, `qwen/qwen3.8-27b`) is the configured local option when started (`lms server start --port 1234`, currently OFF by default). Any `</think>` reasoning prefix must be stripped before parsing judge verdicts (handled automatically if `extract_completion_answer` / judge parser strips up to `</think>`).
+   ```bash
+   .venv/bin/python -m durer.train.power --p0 <base accuracy> --n <test rows>
+   ```
 
-## 3. Verification Checklist Before Training
+   At a base accuracy of 60%, 500 paired rows detect a gain of about +3.1 points with 80% power under the gate's `z >= 2`, and a +2-point gain needs about 1,000. These figures assume the default 1.5% regression rate; if you know how often base and candidate disagree, pass it with `--discordant-rate`. Plan for more test rows than one read needs: every promotion reads its own slice, so three compounded rounds need three slices.
+   - `anchor` takes 32 rows of `train` by default and `dev` takes 100 (`anchor_size`, `dev_size`). Neither ever comes from `test`. A larger dev set (the `text2sql` campaigns used 2,000 rows) makes checkpoint choice less noisy.
 
-1. Add the task plugin and register it in `durer/tasks/__init__.py`.
-2. Add unit tests verifying split disjointness (`train`, `dev`, `anchor`, `test`) and edge cases in `reward()` and `is_correct()`.
-3. Run a small smoke eval (`--task <name> --split dev --limit 20`) on the base model to confirm prompt rendering, `max_new_tokens` budget, and baseline accuracy before running GRPO or LoRA.
+## 2. The verifier
+
+Write a function `verify(example, completion) -> bool` that checks the answer with code: a regex, an AST or JSON-schema check, a unit-test run, or an executed SQL query compared against the reference result. Then either:
+
+- wrap it in `JsonlTask(name=..., train_path=..., test_path=..., verifier=verify)`, or
+- implement the `Task` protocol in `durer/tasks/<your_task>.py` for custom prompts or partial rewards,
+
+and call `register_task(...)` in [`durer/tasks/__init__.py`](../../durer/tasks/__init__.py). `durer init-task --name <name> --out runs/<name>` scaffolds a starter dataset and loop config.
+
+Durer's promotion decision always rests on a programmatic verifier. A model judge, such as Jev ([`JEV_CALIBRATION.md`](JEV_CALIBRATION.md)), can audit reference answers or screen generated data, but it never decides a promotion, because the policy being trained can learn to steer any judge.
+
+## 3. Checks before the first training run
+
+1. **Unit tests.** Cover the verifier's edge cases (`is_correct()` and `reward()`), and check that `train`, `dev`, `anchor` and `test` are disjoint.
+2. **The vacuity probe.** A verifier that accepts an answer written without reading the question hands RL a free reward and the gate a free "gain"; 27% of the original `text2sql` rows had that flaw. Turn the probe on in the loop config, and add task-specific wrong answers through a `vacuity_probes` attribute on the task:
+
+   ```yaml
+   vacuity_probe:
+     enabled: true
+     examples: 200
+   ```
+
+   The loop then stops before training if the verifier accepts empty answers, refusals, constant guesses or another row's reference answer ([`durer/tasks/vacuity.py`](../../durer/tasks/vacuity.py)).
+3. **A smoke eval** of the base model on a few dev rows, to check prompt rendering, the `max_new_tokens` budget and the baseline accuracy:
+
+   ```bash
+   .venv/bin/python -m durer.train.eval_gsm8k --task <name> --split dev --limit 20 --out runs/eval/<name>-smoke
+   ```
+
+4. **A loop dry run** with your config: `durer loop --config <config>.yaml --dry-run`. Then run the loop on a GPU host ([`COLAB_RUNBOOK.md`](COLAB_RUNBOOK.md)).

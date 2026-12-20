@@ -1,3 +1,5 @@
 # MCP Adapter (`stdio` & Streamable HTTP `2026-07-28`)
 
-Phase 6 edge adapter bound strictly to `127.0.0.1`, enforcing `Origin` validation (`HTTP 403 Forbidden` on mismatched origins) and routing unprivileged client requests to the latest Ring-0 committed `weight_version`.
+Edge adapter bound to `127.0.0.1`. It validates `Origin` (`HTTP 403 Forbidden` on a mismatch) and routes unprivileged client requests to the latest `weight_version` committed by Ring 0. Start it with `durer serve`.
+
+Implementation: [`durer/adapters/edge_rail.py`](../edge_rail.py) and [`daemon/durer-edge`](../../../daemon/durer-edge/).

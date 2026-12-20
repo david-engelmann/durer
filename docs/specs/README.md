@@ -13,7 +13,7 @@ All engineering documents under `docs/specs/` enforce single-direction traceabil
 | [PRD-001](PRD-001-autonomy-and-safety-bounds.md) | Autonomy scope, Apache-2.0 floor, 4-ring isolation, empirical routing bounds | `REQ-001`..`REQ-007` |
 | [SDD-001](SDD-001-four-ring-control-plane.md) | `SO_PEERCRED`/mTLS auth, Ed25519 witnesses, BLAKE3 Merkle, `vLLM` tx, sandbox, Docker/K8s | `CTR-001`..`CTR-010` |
 | [TSD-001](TSD-001-multi-timescale-substrates-and-manifolds.md) | Architecture registry, substrate routing, FP32 side-branches, FSDP2 `delta_sharded` | `CTR-011`..`CTR-014` |
-| [TSD-002](TSD-002-lean4-paranoid-commit-gate.md) | Lean 4.36.0 4 commit invariants, 3-axiom / 5-kernel gate, negative canary | `CTR-015`..`CTR-017` |
+| [TSD-002](TSD-002-lean4-paranoid-commit-gate.md) | Lean 4.36.0 four commit invariants, 3-axiom gate with one required kernel, negative canary | `CTR-015`..`CTR-017` |
 | [BDD-001](BDD-001-phase1-commit-and-confinement.md) | Phase 1 Given/When/Then acceptance tests | `TST-001`..`TST-012` |
 | [BDD-002](BDD-002-phase2-and-phase3-gates.md) | Phase 2–3 Lean formal gate and substrate acceptance tests | `TST-013`..`TST-018` |
 | [ADR-0001](ADR/ADR-0001-four-ring-privilege-separation.md) | Four-ring privilege separation across host, Docker, and Kata microVMs | `ADR-0001` |
@@ -25,3 +25,4 @@ All engineering documents under `docs/specs/` enforce single-direction traceabil
 | [ADR-0007](ADR/ADR-0007-ban-best-effort-landlock-and-nat-monus.md) | Ban `--best-effort` Landlock fallbacks and `ℕ` monus subtraction | `ADR-0007` |
 | [ADR-0008](ADR/ADR-0008-paired-2sigma-gsme-and-ignition-gate.md) | Paired 2σ `GSME` gate and 2.5σ meta-editor ignition threshold | `ADR-0008` |
 | [ADR-0009](ADR/ADR-0009-adapter-attestation.md) | Cryptographic Ed25519 attestation & `durer-commitd` receipts for trained adapters | `ADR-0009` |
+| [ADR-0011](ADR/ADR-0011-per-round-drift-budget.md) | Per-round drift budget with a measured-TV cap (Amendment 1: the ×32 budget and the hot schedule) | `ADR-0011` |

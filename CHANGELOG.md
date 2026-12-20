@@ -17,8 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Jev client (`PR-053`)**: `durer-edge` `PinnedJevClient` behind the `jev` feature (off by default), `durer-cli jev-ask`, and Clopper–Pearson calibration in `stats.rs`.
 - **Unattended Colab queues**: `scripts/colab/campaign*.sh` and `durer_campaign.ipynb`, resumable, with a GPU preflight, per-step time limits and GPU release on stop ([`docs/fleet/COLAB_RUNBOOK.md`](docs/fleet/COLAB_RUNBOOK.md)).
 
+- **Figures generated from the results** (`scripts/generate_assets.py`): the compounding curve, the six paired test reads, drift against its caps, one gated round and the four rings, each in a light and a dark version that GitHub picks by color scheme. The generator reads the committed ledgers and configs, so the figures cannot drift from the numbers ([`docs/assets/README.md`](docs/assets/README.md)).
+
 ### Changed
-- The README and roadmap now lead with the corrected numbers: the published `+4.07` points is `+0.62` on clean rows.
+- The README now leads with the compounding result (`PR-047`) and its figures, and keeps the `+4.07 → +0.62` correction for the old runs.
+- The public docs were checked claim by claim against the code. Among the fixes: the architecture diagrams show the loop's real stages and rejection reasons and the `/run/durer/commitd.sock` path; the gate is described as recording McNemar `p`, not enforcing it; the Lean and Binary32 specs name the one required kernel; unbuilt parts are marked *(planned)*.
+- Internal agent briefs and dated handoff notes were removed from `docs/fleet/`; `docs/FLEET_HANDOFF.md` is now a contributor checklist.
 - The Lean static gate strips comments before scanning and rejects `admit`, `partial def`, `@[implemented_by]`, `@[csimp]`, `opaque` and `debug.skipKernelTC` (`PR-050`).
 
 ### Fixed
@@ -26,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The multiseed verdict honors every seed's retention, drift and eval-cone vetoes.
 - The gate records where its KL budget came from (config or native default).
 
-## [1.0.0] - 2026-12-15
+## [1.0.0] - Unreleased (staged on `main`)
 
 ### Added
 - **Multi-Round Anytime E-Value Gating & Anti-MAD Frontier Curriculum (`PR-033`, `PR-034`, `PR-035`)**: Added Rust mixture-betting martingale e-value gating (`SequentialEProcess`, `paired_e_value`, `durer-cli evalue`), zero-`sorry` `formal_lean/DurerVerify/AnytimeEValue.lean` (`single_step_supermartingale`, `ville_markov_tail_bound`), Rust `curriculum.rs` enforcing the immutable `25%` human anchor floor (`ADR-0005`), execution-verified offline SQL/Python `AZR` (`deduction`/`abduction`/`induction`) synthesis in `durer/tasks/azr_synth.py`, and hybrid `z_score` / `anytime_evalue` gating in `durer loop` with `configs/loop_multiround_v06_0_6b.yaml`.
@@ -53,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CLI-Wired Ring-1 Witnessing & Live Lean Blocker (`PR-024`)**: Added `durer/loop/witness.py` (`Ring1AdapterAuditor`, `inspect_adapter_mech_audit`, `build_local_witness_provider`) signing `LeanParanoid` (`lean_witness_1`) and `MechEval` (`mech_witness_1`) Ed25519 attestations over verified adapters, plus `--lean-verify`, `--commitd-socket`, `--lean-witness-key`, and `--mech-witness-key` in `durer loop` (`tests/test_ring1_loop_wiring.py`).
 - **Sandboxed `code_pytest`, HTML5 Dashboard & Developer CLI (`PR-025`)**: Added AST-guarded isolated `-I` subprocess Python coding task (`durer/tasks/code_pytest.py` across 15 deterministic algorithmic families), self-contained single-file HTML5/SVG dashboard (`durer/loop/report.py` -> `durer report`), and `durer tasks` / `durer eval` / `durer init-task` (`tests/test_code_pytest_and_cli.py`).
 - **PyTorch `MuonOGD` & Stiefel `ManifoldLoRA` (`PR-026`)**: Added `ns5_polar_torch`, `MuonOGD`, and `build_manifold_optimizer` in `durer/train/manifold_torch.py` integrated into `durer/train/grpo.py` and `durer loop` via `optimizer_type` (`adam`, `muon_ogd`, `manifold_lora`) (`tests/test_manifold_torch.py`).
-- **PyTorch `CoDe-LoRA` & `EvoEdit` FP32 Side-Branch (`PR-027`)**: Added `codelora_merge_peft_adapters` and `EvoEditFP32SideBranch` in `durer/train/continual_torch.py` wired into `durer loop` via `continual.merge_mode: "codelora"` (`tests/test_continual_torch.py`).
+- **PyTorch `CoDe-LoRA` & `EvoEdit` FP32 Side-Branch (`PR-027`)**: Added `codelora_merge_peft_adapters` and `EvoEditFP32SideBranch` in `durer/train/continual_torch.py`; the CoDe-LoRA merge is wired into `durer loop` via `continual.merge_mode: "codelora"`, and the side branch is not called by the loop (`tests/test_continual_torch.py`).
 - **Cross-Task Retention Anchor Gate & Multi-Round Config (`PR-028`)**: Added cross-task `retention` evaluation gate and `configs/loop_multiround_v03_0_6b.yaml` (`text2sql` + `code_pytest` retention + `codelora`) to block forgetting regressions (`tests/test_retention_gate.py`).
 - **Live `Self-HPO` + `GSME` Co-Evolution & `round_lr_decay` (`PR-029`)**: Added `durer/loop/self_hpo.py` (`HarnessPatch`, `SelfHPOController`) wired before training (`h_step`) alongside geometric `round_lr_decay` (`tests/test_self_hpo.py`).
 - **White-Box PyTorch SVD & Contrastive Logit Auditor (`PR-030`)**: Added `durer/train/mech_audit_torch.py` (`audit_adapter_svd_concentration`, `audit_contrastive_logit_amplification`) integrated into `Ring1AdapterAuditor` (`tests/test_mech_audit_torch.py`).
@@ -131,8 +135,8 @@ First public **alpha** release. See the README "Project Status" section for what
 - `tests/test_spec_traceability.py::test_zero_external_ide_files_in_repo` now walks with `os.walk` pruning `.venv`, `.lake`, `runs`, `data`, `models`, and build artifacts so pip-installed `.agents/` inside `.venv` do not cause false positives.
 - `durer/adapters/edge_rail.py::create_edge_app` now returns `EdgeASGIApp` directly to avoid FastAPI future-annotation HTTP `422` validation mismatches.
 
-[Unreleased]: https://github.com/david-engelmann/durer/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/david-engelmann/durer/compare/v0.5.0...v1.0.0
+[Unreleased]: https://github.com/david-engelmann/durer/compare/v0.5.0...HEAD
+[1.0.0]: https://github.com/david-engelmann/durer/compare/v0.5.0...main
 [0.5.0]: https://github.com/david-engelmann/durer/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/david-engelmann/durer/compare/v0.1.2...v0.4.0
 [0.1.2]: https://github.com/david-engelmann/durer/compare/v0.1.1...v0.1.2

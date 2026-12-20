@@ -4,8 +4,6 @@ Describe the change and link any affected `REQ-*`, `CTR-*`, or `TST-*` identifie
 
 ## Checklist
 
-- [ ] `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings` pass
-- [ ] `cargo test --workspace` passes
-- [ ] `ruff check durer tests` and `ruff format --check durer tests` pass
-- [ ] `pytest -v` passes (including `test_spec_traceability.py` and `test_isolation_manifests.py`)
-- [ ] Zero external IDE files (`.agents/`, `.claude/`, `.opencode/`, `GEMINI.md`, `AGENTS.md`) added
+- [ ] `make launch-check` passes (Rust fmt, clippy and tests, `cargo deny`, ruff, pytest, the power calculator and a loop dry run)
+- [ ] New results come with their artifacts under `docs/fleet/artifacts/` and a section in `docs/fleet/TRAINING_RESULTS.md`
+- [ ] No external IDE or assistant files added (`.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `GROK.md`)

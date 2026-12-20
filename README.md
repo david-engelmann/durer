@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/durer-banner.jpg" alt="Durer — Four-Ring Isolated Recursive Self-Improvement Engine" width="100%"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/durer-banner.jpg" alt="Durer" width="100%"/>
 </p>
 
 <h1 align="center">Durer (<code>durer</code>)</h1>
@@ -16,20 +16,23 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"/></a>
 </p>
 
-Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apart from the checks that admit a new adapter and the signed commit that serves it (**Rings 0–1**).
+Durer trains a small open-weight model with reinforcement learning on one task that a program can grade. It keeps a new adapter only if the adapter wins a paired test against its parent, stays inside a drift budget, and keeps its skill on unrelated tasks. Then the next round trains on top of it. Training runs as untrusted code; the checks that admit an adapter and the signed commit that serves it run in separate, privileged processes ([the four rings](#four-ring-zero-trust-architecture)). The name comes from Albrecht Dürer.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/compounding-dev-accuracy-dark.png"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/compounding-dev-accuracy-light.png" alt="Dev accuracy of Qwen3-0.6B on text2sql after each promoted round: 43.2% for the base, then 53.6%, 57.3% and 58.0% on seed 0, and 54.9% then 57.7% on seed 1, against 60.8% for untrained Qwen3-1.7B and 67.4% for untrained Qwen3-8B." width="100%"/>
+</picture>
 
 ## Project Status
 
-`main` carries version `1.0.0`, which is not released yet. PyPI and crates.io have `0.5.0`.
-
-**What Durer does.** It trains a small open-weight model with RL on one task that a program can grade, then promotes the new adapter only if it wins a paired test against its parent, stays inside a drift budget, and keeps its skill on an unrelated task.
+`main` carries version `1.0.0`, which is not released yet. PyPI and crates.io have `0.5.0`, which predates the results below.
 
 **What has been shown:**
 
-- **Training compounds on `Qwen/Qwen3-0.6B`: three promoted rounds in a row on one seed, two on the other.** On executable SQLite `text2sql`, each round of the "hot" schedule trained on top of the previous adapter, and each was judged on its own fresh 1,750-row test slice. Seed 0 gained **+10.5, +3.8 and +1.8 points**; seed 1 gained +10.4, then +4.3 from its round-1 adapter. All six test reads improved (pooled `z = 16.5`). Added up, that is about **+16 and +15 points, from roughly 43% to 58%**. On dev the two final adapters score 58.0% and 57.7%, against 43.2% for the base and 67.4% for `Qwen3-8B`: three rounds close about 60% of the gap to a model 13 times larger ([results](docs/fleet/TRAINING_RESULTS.md#11-campaign-of-2026-12-18-the-x32-test-read-and-three-compounded-rounds-pr-077-pr-047)).
+- **Training compounds on `Qwen/Qwen3-0.6B`: three promoted rounds in a row on one seed, two on the other.** On executable SQLite `text2sql`, each round trained on top of the previous adapter and was judged on its own fresh 1,750-row test slice. Seed 0 gained **+10.5, +3.8 and +1.8 points**; seed 1 gained +10.4, then +4.3 from its round-1 adapter. All six test reads improved (pooled `z = 16.5`), and the promoted rounds' gains add up to **+16.1 and +14.7 points**. On dev the two final adapters score **58.0% and 57.7%**, against 43.2% for the base and 67.4% for `Qwen3-8B`, a model 13 times larger: on both seeds, training closed about 60% of that gap ([results](docs/fleet/TRAINING_RESULTS.md#11-campaign-of-2026-12-18-the-x32-test-read-and-three-compounded-rounds-pr-077-pr-047)).
 - **The model writes better SQL, not just the columns the dataset expects.** With extra or reordered columns forgiven, the same reads add up to +15.1 and +12.5 points.
-- **Drift stays small, under a Lean-checked cap.** Measured total-variation drift from the base peaked at `0.074`, against a cap of `0.205` that a Lean theorem derives from the per-round measurements (mean TV on 512 fixed anchor prompts). No adapter lost measurable `gsm8k` accuracy.
-- **The ×32 drift budget passed its test read**: +4.77 points on 3,500 fresh rows (`z = 11.05`, both seeds positive), so it replaced the old budget ([ADR-0011, Amendment 1](docs/specs/ADR/ADR-0011-per-round-drift-budget.md)).
+- **Drift stays small.** Mean total-variation (TV) drift from the base, on 512 fixed anchor prompts, peaked at `0.074`. The gate caps each round at `0.068` from its parent and the total at `0.205`, and a Lean theorem (`measured_three_round_cap`) shows that three rounds under the per-round cap stay under the total. No adapter lost measurable `gsm8k` accuracy.
+- **The ×32 drift budget passed its test read**: +4.77 points on 3,500 fresh rows (`z = 11.05`, both seeds positive), so it replaced the old budget ([ADR-0011, Amendment 1](docs/specs/ADR/ADR-0011-per-round-drift-budget.md)). The pre-registered rule then picked the **hot** schedule for compounding: `lr = 8e-5`, `kl_beta = 0.05`, 60 steps and a per-round KL budget of `0.430` nats, 128 times the original. At that budget drift is bounded by measured TV, not by KL.
 - The earlier published **+4.07 points** shrinks to **+0.62** once test rows that a question-ignoring query can pass, or whose reference answer is wrong, are removed. The old drift budget was what held training back.
 
 **What to know about those numbers:**
@@ -42,19 +45,21 @@ Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apar
 - **The held-out test pool is spent.** 2,330 rows that no run has read are reserved for one final end-to-end read of the launch candidate.
 - Only `Qwen3-0.6B` on `text2sql` has promoted adapters. The adapters and their receipts are not published yet.
 
+**Terms.** *Dev* rows pick checkpoints and can be read any number of times. *Test* rows decide a promotion and are read once, in single-use *slices*. *z* is the paired z-score of rows won against rows lost; the gate needs `z ≥ 2`. *TV* is the mean total-variation distance between next-token distributions on 512 fixed prompts. *Retention* re-runs `gsm8k` (500 problems) and a 27-problem code battery to catch lost skills.
+
 ### What works today, and what is only an interface
 
 | Capability | State |
 | :--- | :--- |
 | GRPO and `rft` training with a KL anchor; LoRA and TinyLoRA | Run on GPU |
 | DAPO and SFT objectives | Tested on CPU; no GPU result recorded |
-| Paired gate: `z >= 2`, exact McNemar, anytime-valid e-values, measured anchor KL, cross-task retention | Run on GPU |
-| Crash-safe loop with resume, AZR curriculum, `MuonOGD`, sleep consolidation, mechanistic audit | Run on GPU |
+| Paired gate: `z >= 2` (or an anytime-valid e-value), measured anchor KL, TV caps, cross-task retention; the exact McNemar `p` is recorded | Run on GPU |
+| Crash-safe loop with resume, AZR curriculum, `MuonOGD`, mechanistic audit | Run on GPU (the sleep-consolidation trigger was checked but never fired) |
 | Grader checks: question-blind probe, frozen eval digest, multi-database SQL grading | Run on GPU |
 | Experiment switches: frontier sampling, rescue, pass@k, voting, seed soups | Run on GPU; none beat the incumbent at the old drift budget ([results](docs/fleet/TRAINING_RESULTS.md#93-experiment-arms-dev-only-seeds-0-and-1-paired-against-round-1-of-the-control)). Rescue and voting are being retested at the new one. |
 | Per-round drift policy with a measured-TV cap, checked before any test row is read | Run on GPU (three compounded rounds) |
 | Teacher distillation (`8B` → `0.6B`, on an L4) | Run on GPU; 0.9 points behind the same budget without a teacher |
-| `Solution.lean` per promoted adapter | It proves that the adapter's **measured** numbers are under the gate's thresholds, not anything about the model's behavior. CI compiles the committed certificates of the 2026-12-15 adapters. The compounded rounds' certificates passed the static gate on Colab but were not compiled or committed. |
+| `Solution.lean` per promoted adapter | It proves that the adapter's **measured** numbers are under the gate's thresholds, not anything about the model's behavior. CI compiles all six committed certificates, from the runs of 2026-12-14 to 2026-12-17. The compounded rounds' certificates passed the static gate on Colab but were not compiled or committed. |
 | 15 Lean modules on Mathlib `v4.36.0`, no `sorry`, axioms audited, including the multi-round drift envelope | Checked in CI |
 | `durer-commitd`: dual-signature commits, Merkle ledger, signed adapter receipts | Tested; smoke-tested on Linux against a mock vLLM |
 | `durer-edge`: MCP and OpenAI-compatible proxy pinned to a committed adapter | Tested against mocks |
@@ -67,17 +72,18 @@ Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apar
 
 ## Four-Ring Zero-Trust Architecture
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/four-ring-architecture.png" alt="Durer Four-Ring Zero-Trust Architecture" width="100%"/>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/four-rings-dark.png"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/four-rings-light.png" alt="Durer's four rings: Ring 3 micro-harness, Ring 1 promotion gate and Lean checks, Ring 0 commit control plane, Ring 2 GPU trainer and vLLM, plus a read-only edge rail and the hard invariants." width="100%"/>
+</picture>
 
-For interactive Mermaid diagrams of the Ring-0 `durer-commitd` ↔ `vLLM` state machine, crash-resumable loop transitions, and `τ₀–τ₅` substrate routing, see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Mermaid diagrams of the rings, the transactional `durer-commitd` ↔ `vLLM` weight sync, the loop's stages and the weight-update timescales are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Ring | Component | Privileges & Isolation |
 | :--- | :--- | :--- |
 | **Ring 0** | `durer-commitd`, `durer-sandbox`, `Challenge.lean` | Immutable supervisor (`UID 10000`). Owns Ring-0 Ed25519 keys, RFC-6962 `BLAKE3` Merkle ledger, and transactional `vLLM` `/pause` → sync / rollback → `/resume` control. |
-| **Ring 1** | Statistical gate, Lean 4.36.0 envelope certs & `meta_eval` | Networkless (`UID 10010`), zero swap, read-only specs. Statistical promotion gate + `LeanParanoid` / `MechEval` witness signers. |
-| **Ring 2** | GPU trainer (`durer/train`, `verl` FSDP2) & `vLLM` runtime | `UID 10020/10021`. Cannot mutate live serving weights without a Ring-0 signed `.receipt.sig` or `durer-commitd` transactional sync. |
+| **Ring 1** | Statistical gate, retention and mechanistic audits, Lean 4.36.0 certificates (`Solution.lean`) | Networkless (`UID 10010`), zero swap, read-only specs. Statistical promotion gate + `LeanParanoid` / `MechEval` witness signers. |
+| **Ring 2** | PyTorch trainer (`durer/train`) & `vLLM` runtime; `verl` sync is wire format only | `UID 10020/10021`. Cannot mutate live serving weights without a Ring-0 signed `.receipt.sig` or `durer-commitd` transactional sync. |
 | **Ring 3** | Micro-harness (`GSME` / `Self-HPO`) | Networkless ephemeral sandbox (`UID 10030+`), Landlock ABI ≥4 + allowlist `seccomp-bpf` blocking `AF_UNIX`/`ptrace`/`bpf`/`io_uring` (or `kata-fc` Firecracker microVM in Kubernetes). |
 | **Edge** | `durer/adapters/` (MCP Streamable HTTP / OpenAI proxy) | Unprivileged consumer rail bound to `127.0.0.1` pinned to committed `weight_version`. |
 
@@ -94,37 +100,40 @@ cargo install durer-commitd durer-sandbox   # Ring-0 daemons
 pip install "pantograph @ git+https://github.com/lenianiva/PyPantograph@a098035e29f7910a627b8440145b51246ec38484"
 ```
 
-*(Note: Starting in `0.1.1`, the broken PyPI `[lean]` extra has been removed, Darwin `< 24` (`macOS 14`) automatically caps `torch < 2.15` via `platform_version` markers, and both PyPI and crates.io releases publish via zero-secret GitHub Actions OIDC Trusted Publishing.)*
+PyPI and crates.io carry `0.5.0`, which predates the results above (`text2sql_heldout`, the per-round drift policy and `durer package-adapter` are not in it). To reproduce them, install from source as in the Quickstart. On macOS 14 (Darwin `< 24`) the package caps `torch < 2.15`, because `2.15.0` crashes on MPS.
 
 ## Quickstart
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/closed-loop-pipeline.png" alt="Unattended Crash-Resumable Closed Loop (durer loop)" width="100%"/>
-</p>
+Every round of `durer loop` runs the same stages, and any failed check ends the round with the parent kept:
 
-### Closed-Loop & Training Quickstart
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/gated-round-dark.png"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/gated-round-light.png" alt="One gated round in eight stages: lock the splits, train in the untrusted ring, pick a checkpoint on dev, measure drift before any test row is read, read a fresh test slice for the paired gate, check retention, write a Lean certificate, and commit a signed receipt before the adapter becomes the next round's parent." width="100%"/>
+</picture>
 
 ```bash
-# 1. Local Apple Silicon / Linux Python 3.12 env (Darwin < 24 automatically caps torch < 2.15)
+# 1. A Python 3.12 environment from source (on macOS 14 this caps torch < 2.15)
 uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -e ".[dev,train,mlx]"
+uv pip install --python .venv/bin/python -e ".[dev,train]"
 
-# 2. Check statistical power before selecting test split size
+# 2. How many test rows does a gain of a few points need?
 .venv/bin/python -m durer.train.power --p0 0.60 --n 500
 
-# 3. Run unattended closed loop (offline dry-run, or real M3 Max smoke < 10 min)
+# 3. The loop end to end: a dry run offline, then a real smoke run (about 10 minutes on a laptop GPU)
 .venv/bin/durer loop --config configs/loop_smoke.yaml --dry-run
-.venv/bin/durer loop --config configs/loop_smoke.yaml [--resume]
+.venv/bin/durer loop --config configs/loop_smoke.yaml --resume
 
-# Or run individual stages explicitly:
-.venv/bin/python -m durer.train.eval_gsm8k --task gsm8k --model Qwen/Qwen3-0.6B --split dev --limit 200 --out runs/eval/base_dev
-.venv/bin/python -m durer.train.grpo --task gsm8k --model Qwen/Qwen3-0.6B --adapter-type tinylora --u 13 --kl-beta 0.1 --lr-decay cosine --out runs/grpo/run1
-.venv/bin/python -m durer.train.gate --task gsm8k --model Qwen/Qwen3-0.6B --base runs/eval/base_test/eval.jsonl --cand runs/eval/cand_test/eval.jsonl --adapter runs/grpo/run1/final
+# 4. The same stages run one at a time: base eval, training, candidate eval, then the paired gate
+.venv/bin/python -m durer.train.eval_gsm8k --task gsm8k --split test --limit 500 --out runs/eval/base_test
+.venv/bin/python -m durer.train.grpo --task gsm8k --adapter-type tinylora --u 13 --kl-beta 0.1 --lr-decay cosine --out runs/grpo/run1
+.venv/bin/python -m durer.train.eval_gsm8k --task gsm8k --split test --limit 500 --adapter-type tinylora --adapter runs/grpo/run1/final --out runs/eval/cand_test
+.venv/bin/python -m durer.train.gate --task gsm8k --adapter-type tinylora --base runs/eval/base_test/eval.jsonl --cand runs/eval/cand_test/eval.jsonl --adapter runs/grpo/run1/final
 
-# Or offload 3-seed GPU runs (`text2sql` / `gsm8k`) to Google Colab
-bash scripts/colab/run_job.sh loop-text2sql-rft-kl
-bash scripts/colab/run_job.sh loop-gsm8k
+# 5. The headline run, three compounded rounds on two seeds, on a Colab GPU
+CONFIG=configs/loop_text2sql_compound_hot.yaml bash scripts/colab/run_job.sh loop-compound
 ```
+
+Step 5 needs an NVIDIA GPU (the campaign used an L4) and takes several hours; [`docs/fleet/COLAB_RUNBOOK.md`](docs/fleet/COLAB_RUNBOOK.md) describes how the queues run unattended.
 
 ## Results So Far
 
@@ -133,6 +142,11 @@ Every number here is paired: the same rows are graded for the parent and the can
 ### 1. Compounding on `text2sql_heldout` (`Qwen/Qwen3-0.6B`, LoRA `r=8`, hot schedule, NVIDIA L4, 2026-12-18)
 
 Each round trains on top of the last promoted adapter and is judged on its own 1,750-row test slice, which no earlier run had read. Its drift is measured before the slice is read.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/paired-test-reads-dark.png"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/paired-test-reads-light.png" alt="Each of the six test reads as rows won against rows lost, with the gain and paired z: seed 0 rounds 1 to 3 at +10.5, +3.8 and +1.8 points; seed 1 at +10.4, +3.8 (vetoed by a retention false alarm) and +4.3. Pooled, 971 rows won and 367 lost." width="100%"/>
+</picture>
 
 | Seed | Round | Test (`parent -> cand`) | Δ | Wins / Losses | Paired `z` (`>= 2.0`) | Δ, extra columns forgiven | TV from base (`<= 0.205`) | Outcome |
 | :--- | :--- | ---: | ---: | :---: | ---: | ---: | ---: | :--- |
@@ -145,6 +159,11 @@ Each round trains on top of the last promoted adapter and is judged on its own 1
 
 On 2,000 dev rows the final adapters score `0.5795` and `0.5765`, against `0.432` for the base, `0.6075` for `Qwen3-1.7B` and `0.6735` for `Qwen3-8B`.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/drift-vs-cap-dark.png"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/drift-vs-cap-light.png" alt="Total-variation drift from the base after each round, on 512 fixed anchor prompts: seed 0 at 0.045, 0.065 and 0.074; seed 1 at 0.053, 0.058 and 0.060. Every round stays under the 0.068 per-round cap from its parent and far under the 0.205 total cap." width="100%"/>
+</picture>
+
 ### 2. The ×32 drift budget's test read (slice 6, 3,500 fresh rows, against the base)
 
 | Seed | Δ | Wins / Losses | Paired `z` | Δ, extra columns forgiven |
@@ -156,10 +175,6 @@ On 2,000 dev rows the final adapters score `0.5795` and `0.5765`, against `0.432
 The sections below are earlier runs, kept as a record.
 
 ### 3. Executable SQLite `text2sql` before the grader fix (3-Seed `RFT`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, `n = 1,000` per seed, NVIDIA L4 `bfloat16`)
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/text2sql-rft-results.png" alt="Executable SQLite text2sql 3-Seed Promoted RFT Results" width="100%"/>
-</p>
 
 These numbers predate the grader fix described under [Project Status](#project-status). On the 591 clean rows, the three seeds below gained `+1.18`, `+0.68` and `+0.00` points.
 
@@ -231,14 +246,15 @@ kubectl apply -k deploy/k8s/
 ## Documentation & Specifications
 
 - [`docs/ABI_V1.md`](docs/ABI_V1.md) — Frozen `v1.0` schemas (`durer-mech-eval-v1`, `durer-lean-paranoid-v1`, `durer-sparse-delta-bundle-v1`), UDS wire framing, safety budgets, and `durer._native` ABI policy.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Interactive Mermaid system diagrams (Four-Ring boundary, transactional `vLLM` sync sequence, `durer loop` state machine, and `τ₀–τ₅` substrate routing).
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, ground-truth audit, and the open PR queue (`PR-042` onward).
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Mermaid diagrams of the four-ring boundary, the transactional `vLLM` sync sequence and the `durer loop` stages, plus the table of weight-update timescales.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, ground-truth audit, and the open PR queue (`PR-043` onward).
 - [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Every GPU run in order: the compounding run and the ×32 test read (§11), the drift frontier and the `8B` teacher (§10), the corrected scores and experiment arms (§9), and the earlier `text2sql`, multi-round and GSM8K runs.
 - [`docs/specs/ADR/ADR-0011-per-round-drift-budget.md`](docs/specs/ADR/ADR-0011-per-round-drift-budget.md) — The per-round drift policy, the measured-TV cap and the ×32 budget (Amendment 1), with its outcome.
 - [`docs/fleet/COLAB_RUNBOOK.md`](docs/fleet/COLAB_RUNBOOK.md) — The unattended Colab queues, their order and their pre-registered decision rules.
 - [`docs/fleet/JEV_CALIBRATION.md`](docs/fleet/JEV_CALIBRATION.md) — The audit of the `text2sql` reference answers and the Jev calibration behind `text2sql_heldout`.
-- [`docs/fleet/LINUX_COLAB_SMOKE_LOG.md`](docs/fleet/LINUX_COLAB_SMOKE_LOG.md) — Prebuilt `v0.5.0` Linux `x86_64` Rust binary verification (`durer-commitd`, `durer-cli`) and `6.6.159+` container Landlock readout.
-- [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md) — Team task JSONL & verifier onboarding guide (`D1`).
+- [`docs/fleet/LINUX_COLAB_SMOKE_LOG.md`](docs/fleet/LINUX_COLAB_SMOKE_LOG.md) — Prebuilt `v0.5.0` Linux `x86_64` Rust binaries (`durer-commitd`, `durer-cli`) checked on a Colab host, with its Landlock readout.
+- [`docs/assets/`](docs/assets/README.md) — How the figures in this README are generated from the committed results.
+- [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md) — How to add your own task: JSONL data, a verifier, and test-set sizing.
 - [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `BDD-002`, and `ADR-0001` onward, enforcing single-direction `REQ -> CTR -> TST` traceability across tests.
 - [`SECURITY.md`](SECURITY.md) — Four-ring threat model and non-negotiable invariants.
 - [`CHANGELOG.md`](CHANGELOG.md) — Release history.

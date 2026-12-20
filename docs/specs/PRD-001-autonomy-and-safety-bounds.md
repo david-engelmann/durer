@@ -12,7 +12,7 @@ Durer (`durer`) is a standalone, vendor-neutral recursive self-improvement (RSI)
 
 <!-- REQ:REQ-001 -->
 ### REQ-001: Permissive Apache-2.0 Open-Weight Stack
-All foundation policy, critic, and theorem-prover checkpoints registered in `durer.arch_registry` MUST carry the permissive `Apache-2.0` license (`Qwen/Qwen3-8B`, `Qwen/Qwen3.8-27B`, `google/gemma-4-31B-it`, `Goedel-LM/Goedel-Prover-V2-8B`, `Goedel-LM/Goedel-Prover-V2-32B`) with vision towers unmounted during text/code RSI loops.
+All foundation policy, critic, and theorem-prover checkpoints registered in `durer.arch_registry` MUST carry the permissive `Apache-2.0` license (`Qwen/Qwen3-0.6B`, `Qwen/Qwen3-1.7B`, `Qwen/Qwen3-8B`, `Qwen/Qwen3.8-27B`, `google/gemma-4-31B-it`, `Goedel-LM/Goedel-Prover-V2-8B`, `Goedel-LM/Goedel-Prover-V2-32B`) with vision towers unmounted during text/code RSI loops.
 
 <!-- REQ:REQ-002 -->
 ### REQ-002: Four-Ring Zero-Trust Privilege Separation
@@ -20,7 +20,7 @@ Execution MUST be partitioned into four concentric privilege rings (`Ring 0` imm
 
 <!-- REQ:REQ-003 -->
 ### REQ-003: Zero External IDE Coupling
-Durer MUST operate independently of any IDE or CLI coding assistant and MUST NOT contain or read `.agents/`, `.claude/`, `.opencode/`, `GEMINI.md`, or `AGENTS.md` in its runtime image or control plane.
+Durer MUST operate independently of any IDE or CLI coding assistant and MUST NOT contain or read `.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, or `GROK.md` in its runtime image or control plane.
 
 <!-- REQ:REQ-004 -->
 ### REQ-004: Immutable Anchor Data Floor & Empirical Routing Constraints

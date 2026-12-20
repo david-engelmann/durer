@@ -1,22 +1,28 @@
 # Colab runbook: compounding run and experiment arms
 
-For the agent that runs the GPU work on Colab. Four queues have been built; the results of the first three are in [`TRAINING_RESULTS.md`](TRAINING_RESULTS.md) §9 to §11. Run the steps in order, and stop where a step says to stop.
+How Durer's GPU work runs on Colab: unattended queues of jobs, each with decision rules written down before it ran. Whoever runs a queue, a person or an agent, follows the same rules. Four queues have been built; the results of the first three are in [`TRAINING_RESULTS.md`](TRAINING_RESULTS.md) §9 to §11. Run the steps in order, and stop where a step says to stop.
 
 ## Rules
 
-1. Use Colab on the owner's personal Google account. Never use the `gcloud` CLI and never start paid cloud resources.
-2. Do not commit, push, tag or publish anything, including to the Hugging Face Hub. Results go to Drive.
-3. Do not create `.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md` or `AGENTS.md` in the repo.
-4. Do not change a config after seeing its results. The files in `configs/experiments/` are the pre-registration. A new idea gets a new file and a new `run_id`.
-5. Iterate on dev only. A test slice is read once, through `loop-compound` or `confirm`. Never edit or delete `test_slices.json`. Since 2026-12-19 every slice of `text2sql_heldout` has been read; the 2,330 rows left are sealed as a final exam (ROADMAP PR-079), and no queue reads them.
-6. Report failures and negative results as they are. They go in the results document too.
-7. No live Jev (TypeSafe) calls. Nothing here needs an API key: the reference audit is a file in the repo.
+1. Results go to Drive. A queue never commits, pushes or publishes anything (the Hugging Face Hub included), never uses the `gcloud` CLI and never starts paid cloud resources.
+2. Do not change a config after seeing its results. The files in `configs/experiments/` are the pre-registration. A new idea gets a new file and a new `run_id`.
+3. Iterate on dev only. A test slice is read once, through `loop-compound` or `confirm`. Never edit or delete `test_slices.json`. Since 2026-12-19 every slice of `text2sql_heldout` has been read; the 2,330 rows left are sealed as a final exam (ROADMAP PR-079), and no queue reads them.
+4. Report failures and negative results as they are. They go in the results document too.
+5. No live Jev (TypeSafe) calls. Nothing here needs an API key: the reference audit is a file in the repo.
+
+**Terms.** An *arm* is one experimental config in `configs/experiments/`, compared on dev against the *control*, the incumbent recipe. A *soup* averages the adapters of several seeds. *Rescue* trains on the reference answer for prompts where every sampled attempt failed. *Voting* samples several queries and keeps the answer most of them return. A *slice* is a block of test rows that can be read once.
 
 ## Short version: one unattended run
 
 [`scripts/colab/durer_campaign.ipynb`](../../scripts/colab/durer_campaign.ipynb) runs the current queue by itself. Each queue below says what it runs.
 
-1. The owner uploads `durer-colab.tar.gz` and `durer_campaign.ipynb` to the top of My Drive, replacing any older copy.
+1. Build the bundle from a checkout (it includes uncommitted work, never `.env.local` or archives), then upload it and `scripts/colab/durer_campaign.ipynb` to the top of My Drive, replacing any older copy:
+
+   ```bash
+   git ls-files -co --exclude-standard | grep -v '\.DS_Store$' | grep -v '\.zip$' \
+     | COPYFILE_DISABLE=1 tar --no-xattrs -czf runs/durer-colab.tar.gz -T -
+   ```
+
 2. Open the notebook in Colab on an L4 and choose **Run all**. Allow access to Drive.
 3. Wait for `PREFLIGHT_OK`. Then leave it alone and keep the tab open.
 4. After a disconnect, choose **Run all** again. Finished steps are skipped.
@@ -74,10 +80,10 @@ The rest of this document explains each step, for reading the results or running
 
 Use an L4 for everything except `teacher` and `ladder_8b`, which need an A100 (40 GB).
 
-1. The owner uploads `runs/durer-colab.tar.gz` to `MyDrive/`. It holds uncommitted work, so the GitHub tarball is not a substitute.
+1. Build `runs/durer-colab.tar.gz` as in the short version and upload it to `MyDrive/`. It holds uncommitted work, so the GitHub tarball is not a substitute.
 2. In a notebook:
 
-```bash
+```python
 from google.colab import drive; drive.mount('/content/drive')
 !mkdir -p /content/durer && tar -xzf /content/drive/MyDrive/durer-colab.tar.gz -C /content/durer
 %cd /content/durer
@@ -85,12 +91,14 @@ from google.colab import drive; drive.mount('/content/drive')
 
 Results are written to `/content/drive/MyDrive/durer-runs`. Every job resumes after a disconnect: run the same command again. The first job in each session builds the Rust extension, which takes a few minutes.
 
+> Steps 1 to 7 are the first queue (`campaign`, ran 2026-12-17), kept as the record of what ran and why. Its results are in [`TRAINING_RESULTS.md`](TRAINING_RESULTS.md) §9.
+
 ## Step 1: checks that need no GPU
 
 | Command | What to do with the result |
 | :--- | :--- |
-| `bash scripts/colab/run_job.sh rescore-vacuous` | Re-scores the published `+4.07 pts` runs. Save the output. For each run, report every block. 302 of those 1,000 test rows could be passed by a query that ignores the question, and 108 more have a wrong reference answer, so the corrected gain may be larger, smaller or not significant. `clean_rows_strict` is the corrected number. If the gain is there but not in `clean_rows_besides_columns`, the model learned which columns the dataset shows, not better SQL: say so. |
-| `bash scripts/colab/run_job.sh lean-multiround` | Type-checks `MultiRoundEnvelope.lean` for the first time. If it fails, fix the proof without weakening the theorem statements and without `sorry`, `axiom` or `native_decide`. Likely trouble spots: imports, `push_cast` in `sum_range_le`, the final `linarith`. |
+| `bash scripts/colab/run_job.sh rescore-vacuous` | Re-scores the published `+4.07 pts` runs. Save the output. For each run, report every block. 301 of those 1,000 test rows could be passed by a query that ignores the question, and 108 more have a wrong reference answer, so the corrected gain may be larger, smaller or not significant. `clean_rows_strict` is the corrected number. If the gain is there but not in `clean_rows_besides_columns`, the model learned which columns the dataset shows, not better SQL: say so. |
+| `bash scripts/colab/run_job.sh lean-multiround` | Type-checks `MultiRoundEnvelope.lean` (done 2026-12-17 and 2026-12-19; CI now builds it). If it fails, fix the proof without weakening the theorem statements and without `sorry`, `axiom` or `native_decide`. Likely trouble spots: imports, `push_cast` in `sum_range_le`, the final `linarith`. |
 
 If the rescore finds no runs, the old results are no longer on Drive. Say so and continue.
 
@@ -182,7 +190,7 @@ NAME=vote8-vs-8b SLICE=8 bash scripts/colab/run_job.sh confirm \
   --arm-adapters <best seed 0> <best seed 1> --arm-vote-n 8 --batch-size 32 --arm-batch-size 16
 ```
 
-`beats_control` is the verdict: pooled `z >= 2` and a positive difference in every pair. An arm whose KL is over `0.003362` does not get a test read.
+`beats_control` is the verdict: pooled `z >= 2` and a positive difference in every pair. An arm over its own KL budget (`gate.kl_budget` in its config) does not get a test read; `confirm` does not check this, so check it before the read.
 
 ## Step 7: size ladder
 

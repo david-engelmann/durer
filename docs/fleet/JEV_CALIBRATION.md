@@ -1,5 +1,7 @@
 # Jev calibration on `text2sql` (PR-053)
 
+Jev is TypeSafe's hosted judgment model: it answers typed questions (yes/no, a choice among options, a score) about text a program supplies, with calibrated probabilities. Durer never lets it decide a promotion; this page measures where it helps.
+
 Measured on 2026-12-17 with `jev-1.16.0`. Questions are in [`durer/tasks/jev_rubric.py`](../../durer/tasks/jev_rubric.py). Only public dataset rows and SQL written by `Qwen3-0.6B` were sent.
 
 ## What we decided
@@ -29,7 +31,7 @@ Two samples were read by hand, about 48 and 22 rejected rows. Below 0.2 (8% of r
 
 The result is frozen in `durer/tasks/text2sql_reference_audit.json.gz`, its digest is part of the eval cone, and loading the task needs no API key. Because the audit never saw a model's output, it cannot favor a candidate over its baseline.
 
-**Effect on the published `+4.07 pts`:** of those 1,000 test rows, 302 can be passed without reading the question and another 108 have a rejected reference. That leaves 590. `run_job.sh rescore-vacuous` reports the result on them.
+**Effect on the published `+4.07 pts`:** of those 1,000 test rows, 301 can be passed without reading the question and another 108 have a rejected reference. That leaves 591. `run_job.sh rescore-vacuous` reports the result on them ([`TRAINING_RESULTS.md` §9.1](TRAINING_RESULTS.md#91-corrected-scores-for-the-published-runs)).
 
 ## Finding 2: a fifth of "errors" are about columns
 

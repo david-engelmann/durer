@@ -7,7 +7,7 @@ primary source. The roadmap items are **PR-071 – PR-076** in
 
 ## 1. Goal
 
-Durer stays what it is: gated, proof-carrying RL that makes small open-weight models much better at one task. This
+Durer stays what it is: gated RL, with signed receipts and Lean-checked thresholds, that makes small open-weight models much better at one task. This
 survey exists so Durer **speaks the formats and protocols Ray/Anyscale users already use**, and so users can **drop the
 big open tools into Durer's loop as optional backends**:
 
@@ -22,7 +22,7 @@ The gate, certificate and receipt flow is the same whichever backend does the wo
 
 | Component | Version / status | Integration point for Durer |
 | :--- | :--- | :--- |
-| Ray | `2.61.0` (2026-12-05); a PyTorch Foundation project since 2025-10. **Token auth is on by default** (`RAY_AUTH_MODE=token`). Pins vLLM `0.34.0`. | Treat the cluster token as a secret, never as identity for Ring 0. |
+| Ray | `2.61.0` (2026-12-05); a PyTorch Foundation project since 2025-10. **Token auth is on by default** (`RAY_AUTH_MODE=token`). Pins vLLM `0.34.0`. | Treat the cluster token as a secret, never as identity for Ring 0 (the privileged commit daemon, `durer-commitd`). |
 | Ray Train (V2 default) | `TorchTrainer`, `ray.train.report`, `UserCallback.after_report`, **`ValidationConfig(fn=...)` (alpha)**, which runs async validation on each reported checkpoint | Could host Durer's paired gate as the validation fn. Not on the roadmap yet. |
 | Ray Data LLM | `ray.data.llm.build_processor` with `vLLMEngineProcessorConfig` (LoRA via `dynamic_lora_loading_path`, per-row `model`), plus `HttpRequestProcessorConfig` | Baseline-vs-candidate paired eval at large `n`; Jev questions as an HTTP stage |
 | Ray Serve LLM | `LLMConfig` + `lora_config` (`dynamic_lora_loading_path`, `max_num_adapters_per_replica`); requests use `model="<base>:<adapter>"`; adapters are pulled from `s3://`, `gs://` or `abfss://` (no local paths) into a per-replica LRU. `LLMServer` accepts a `model_downloader` (`LoraModelLoader`, an **internal class**). | PR-075 publishes adapters in the layout this loader expects. A loader that checks the receipt before loading is possible later. Whether vLLM `LoRAResolver` plugins fire behind Ray's ingress is *unverified*. |

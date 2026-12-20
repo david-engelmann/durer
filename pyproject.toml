@@ -5,13 +5,16 @@ build-backend = "maturin"
 [project]
 name = "durer"
 version = "1.0.0"
-description = "Proof-carrying, four-ring isolated recursive self-improvement engine for open-weight models"
+description = "Gated RL that makes small open-weight models better at one gradable task, with paired statistical promotion and signed adapter receipts"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "David Engelmann" }]
 keywords = [
+    "reinforcement-learning",
+    "lora",
+    "text-to-sql",
     "recursive-self-improvement",
     "formal-verification",
     "lean4",
@@ -21,7 +24,7 @@ keywords = [
     "vllm",
 ]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",

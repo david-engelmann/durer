@@ -2,15 +2,24 @@
 
 Observed runs on `Qwen/Qwen3-0.6B`, `Qwen/Qwen3-1.7B` and `Qwen/Qwen3-8B`, from 2026-12-11 to 2026-12-19, on an Apple M3 Max (`MPS`, `bfloat16`) and Google Colab (`NVIDIA L4` and `A100`, `CUDA 13.0`, `bfloat16`). Sections are in the order the runs happened; the newest is [§11](#11-campaign-of-2026-12-18-the-x32-test-read-and-three-compounded-rounds-pr-077-pr-047). Sections 1–8 predate the `text2sql` grader fix of 2026-12-17 ([§9.1](#91-corrected-scores-for-the-published-runs)); their `text2sql` gains are much smaller on clean rows.
 
+**Terms used below.**
+
+- *Dev* rows choose checkpoints and can be read many times. *Test* rows decide a promotion; since §9 each test read uses a fresh, single-use *slice*.
+- *Paired*: the parent and the candidate answer the same rows. *Wins / losses* count rows that only the candidate, or only the parent, got right. *z* is the paired z-score; the gate needs `z ≥ 2`.
+- *Anchor KL* and *TV* measure drift: the mean KL divergence and total-variation distance between next-token distributions on fixed anchor prompts (32 before §9, 512 after).
+- *Retention* re-runs unrelated tasks (`gsm8k`, `code_pytest`) and vetoes an adapter that loses on them.
+- *Arm*: one experimental config, compared on dev against the *control* (the incumbent recipe). A *soup* averages adapters from several seeds. *Rescue* trains on the reference answer for prompts where every sampled attempt failed.
+- *Schedules* (§10–11): `x32` multiplies the original drift budget by 32; *hot* also raises the learning rate (`8e-5`) and the per-round KL budget (`0.430` nats).
+
 ---
 
-## 1. Evaluation Set & Protocol
+## 1. GSM8K protocol (sections 2–5)
 
 - **Dataset**: `openai/gsm8k` (`main`, `split="test"`).
 - **Split & Anchor Isolation**: `exclude_tail=32` removes the last 32 test items (`1287..1318`) as a fixed KL anchor set. Evaluations sample `n = 500` items deterministically with `--limit 500 --seed 0` over the remaining `1,287` examples (`0..1286`).
 - **Why `n = 500` instead of `1,287`**: A 16-item timing probe of `Qwen/Qwen3-1.7B` on Apple M3 Max (`--batch-size 16`) took `93.926 s` (`68.75%`, `30.1 tok/s`), projecting `> 129 min` (`> 40 min` threshold) for the full test split. Both models and all checkpoints use the exact same 500 paired item IDs.
 - **Prompting & Extraction**: Greedy decoding (`do_sample=False`, `enable_thinking=False`, `max_new_tokens=384`), stripping any `</think>` prefix, reading the normalized number after `####` (or last numeric match fallback) via [`durer/train/gsm8k.py`](../../durer/train/gsm8k.py).
-- **Paired-Gate Hardware Consistency**: Because greedy decoding diverges slightly across backends (`58.80%` on M3 Max MPS vs `60.20%` on NVIDIA L4 CUDA for the identical `Qwen/Qwen3-0.6B` weights), [`durer/train/gate.py`](../../durer/train/gate.py) always pairs baseline and candidate runs on the same device and dtype (NVIDIA L4 `CUDA`, `torch.bfloat16`).
+- **Paired-Gate Hardware Consistency**: Because greedy decoding diverges slightly across backends (`58.80%` on M3 Max MPS vs `60.20%` on NVIDIA L4 CUDA for the identical `Qwen/Qwen3-0.6B` weights), the protocol always pairs baseline and candidate runs on the same device and dtype (NVIDIA L4 `CUDA`, `torch.bfloat16`). [`durer/train/gate.py`](../../durer/train/gate.py) does not check this itself.
 
 ---
 
@@ -176,7 +185,7 @@ Run `tinylora-kl01-cos` was trained and evaluated entirely on Google Colab (`NVI
    - a larger `u`, or untied per-layer `v`;
    - more steps, sizing `--steps` to the wall cap so the cosine schedule completes;
    - `Qwen/Qwen3-1.7B` as the policy.
-4. **Minor tooling note:** running `python -m durer.train.select_checkpoint` prints a harmless `runpy` RuntimeWarning, because `durer/train/__init__.py` also imports that module. The `--shell` output was consumed by `eval` in `run_job.sh`, which is why no `SEL_STEP=` line appeared in the Colab log. The choice is recorded in `selection.json` (resolved in P0-02).
+4. **Minor tooling note:** running `python -m durer.train.select_checkpoint` prints a harmless `runpy` RuntimeWarning, because `durer/train/__init__.py` also imports that module. The `--shell` output was consumed by `eval` in `run_job.sh`, which is why no `SEL_STEP=` line appeared in the Colab log. The choice is recorded in `selection.json`.
 
 ---
 
@@ -184,7 +193,7 @@ Run `tinylora-kl01-cos` was trained and evaluated entirely on Google Colab (`NVI
 
 > **Corrected 2026-12-17 (section 9.1):** most of this gain came from test rows that a query ignoring the question can pass. On the 591 clean rows the three seeds gained `+1.18`, `+0.68` and `+0.00` points (mean `+0.62`).
 
-Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `CUDA 13.0`, `torch 2.14.1+cu130`, `torch.bfloat16`) via `bash scripts/colab/run_job.sh loop-text2sql-rft-kl` ([`configs/loop_text2sql_rft_0_6b_kl.yaml`](../../configs/loop_text2sql_rft_0_6b_kl.yaml), commit `cf1b35e`), persisting small gate/certificate summaries under [`docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/`](artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/multiseed_summary.json).
+Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `CUDA 13.0`, `torch 2.14.1+cu130`, `torch.bfloat16`) via `bash scripts/colab/run_job.sh loop-text2sql-rft-kl` ([`configs/loop_text2sql_rft_0_6b_kl.yaml`](../../configs/loop_text2sql_rft_0_6b_kl.yaml), commit `11f3c08`), persisting small gate/certificate summaries under [`docs/fleet/artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/`](artifacts/d1_rft_kl_v2_qwen3_0_6b_text2sql_lora_r8/multiseed_summary.json).
 
 ### 6.1 Configuration & Calibration Rationale
 
@@ -209,7 +218,7 @@ Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `CUDA 13.0`, `torch 2.14.1+
 
 ## 7. PR-028: Multi-Round `MuonOGD` + `code_pytest` Retention GPU Run (`Qwen/Qwen3-0.6B`, A100)
 
-Executed cleanly from scratch on Google Colab Pro+ (`NVIDIA A100-SXM4-40GB`, `Driver 580.82.07`, `CUDA 13.0`, `torch 2.14.1+cu130`, `durer 0.5.0` prebuilt `manylinux2014` `durer._native` wheel, commit `503a089`) via `bash scripts/colab/run_job.sh loop-v03-multiround` ([`configs/loop_multiround_v03_0_6b.yaml`](../../configs/loop_multiround_v03_0_6b.yaml)), total wall time `1769.31 s`. Archived summaries live under [`docs/fleet/artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/`](artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/loop_summary.json).
+Executed cleanly from scratch on Google Colab Pro+ (`NVIDIA A100-SXM4-40GB`, `Driver 580.82.07`, `CUDA 13.0`, `torch 2.14.1+cu130`, `durer 0.5.0` prebuilt `manylinux2014` `durer._native` wheel, commit `289fda6`) via `bash scripts/colab/run_job.sh loop-v03-multiround` ([`configs/loop_multiround_v03_0_6b.yaml`](../../configs/loop_multiround_v03_0_6b.yaml)), total wall time `1769.31 s`. Archived summaries live under [`docs/fleet/artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/`](artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/loop_summary.json).
 
 | Round | Active Base | Effective LR | `dev` (`n=200`) | `test` (`n=1000`) | Δ Test | Wins / Losses | `z` (`>= 2.0`) | McNemar `p` | Gate Anchor KL (`<= 0.003362`) | `code_pytest` Retention (`n=40`) | Outcome |
 | :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | ---: | ---: | :--- | :--- |
@@ -225,7 +234,7 @@ Key observations:
 
 ## 8. `v1.0.0` Full-Pipeline 3-Round Colab L4 Run (`loop-v10-full`, `Qwen/Qwen3-0.6B`)
 
-Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `Driver 580.82.07`, `CUDA 13.0`, `torch 2.14.1+cu130`, compiled `durer 1.0.0` `durer._native`, commit `45b5321`) via `bash scripts/colab/run_job.sh loop-v10-full` ([`configs/loop_v10_full_0_6b.yaml`](../../configs/loop_v10_full_0_6b.yaml)), total loop wall time `2374.51 s`. Archived telemetry and `round_01/Solution.lean` live under [`docs/fleet/artifacts/v10_full_qwen3_0_6b_text2sql_3round/`](artifacts/v10_full_qwen3_0_6b_text2sql_3round/loop_summary.json).
+Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `Driver 580.82.07`, `CUDA 13.0`, `torch 2.14.1+cu130`, compiled `durer 1.0.0` `durer._native`, commit `2c031e7`) via `bash scripts/colab/run_job.sh loop-v10-full` ([`configs/loop_v10_full_0_6b.yaml`](../../configs/loop_v10_full_0_6b.yaml)), total loop wall time `2374.51 s`. Archived telemetry and `round_01/Solution.lean` live under [`docs/fleet/artifacts/v10_full_qwen3_0_6b_text2sql_3round/`](artifacts/v10_full_qwen3_0_6b_text2sql_3round/loop_summary.json).
 
 | Round | Active Base | Effective LR | `dev` (`n=200`) | `test` (`n=1000`) | Δ Test | Wins / Losses | `z` / `e_value` (`since_promotion`) | Anchor KL | Retention / `mech_safety` / `spec` / `sleep` | Outcome |
 | :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :--- | :--- |

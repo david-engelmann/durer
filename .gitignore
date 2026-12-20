@@ -45,3 +45,6 @@ runs/
 
 .env
 .env.local
+# OS files and downloaded result archives at the repo root
+.DS_Store
+/*.zip

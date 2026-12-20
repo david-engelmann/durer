@@ -1,10 +1,10 @@
 # Colab Linux x86_64 Rust Control-Plane Smoke (`v0.5.0`)
 
-Executed on Google Colab Pro+ (`NVIDIA A100-SXM4-40GB`) on 2026-12-15 (`main` `503a089`) using the prebuilt `v0.5.0` release tarball (`durer-ring0-x86_64-unknown-linux-gnu.tar.gz`) and prebuilt PyPI `manylinux2014` `durer-0.5.0` wheel (`durer._native` verified with `durer: 0.5.0 native blake3: 811d283f6240`).
+Executed on Google Colab Pro+ (`NVIDIA A100-SXM4-40GB`) on 2026-12-15 (`main` `289fda6`) using the prebuilt `v0.5.0` release tarball (`durer-ring0-x86_64-unknown-linux-gnu.tar.gz`) and prebuilt PyPI `manylinux2014` `durer-0.5.0` wheel (`durer._native` verified with `durer: 0.5.0 native blake3: 811d283f6240`).
 
 ## Environment
 
-- **Kernel**: `Linux a4a54c79daf5 6.6.159+ #1 SMP Thu Oct 22 03:07:54 UTC 2026 x86_64 GNU/Linux`
+- **Kernel**: `Linux <host> 6.6.159+ #1 SMP Thu Oct 22 03:07:54 UTC 2026 x86_64 GNU/Linux`
 - **Binaries verified (`24M` total)**: `durer-cli`, `durer-commitd`, `durer-edge`, `durer-sandbox`
 
 ## Summary of Checks
