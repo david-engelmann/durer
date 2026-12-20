@@ -1,6 +1,6 @@
 # Colab runbook: compounding run and experiment arms
 
-For the agent that runs the GPU work on Colab. The first campaign ran on 2026-12-17 ([`TRAINING_RESULTS.md`](TRAINING_RESULTS.md) §9). Run the steps in order, and stop where a step says to stop.
+For the agent that runs the GPU work on Colab. Four queues have been built; the results of the first three are in [`TRAINING_RESULTS.md`](TRAINING_RESULTS.md) §9 to §11. Run the steps in order, and stop where a step says to stop.
 
 ## Rules
 
@@ -8,20 +8,20 @@ For the agent that runs the GPU work on Colab. The first campaign ran on 2026-12
 2. Do not commit, push, tag or publish anything, including to the Hugging Face Hub. Results go to Drive.
 3. Do not create `.agents/`, `.claude/`, `.opencode/`, `.pi/`, `GEMINI.md` or `AGENTS.md` in the repo.
 4. Do not change a config after seeing its results. The files in `configs/experiments/` are the pre-registration. A new idea gets a new file and a new `run_id`.
-5. Iterate on dev only. A test slice is read once, through `loop-compound` or `confirm`. If a job says a slice was already used, pick an unused slice. Never edit or delete `test_slices.json`.
+5. Iterate on dev only. A test slice is read once, through `loop-compound` or `confirm`. Never edit or delete `test_slices.json`. Since 2026-12-19 every slice of `text2sql_heldout` has been read; the 2,330 rows left are sealed as a final exam (ROADMAP PR-079), and no queue reads them.
 6. Report failures and negative results as they are. They go in the results document too.
 7. No live Jev (TypeSafe) calls. Nothing here needs an API key: the reference audit is a file in the repo.
 
 ## Short version: one unattended run
 
-[`scripts/colab/durer_campaign.ipynb`](../../scripts/colab/durer_campaign.ipynb) does steps 1 to 5 and most of step 7 by itself.
+[`scripts/colab/durer_campaign.ipynb`](../../scripts/colab/durer_campaign.ipynb) runs the current queue by itself. Each queue below says what it runs.
 
 1. The owner uploads `durer-colab.tar.gz` and `durer_campaign.ipynb` to the top of My Drive, replacing any older copy.
 2. Open the notebook in Colab on an L4 and choose **Run all**. Allow access to Drive.
 3. Wait for `PREFLIGHT_OK`. Then leave it alone and keep the tab open.
 4. After a disconnect, choose **Run all** again. Finished steps are skipped.
 
-Progress is in `durer-runs/campaign/STATUS.txt`, with one log per step next to it. A failed step does not stop the others. To retry one, choose **Run all** again. To repeat a finished step, delete its `.done` file. The run never reads a test slice outside `loop-compound`, so step 6 (choose the winners, then `confirm`) is left for whoever reads the results. `teacher` and `ladder_8b` are skipped on an L4; run the notebook again on an A100 to add them.
+Progress is in `durer-runs/<queue>/STATUS.txt`, with one log per step next to it. A failed step does not stop the others. To retry one, choose **Run all** again. To repeat a finished step, delete its `.done` file. A queue reads test rows only where its section says so. The first queue (`campaign`) skips `teacher` and `ladder_8b` on an L4; run them on an A100.
 
 ### Fourth queue: scale to 1.7B and break saturation (current notebook)
 
@@ -164,6 +164,8 @@ CONTROL=<seed run>/round_01/cand_dev/eval.jsonl ARM=<durer-runs>/eval-dev/soup-p
 Then voting. Run `eval-dev` with `VOTE_N=8` and `ADAPTER=<folder>` for the seed 0 control and the seed 0 `pass_at_k` adapter, under different `NAME`s. Compare them with each other and with `eval-dev/qwen3-8b`. The headline question is whether **0.6B with 8-way voting matches Qwen3-8B greedy**. Report `tokens_per_row` for both.
 
 ## Step 6: combine, then one test read
+
+This step is from the first campaign. Slices 6 to 9 have since been read (slice 6 by the ×32 confirm; the rows of 7 to 9 as slices 14 to 19), so it cannot run again until PR-079 provides new test rows.
 
 1. If two or more training arms advance, add `configs/experiments/combo.yaml` with all their settings and run it with `EXP=combo`.
 2. Slices 6, 7, 8 and 9 are the only ones available. Spend them on the strongest candidates by dev gain: the combination or best arm, the best soup, and the voting claim.

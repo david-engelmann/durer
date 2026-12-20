@@ -28,7 +28,7 @@ Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apar
 
 - **Training compounds on `Qwen/Qwen3-0.6B`: three promoted rounds in a row on one seed, two on the other.** On executable SQLite `text2sql`, each round of the "hot" schedule trained on top of the previous adapter, and each was judged on its own fresh 1,750-row test slice. Seed 0 gained **+10.5, +3.8 and +1.8 points**; seed 1 gained +10.4, then +4.3 from its round-1 adapter. All six test reads improved (pooled `z = 16.5`). Added up, that is about **+16 and +15 points, from roughly 43% to 58%**. On dev the two final adapters score 57.9% and 57.7%, against 43.2% for the base and 67.4% for `Qwen3-8B`: three rounds close about 60% of the gap to a model 13 times larger ([results](docs/fleet/TRAINING_RESULTS.md#11-campaign-of-2026-12-18-the-x32-test-read-and-three-compounded-rounds-pr-077-pr-047)).
 - **The model writes better SQL, not just the columns the dataset expects.** With extra or reordered columns forgiven, the same reads add up to +15.1 and +12.5 points.
-- **The drift stays small and proven.** Measured total-variation drift from the base never passed `0.074`, against a cap of `0.205` that a Lean theorem guarantees from per-round measurements. No adapter lost measurable `gsm8k` accuracy.
+- **Drift stays small, under a proven cap.** Measured total-variation drift from the base never passed `0.074`, against a cap of `0.205` that a Lean theorem guarantees from per-round measurements. No adapter lost measurable `gsm8k` accuracy.
 - **The ×32 drift budget passed its test read**: +4.77 points on 3,500 fresh rows (`z = 11.0`, both seeds positive), so it replaced the old budget ([ADR-0011, Amendment 1](docs/specs/ADR/ADR-0011-per-round-drift-budget.md)).
 - The earlier published **+4.07 points** shrinks to **+0.62** once test rows that a question-ignoring query can pass, or whose reference answer is wrong, are removed. The old drift budget was what held training back.
 
@@ -51,10 +51,11 @@ Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apar
 | Paired gate: `z >= 2`, exact McNemar, anytime-valid e-values, measured anchor KL, cross-task retention | Run on GPU |
 | Crash-safe loop with resume, AZR curriculum, `MuonOGD`, sleep consolidation, mechanistic audit | Run on GPU |
 | Grader checks: question-blind probe, frozen eval digest, multi-database SQL grading | Run on GPU |
-| Experiment switches: frontier sampling, rescue, pass@k, voting, seed soups | Run on GPU; none beat the incumbent ([results](docs/fleet/TRAINING_RESULTS.md)) |
+| Experiment switches: frontier sampling, rescue, pass@k, voting, seed soups | Run on GPU; none beat the incumbent at the old drift budget ([results](docs/fleet/TRAINING_RESULTS.md#93-experiment-arms-dev-only-seeds-0-and-1-paired-against-round-1-of-the-control)). Rescue and voting are being retested at the new one. |
+| Per-round drift policy with a measured-TV cap, checked before any test row is read | Run on GPU (three compounded rounds) |
 | Teacher distillation (`8B` → `0.6B`, on an L4) | Run on GPU; 0.9 points behind the same budget without a teacher |
 | `Solution.lean` per promoted adapter, checked in CI | Works. It proves that the adapter's **measured** numbers are under the gate's thresholds. It does not prove anything about the model's behavior. |
-| 14 Lean modules on Mathlib `v4.36.0`, no `sorry` | Checked in CI |
+| 15 Lean modules on Mathlib `v4.36.0`, no `sorry`, axioms audited, including the multi-round drift envelope | Checked in CI |
 | `durer-commitd`: dual-signature commits, Merkle ledger, signed adapter receipts | Tested; smoke-tested on Linux against a mock vLLM |
 | `durer-edge`: MCP and OpenAI-compatible proxy pinned to a committed adapter | Tested against mocks |
 | Replay on the `nanoda` and `lean4lean` kernels | Interface only: Durer verifies signed reports from them, but CI runs neither kernel |
@@ -127,13 +128,40 @@ bash scripts/colab/run_job.sh loop-gsm8k
 
 ## Results So Far
 
+Every number here is paired: the same rows are graded for the parent and the candidate, and Δ is the difference in accuracy, in points. Full tables and methods are in [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md).
+
+### 1. Compounding on `text2sql_heldout` (`Qwen/Qwen3-0.6B`, LoRA `r=8`, hot schedule, NVIDIA L4, 2026-12-18)
+
+Each round trains on top of the last promoted adapter and is judged on its own 1,750-row test slice, which no earlier run had read. Its drift is measured before the slice is read.
+
+| Seed | Round | Test (`parent -> cand`) | Δ | Wins / Losses | Paired `z` (`>= 2.0`) | Δ, extra columns forgiven | TV from base (`<= 0.205`) | Outcome |
+| :--- | :--- | ---: | ---: | :---: | ---: | ---: | ---: | :--- |
+| `seed_0` | 1 | `0.430 -> 0.535` | **`+10.46`** | `241 / 58` | `10.94` | `+9.77` | `0.045` | **promoted** |
+| `seed_0` | 2 | `0.536 -> 0.574` | **`+3.83`** | `131 / 64` | `4.83` | `+3.83` | `0.065` | **promoted** |
+| `seed_0` | 3 | `0.561 -> 0.579` | **`+1.77`** | `97 / 66` | `2.43` | `+1.54` | `0.074` | **promoted** |
+| `seed_1` | 1 | `0.424 -> 0.528` | **`+10.40`** | `257 / 75` | `10.29` | `+8.40` | `0.053` | **promoted** |
+| `seed_1` | 2 | `0.554 -> 0.592` | `+3.77` | `122 / 56` | `4.98` | `+3.83` | `0.058` | vetoed by a retention false alarm, since fixed |
+| `seed_1` | 3 | `0.527 -> 0.570` | **`+4.29`** | `123 / 48` | `5.79` | `+4.06` | `0.060` | **promoted** (trained from round 1) |
+
+On 2,000 dev rows the final adapters score `0.5795` and `0.5765`, against `0.432` for the base, `0.6075` for `Qwen3-1.7B` and `0.6735` for `Qwen3-8B`.
+
+### 2. The ×32 drift budget's test read (slice 6, 3,500 fresh rows, against the base)
+
+| Seed | Δ | Wins / Losses | Paired `z` | Δ, extra columns forgiven |
+| :--- | ---: | :---: | ---: | ---: |
+| `seed_0` | `+4.51` | `202 / 44` | `10.22` | `+4.09` |
+| `seed_1` | `+5.03` | `249 / 73` | `9.95` | `+3.86` |
+| **Pooled** | **`+4.77`** | **`451 / 117`** | **`11.05`** | |
+
+The sections below are earlier runs, kept as a record.
+
+### 3. Executable SQLite `text2sql` before the grader fix (3-Seed `RFT`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, `n = 1,000` per seed, NVIDIA L4 `bfloat16`)
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/text2sql-rft-results.png" alt="Executable SQLite text2sql 3-Seed Promoted RFT Results" width="100%"/>
 </p>
 
-These `text2sql` numbers are from before the grader fix described under [Project Status](#project-status). On the 591 clean rows, the three seeds below gained `+1.18`, `+0.68` and `+0.00` points.
-
-### 1. Executable SQLite `text2sql` (3-Seed `RFT`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, `n = 1,000` per seed, NVIDIA L4 `bfloat16`)
+These numbers predate the grader fix described under [Project Status](#project-status). On the 591 clean rows, the three seeds below gained `+1.18`, `+0.68` and `+0.00` points.
 
 | Seed | Step | Test (`base -> cand`) | Δ vs Base | Wins / Losses | Paired `z` (`>= 2.0`) | Anchor KL (`<= 0.003362`) | `Solution.lean` Static Gate | Promote |
 | :--- | :--- | ---: | ---: | :---: | ---: | ---: | :--- | :--- |
@@ -142,14 +170,14 @@ These `text2sql` numbers are from before the grader fix described under [Project
 | `seed_2` | `step_0012` | `0.536 -> 0.578` | `+4.20 pts` | `46 / 4` | `6.04` (`p=4.46e-10`) | `0.002626` (PASS) | `true` (`safe` + negative canary) | **`true`** |
 | **Multi-Seed** | — | `0.536 -> 0.5767` | **`+4.07 pts`** | **`135 / 13`** | **Stouffer `10.21` / Pooled `10.03`** | **`all_kl_pass: true`** | All 3 checked in `lean.yml` | **`true`** |
 
-### 2. Multi-Round `MuonOGD` + Cross-Task Retention (`PR-028`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, NVIDIA A100 `bfloat16`)
+### 4. Multi-Round `MuonOGD` + Cross-Task Retention (`PR-028`, `Qwen/Qwen3-0.6B`, LoRA `r=8`, NVIDIA A100 `bfloat16`)
 
 | Round | Active Base | Effective LR | `test` (`base -> cand`) | Δ vs Base | Wins / Losses | `z` (`>= 2.0`) | Gate Anchor KL (`<= 0.003362`) | `code_pytest` Retention (`n=40`) | Outcome |
 | :--- | :--- | ---: | ---: | ---: | :---: | ---: | ---: | :--- | :--- |
 | **1** | `Qwen/Qwen3-0.6B` (`step_0004`) | `3.0e-5` | `0.539 -> 0.572` | **`+3.30 pts`** | `39 / 6` | **`4.98`** (`p=5.42e-7`) | `0.001614` (PASS) | `0.325 -> 0.325` (`Δ=0.0`, PASS) | **`true`** (`round_01/Solution.lean` in CI) |
 | **2** | `round_01/train/step_0004` | `1.05e-5` | `0.572 -> 0.578` | `+0.60 pts` | `11 / 5` | `1.50` (`p=0.210`) | `0.002465` (PASS) | Blocked prior to merge | **`false`** (`z < 2.0`; Round 1 kept) |
 
-### 3. Earlier GSM8K TinyLoRA Baselines (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
+### 5. Earlier GSM8K TinyLoRA Baselines (`openai/gsm8k`, `n = 500`, `seed = 0`, NVIDIA L4 `bfloat16`)
 
 | Checkpoint | Accuracy | Δ vs Base | Anchor KL (`<= 0.003362`) | Gate (`promote`) | Notes |
 | :--- | ---: | ---: | ---: | :--- | :--- |
@@ -160,9 +188,7 @@ These `text2sql` numbers are from before the grader fix described under [Project
 | `Qwen/Qwen3-0.6B` + `tinylora-kl01-cos-final` (26 B) | **60.00%** | `-0.20 pts` | `0.001311` (PASS) | `false` (`z=-0.152`) | PR-020: step 47 at 150-min cap |
 | `Qwen/Qwen3-1.7B` (base) | **75.20%** | — | — | — | Colab L4 baseline (`300.6 s`) |
 
-Full metrics, reward trajectories, and methodology are in [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md).
-
-### Local Development & Verification
+## Local Development & Verification
 
 ```bash
 # Rust Ring-0 & control-plane workspace (includes 1,000 fault-injected sync cycles & confinement tests)
@@ -207,8 +233,10 @@ kubectl apply -k deploy/k8s/
 - [`docs/ABI_V1.md`](docs/ABI_V1.md) — Frozen `v1.0` schemas (`durer-mech-eval-v1`, `durer-lean-paranoid-v1`, `durer-sparse-delta-bundle-v1`), UDS wire framing, safety budgets, and `durer._native` ABI policy.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Interactive Mermaid system diagrams (Four-Ring boundary, transactional `vLLM` sync sequence, `durer loop` state machine, and `τ₀–τ₅` substrate routing).
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Milestone status, ground-truth audit, and the open PR queue (`PR-042` onward).
-- [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Promoted 3-seed `text2sql` RFT results, `PR-028` A100 multi-round `MuonOGD` + retention run, and GSM8K TinyLoRA baselines.
-- [`docs/fleet/COLAB_RUNBOOK.md`](docs/fleet/COLAB_RUNBOOK.md) — How to run the compounding run and the experiment arms on Colab.
+- [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) — Every GPU run in order: the compounding run and the ×32 test read (§11), the drift frontier and the `8B` teacher (§10), the corrected scores and experiment arms (§9), and the earlier `text2sql`, multi-round and GSM8K runs.
+- [`docs/specs/ADR/ADR-0011-per-round-drift-budget.md`](docs/specs/ADR/ADR-0011-per-round-drift-budget.md) — The per-round drift policy, the measured-TV cap and the ×32 budget (Amendment 1), with its outcome.
+- [`docs/fleet/COLAB_RUNBOOK.md`](docs/fleet/COLAB_RUNBOOK.md) — The unattended Colab queues, their order and their pre-registered decision rules.
+- [`docs/fleet/JEV_CALIBRATION.md`](docs/fleet/JEV_CALIBRATION.md) — The audit of the `text2sql` reference answers and the Jev calibration behind `text2sql_heldout`.
 - [`docs/fleet/LINUX_COLAB_SMOKE_LOG.md`](docs/fleet/LINUX_COLAB_SMOKE_LOG.md) — Prebuilt `v0.5.0` Linux `x86_64` Rust binary verification (`durer-commitd`, `durer-cli`) and `6.6.159+` container Landlock readout.
 - [`docs/fleet/TASK_ONBOARDING.md`](docs/fleet/TASK_ONBOARDING.md) — Team task JSONL & verifier onboarding guide (`D1`).
 - [`docs/specs/`](docs/specs/README.md) — Machine-parseable `PRD-001`, `SDD-001`, `TSD-001`, `TSD-002`, `BDD-001`, `BDD-002`, and `ADR-0001` onward, enforcing single-direction `REQ -> CTR -> TST` traceability across tests.

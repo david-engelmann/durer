@@ -56,6 +56,6 @@ The promotion gate holds each candidate's mean anchor KL under `0.003362` nats. 
 
 **Outcome (2026-12-19, [`TRAINING_RESULTS.md`](../../fleet/TRAINING_RESULTS.md) §11).**
 - `pick-schedule` chose `drift_hot` (`lr = 8e-5`, `kl_beta = 0.05`, 60 steps, KL budget `0.430336`): `+6.58` dev points over x32 (`z = 10.17`), retention passed, TV `0.0525` from the base.
-- Three rounds at that schedule compounded on both seeds. All six fresh test slices improved (pooled `z = 16.5`); the paired deltas add up to `+16.1` and `+14.7` points.
-- The measured-TV cap never bound: the largest round moved `0.053`, and the largest total drift from the base was `0.074` against `0.205`. KL from the base reached `0.47` nats, so the Pinsker envelope could not have certified this run, while the measured-chain theorem (type-checked on Colab on 2026-12-18) does.
+- Three rounds at that schedule compounded: seed 0 promoted all three, seed 1 rounds 1 and 3. All six fresh test slices improved (pooled `z = 16.5`); the promoted rounds' paired deltas add up to `+16.1` and `+14.7` points.
+- The measured-TV cap never bound: the largest round moved `0.053`, and the largest total drift from the base was `0.074` against `0.205`. KL from the base reached `0.47` nats, so the Pinsker envelope could not have certified this run, while the measured-chain theorem (type-checked on Colab in the same campaign, and in CI) does.
 - One round was vetoed by retention on 3 of 27 code problems, a `1/8` chance event under no loss. The retention test is now exact (point 4 amended: one-sided exact sign test at level `0.05`, still only for losses over 5 points).

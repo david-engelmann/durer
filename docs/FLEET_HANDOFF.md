@@ -1,11 +1,11 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-17T00:00:00Z"
+updated_utc: "2026-12-20T00:00:00Z"
 repo: "https://github.com/david-engelmann/durer"
 local_path: "/Users/david/personal/rsi-tinker"
 default_branch: main
 git_object_format: sha256
-current_phase: "Road to Launch (re-baselined 2026-12-17): PR-001..PR-041 merged on main; PR-003 and PR-042..PR-076 open, see docs/ROADMAP.md"
+current_phase: "Road to Launch (re-baselined 2026-12-20): PR-001..PR-041 on main; compounding shown on Qwen3-0.6B (PR-047); PR-003 and the open items of PR-043..PR-080 in docs/ROADMAP.md"
 completed_prs:
   - PR-001
   - PR-002
@@ -50,10 +50,9 @@ completed_prs:
 remaining_ops_prs:
   - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh; Colab L4 host is kernel 6.6.159+ without vllm)
 open_roadmap_prs:
-  - "PR-042..PR-049 Track L (launch truth; start with PR-042 truthful README, then PR-043 tag v1.0.0)"
-  - "PR-050..PR-052 Track H (reward-hacking defense)"
-  - "PR-053 Jev client + calibration (optional `jev` feature)"
-  - "PR-054..PR-070 experiments (Tier 1: PR-054..PR-059)"
+  - "PR-043..PR-049 Track L (PR-042 done; PR-047 met on one seed; next PR-079, then PR-043 tag v1.0.0 and PR-044 adapters)"
+  - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
+  - "PR-054..PR-070 and PR-078b..PR-080 experiments (PR-053, PR-077 and PR-078 done; see Suggested Sequencing)"
   - "PR-071..PR-076 Ray/Anyscale compatibility backends"
 ci_status: "green on main"
 published_versions:
@@ -135,7 +134,7 @@ python3 -m build --no-isolation --outdir /tmp/durer-dist && rm -rf /tmp/durer-di
 
 ## 5. Training on this Mac / Google Colab Offload Policy
 
-- **Next Colab campaign**: follow [`fleet/COLAB_RUNBOOK.md`](fleet/COLAB_RUNBOOK.md) (compounding run, experiment arms, test-slice rules). Current state: [`fleet/HANDOFF_2026-12-17.md`](fleet/HANDOFF_2026-12-17.md).
+- **Next Colab campaign**: follow [`fleet/COLAB_RUNBOOK.md`](fleet/COLAB_RUNBOOK.md) (the current queue, its decision rules, and the test-row rules). Current state: [`fleet/HANDOFF_2026-12-17.md`](fleet/HANDOFF_2026-12-17.md).
 - **Offload Heavy GPU Work**: Do NOT run heavy model training or 500-item evaluations on the local Mac laptop without explicit user permission. Offload heavy training/evals to **Google Colab** on the user's personal Google account using `scripts/colab/run_job.sh` (fetch the repo via tarball `https://github.com/david-engelmann/durer/archive/refs/heads/main.tar.gz`, NOT `git clone`, due to SHA-256 Git format).
 - **No Paid Cloud**: Never run jobs against a local `gcloud` CLI config or spin up paid cloud resources.
 - **macOS 14 MPS Guard**: `pyproject.toml` automatically caps `torch<2.15` on Darwin Kernel 22/23 via `platform_version` markers (`2.7.1..2.14.1` pass MPS bfloat16 forward+backward; `2.15.0` crashes on macOS 14.6). `scripts/devenv/constraints-macos14.txt` remains as a fallback.

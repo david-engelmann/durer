@@ -1,6 +1,6 @@
-# Durer Real-Model Training & Evaluation Results (`text2sql` RFT & GSM8K)
+# Durer Real-Model Training & Evaluation Results (`text2sql`, GSM8K, `code_pytest`)
 
-Observed runs on `Qwen/Qwen3-0.6B` and `Qwen/Qwen3-1.7B` (`openai/gsm8k`, `main`), executed 2026-12-11 across Apple M3 Max (`MPS`, `bfloat16`) and Google Colab (`NVIDIA L4`, `CUDA 13.0`, `bfloat16`).
+Observed runs on `Qwen/Qwen3-0.6B`, `Qwen/Qwen3-1.7B` and `Qwen/Qwen3-8B`, from 2026-12-11 to 2026-12-19, on an Apple M3 Max (`MPS`, `bfloat16`) and Google Colab (`NVIDIA L4` and `A100`, `CUDA 13.0`, `bfloat16`). Sections are in the order the runs happened; the newest is [§11](#11-campaign-of-2026-12-18-the-x32-test-read-and-three-compounded-rounds-pr-077-pr-047). Sections 1–8 predate the `text2sql` grader fix of 2026-12-17 ([§9.1](#91-corrected-scores-for-the-published-runs)); their `text2sql` gains are much smaller on clean rows.
 
 ---
 
@@ -217,6 +217,7 @@ Executed cleanly from scratch on Google Colab Pro+ (`NVIDIA A100-SXM4-40GB`, `Dr
 | **2** | `round_01/train/step_0004` (`step_0004` selected) | `1.05e-5` (`0.35x` decay) | `0.620 -> 0.630` | `0.572 -> 0.578` | `+0.60 pts` | `11 / 5` | `1.50` (`< 2.0`) | `0.210` | `0.002465` (`PASS`) | Not run (blocked by `z` gate) | **`promoted: false`** (`rejected_by_gate`; `round_01/train/step_0004` preserved) |
 
 Key observations:
+
 1. **Round 1 promoted cleanly under `MuonOGD` + `rft`**: `+3.30 pts` on held-out `text2sql` (`z = 4.98`, `anchor_kl = 0.001614 <= 0.003362`) with zero regression on `code_pytest` (`0.325 -> 0.325`, within the `0.05` max-drop ceiling) and a valid rational certificate [`round_01/Solution.lean`](artifacts/v03_multiround_qwen3_0_6b_text2sql_muon_codelora/round_01/Solution.lean).
 2. **Round 2 gate blocked underpowered noise as designed**: With `round_lr_decay = 0.35` (`lr = 1.05e-5`), Round 2 reached `+1.0 pt` on `dev` (`0.620 -> 0.630`) and `+0.60 pts` on `test` (`0.572 -> 0.578`, `11` vs `5`, `z = 1.50`), falling below `z >= 2.0`, so `CoDe-LoRA` merge did not trigger and the gate preserved the Round 1 adapter intact.
 
@@ -233,6 +234,7 @@ Executed on Google Colab Pro+ (`NVIDIA L4 High-RAM`, `Driver 580.82.07`, `CUDA 1
 | **3** | `round_01/train/step_0004` (`step_0002`) | `9.075e-6` (`0.55^2`) | `0.590 -> 0.585` | Skipped (`dev` not improved) | — | — | — | `0.002339` (`train` anchor KL) | `azr_curriculum` (`64` synthetic / `3936` human, `98.4%` human floor) | **`promoted: false`** (`skipped_test_dev_not_improved`) |
 
 Key observations:
+
 1. **End-to-End Pillar Coverage on Real GPU Weights**: Every newly wired stage in [`durer/loop/runner.py`](../../durer/loop/runner.py) — `azr_curriculum`, `MuonOGD`, `hybrid` e-value gating, `code_pytest` cross-task retention, `mech_safety_audit` (SVD + Fisher-Rao `IGS`), `Solution.lean` certificate generation, `spec_governor`, and `sleep_consolidation` (`ADR-0005`) — executed cleanly in a single unattended `durer loop` invocation.
 2. **Verified Sequential E-Value Anti-Piggybacking**: Although Round 1 produced a cumulative sequential e-value of `7.27e7`, resetting `since_promotion_pairs` on promotion ensured Round 2's small `11 / 7` delta (`e = 1.03`, `z = 0.94`) was rejected cleanly instead of falsely riding Round 1's e-value.
 
@@ -358,12 +360,14 @@ Each arm is the control recipe with a larger per-round KL budget and a schedule 
 PR-077's pre-registered rule is to adopt the largest budget whose retention loss is not significant. By that rule the per-round budget becomes `drift_x32`'s `0.107584` nats, with its schedule. This is Amendment 1 to [`ADR-0011`](../specs/ADR/ADR-0011-per-round-drift-budget.md). It takes effect only if the one test read on slice 6 confirms the gain.
 
 At this budget Pinsker no longer keeps a single round under the `0.205` total-variation cap (`√(0.107584/2) = 0.232`). So the formal bound now rests on measured TV instead of KL:
+
 - `gate.per_round_tv_cap` caps each round's mean TV from its parent;
 - the cap is checked before the round reads its test slice;
 - `MultiRoundEnvelope.total_tv_le_measured_chain` bounds total drift by the triangle inequality alone.
 
 The compounding rerun uses three rounds at `0.068` each, so its total stays under `0.205`. Measured TV has run far below Pinsker (KL `0.0018` gave TV `0.0063`), so the cap is expected to bind rarely. `campaign-push` measures ×32's TV directly.
 
+---
 
 ## 11. Campaign of 2026-12-18: the x32 Test Read and Three Compounded Rounds (PR-077, PR-047)
 
@@ -391,7 +395,7 @@ Mean total variation from the base on the gate's 512 anchors:
 | `drift_x64` s1 | `0.113` | `0.0349` | `0.24` |
 | `drift_hot` s1 | `0.250` | `0.0525` | `0.35` |
 
-Measured TV runs 7 to 8 times below Pinsker, so a TV cap lets training move far more than a KL cap with the same guarantee.
+Measured TV runs 6 to 8 times below the Pinsker bound, so a TV cap lets training move far more than a KL cap with the same guarantee.
 
 ### 11.3 Further along the frontier (dev, 2,000 rows, seeds 0 and 1, base `0.432`)
 
