@@ -25,7 +25,7 @@ Progress is in `durer-runs/<queue>/STATUS.txt`, with one log per step next to it
 
 ### Fourth queue: scale to 1.7B and break saturation (current notebook)
 
-The notebook runs `run_job.sh campaign-scale` ([`scripts/colab/campaign_scale.sh`](../../scripts/colab/campaign_scale.sh)). It needs the third campaign's folders on Drive (the hot compounding run, `exp_ladder_1_7b_x32`, `retention/base`). It reads **no test rows**: the held-out pool is spent. Roughly 9 hours on an L4 (an estimate). Progress: `durer-runs/campaign-scale/STATUS.txt`. Most important first, so a queue cut short keeps what matters:
+The notebook runs `run_job.sh campaign-scale` ([`scripts/colab/campaign_scale.sh`](../../scripts/colab/campaign_scale.sh)). It needs the third campaign's folders on Drive (the hot compounding run, `exp_ladder_1_7b_x32`, `retention/base`). It reads **no test rows**: the held-out pool is spent. Roughly 9 to 12 hours on an L4 (an estimate; the third queue's 9-hour estimate ran 12.5 hours). Progress: `durer-runs/campaign-scale/STATUS.txt`. Most important first, so a queue cut short keeps what matters:
 
 1. **8-vote** dev eval of the three-round adapter (seed 0; single sample `0.5795`): `eval-dev/compound_hot-s0-vote8`.
 2. **`1.7B` at the hot schedule** (`ladder_1_7b_hot`): the `1.7B` retention base, the arm, its comparison with `exp_ladder_1_7b_x32` (`comparison.json`) and with its start (`vs_start_s*.json`), retention against the `1.7B` base, and TV.
@@ -39,7 +39,7 @@ Decision rules, fixed before the run:
 
 ### Third queue: confirm and push (ran 2026-12-18)
 
-The notebook ran `run_job.sh campaign-push` ([`scripts/colab/campaign_push.sh`](../../scripts/colab/campaign_push.sh)). It needs the first two campaigns' folders on Drive and takes roughly 9 hours on an L4 (an estimate). Progress: `durer-runs/campaign-push/STATUS.txt`. In order:
+The notebook ran `run_job.sh campaign-push` ([`scripts/colab/campaign_push.sh`](../../scripts/colab/campaign_push.sh)). It needs the first two campaigns' folders on Drive and took 12.5 hours on an L4. Progress: `durer-runs/campaign-push/STATUS.txt`. In order:
 
 1. **Test read:** slice 6 (rows 21,000–24,500), for `drift_x32` against the base model (`loop/confirm/drift_x32/confirm.json`).
 2. **Dev only:**

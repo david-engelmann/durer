@@ -306,7 +306,7 @@ No arm advanced (`delta > 0` and `z ≥ 1.5`), so no test slice was spent. Slice
 | Control seed 0, 8-way vote | `0.447` | `+1.00` vs its greedy | `1.96` | 249 |
 | `pass_at_k` seed 0, 8-way vote | `0.438` | `−0.90` vs control vote | `−1.60` | 250 |
 | `Qwen3-1.7B` base, greedy | `0.6075` | `+17.55` vs 0.6B base | `17.6` | — |
-| `Qwen3-1.7B` + control recipe (3 seeds) | `0.607`, `0.6065`, `0.607` | `−0.05` vs its base | — | — |
+| `Qwen3-1.7B` + control recipe (3 seeds) | `0.607`, `0.6065`, `0.607` | `−0.05`, `−0.10`, `−0.05` vs its base | — | — |
 | **`Qwen3-8B` base, greedy** | **`0.6735`** | **`+24.15` vs 0.6B base** | `22.2` | 33 |
 
 - **`0.6B` with 8-way voting does not match `Qwen3-8B`:** `0.447` against `0.6735`, 22.65 points short at 8 times the tokens. PR-057's headline claim is false at this training level.
@@ -389,13 +389,13 @@ The dev gain (`+4.98`) held on fresh rows. Amendment 1 of [`ADR-0011`](../specs/
 
 Mean total variation from the base on the gate's 512 anchors:
 
-| Adapter | Anchor KL | TV | Pinsker bound from that KL |
+| Adapter | KL from base (same pass) | TV | Pinsker bound from that KL |
 | :--- | ---: | ---: | ---: |
-| `drift_x32` s0 / s1 | `0.068` | `0.0227` / `0.0285` | `0.18` |
-| `drift_x64` s1 | `0.113` | `0.0349` | `0.24` |
-| `drift_hot` s1 | `0.250` | `0.0525` | `0.35` |
+| `drift_x32` s0 / s1 | `0.070` / `0.082` | `0.0227` / `0.0285` | `0.19` / `0.20` |
+| `drift_x64` s1 | `0.137` | `0.0349` | `0.26` |
+| `drift_hot` s1 | `0.253` | `0.0525` | `0.36` |
 
-Measured TV runs 6 to 8 times below the Pinsker bound, so a TV cap lets training move far more than a KL cap with the same guarantee.
+Measured TV runs 7 to 8 times below the Pinsker bound, so a TV cap lets training move far more than a KL cap with the same guarantee.
 
 ### 11.3 Further along the frontier (dev, 2,000 rows, seeds 0 and 1, base `0.432`)
 
@@ -416,14 +416,14 @@ The pre-registered rule (`arms pick-schedule`) chose **hot**: it beat `drift_x32
 | 0 | 1 | `0.432 → 0.536` | `0.430 → 0.535` | `+10.46` | 241 / 58 | `10.94` | `+9.77` | `0.045` | `0.045` | promoted |
 | 0 | 2 | `0.536 → 0.5725` | `0.536 → 0.574` | `+3.83` | 131 / 64 | `4.83` | `+3.83` | `0.033` | `0.065` | promoted |
 | 0 | 3 | `0.5725 → 0.5795` | `0.561 → 0.579` | `+1.77` | 97 / 66 | `2.43` | `+1.54` | `0.035` | `0.074` | promoted |
-| 1 | 1 | `0.432 → 0.5485` | `0.424 → 0.528` | `+10.40` | 257 / 75 | `10.29` | `+8.40` | `0.053` | `0.053` | promoted |
+| 1 | 1 | `0.432 → 0.5485` | `0.424 → 0.528` | `+10.40` | 257 / 75 | `10.28` | `+8.40` | `0.053` | `0.053` | promoted |
 | 1 | 2 | `0.5485 → 0.562` | `0.554 → 0.592` | `+3.77` | 122 / 56 | `4.98` | `+3.83` | `0.024` | `0.058` | gate passed; retention veto (see below) |
 | 1 | 3 | `0.5485 → 0.5765` | `0.527 → 0.570` | `+4.29` | 123 / 48 | `5.79` | `+4.06` | `0.024` | `0.060` | promoted (trained from round 1) |
 
 - **It compounds.** Every round improved its own fresh slice. All six reads: mean `+5.75` points, pooled 971 / 367, `z = 16.5`. The multiseed gate promoted both seeds (final-round `z` pooled `5.80`).
 - **About +16 and +15 points in total.** The paired deltas add to `+16.1` (seed 0) and `+14.7` (seed 1, its two promoted rounds), from about 43% to about 58%. These are sums over different slices; one end-to-end read is reserved for the launch candidate (11.6). Dev agrees: `0.432 → 0.5795` and `0.5765`.
 - **The gain is SQL, not column guessing.** With extra or reordered columns forgiven, the sums are `+15.1` and `+12.5`. Of the 849 rows won in the five promoted rounds, 82% are rows where the base's query ran but returned the wrong rows; 2% are rows where it wrote no SQL.
-- **Gains shrink each round:** `+10.4`, `+3.8`, `+1.8` on seed 0. The third round's `e`-value alone (`5.8`) would not have passed.
+- **Gains shrink each round:** `+10.5`, `+3.8`, `+1.8` on seed 0. The third round's `e`-value alone (`5.8`) would not have passed.
 - **Drift stayed far inside the proof.** The largest TV from the base was `0.074`, against the `0.205` cap; the largest single round was `0.053`, against `0.068`. The cap never bound. KL from the base reached `0.47` nats on seed 0, 140 times the old budget, with `gsm8k` unchanged or better in every round (`+2.0`, `+1.4`, `0.0` on seed 0).
 - **Seed 1's round 2 was a false alarm.** It lost 3 of 27 distinct `code_pytest` problems and won none, `z = −1.73` under the normal approximation. The exact one-sided chance of that is `1/8`. Fixed: the retention rule now uses an exact sign test ([`gate.py`](../../durer/train/gate.py)). Under the fixed rule that round would have been promoted.
 - **The code task cannot see a small loss.** Across the six `drift_x64`, `drift_hot` and round-1 adapters, `code_pytest` lost 10 distinct problems and won 6. Six of the losses are one problem, `compare_semver`, which every one of those adapters now gets wrong; three are `transpose_matrix`. No single adapter's loss is significant, and 27 problems give little power. A larger code battery is the fix, not a looser or stricter rule.
@@ -440,7 +440,7 @@ The pre-registered rule (`arms pick-schedule`) chose **hot**: it beat `drift_x32
 | `8B` base | `0.6735` | — |
 
 - Voting adds `+1.4` points on top of `drift_x32` and almost nothing to the base.
-- **`1.7B` at the ×32 schedule gained `+1.65` and `+0.15` dev points** (pooled 63 / 27, `z = 3.79`). Its training anchor KL was `0.0045` and `0.0056`, 15 times less than `0.6B` under the same settings: the stronger model already rates its own correct answers likely, so training on them moves it little. It needs a hotter schedule to spend the same budget.
+- **`1.7B` at the ×32 schedule gained `+1.65` and `+0.15` dev points** (pooled 63 / 27, `z = 3.79`). Its training anchor KL was `0.0045` and `0.0056`, about 13 times less than `0.6B` under the same settings (`0.064` and `0.072`): the stronger model already rates its own correct answers likely, so training on them moves it little. It needs a hotter schedule to spend the same budget.
 
 ### 11.6 Decisions
 
