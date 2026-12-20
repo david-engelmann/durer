@@ -48,7 +48,6 @@ from durer.train.gate import (
 from durer.train.grpo import run_grpo
 from durer.train.kl import measure_adapter_anchor_kl
 from durer.train.mech_audit_torch import audit_adapter_svd_concentration
-from durer.train.merge import gain_retention, round_interference
 from durer.train.multiseed import combine_multiseed_decisions
 from durer.train.select_checkpoint import final_info, select_checkpoint
 from durer.train.splits import (
@@ -846,6 +845,9 @@ def run_loop(
 
         # Round interference (PR-067): does this round's update undo its parent's?
         if per_round_drift and active_adapter_path is not None and round_idx > 1 and not dry_run:
+            # Imported here: merge needs torch, and the dry-run loop must not.
+            from durer.train.merge import gain_retention, round_interference
+
             first_base_dev = out_root / "round_01" / "base_dev" / "eval.jsonl"
             interference = round_interference(active_adapter_path, cand_adapter_path)
             if first_base_dev.is_file():
