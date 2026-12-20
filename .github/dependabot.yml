@@ -26,6 +26,9 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Durer is a library: its `>=` floors are the oldest versions the minimum-versions CI job
+    # tests, not pins. Only touch a requirement when a new release falls outside it.
+    versioning-strategy: increase-if-necessary
     ignore:
       # pyproject.toml caps torch < 2.15 on macOS 14 (Darwin 22 and 23), where torch 2.15.0
       # crashes on MPS. Dependabot cannot see the platform marker and would lift the cap.
