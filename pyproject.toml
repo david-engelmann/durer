@@ -39,9 +39,7 @@ dependencies = [
     "pyyaml>=6.0",
     "numpy>=1.26",
     "cryptography>=42.0",
-    "pydantic>=2.0",
     "httpx>=0.27",
-    "fastapi>=0.115",
 ]
 
 [project.urls]
@@ -66,15 +64,11 @@ gpu = [
 train = [
     "torch>=2.5,<2.15; sys_platform == 'darwin' and ('Darwin Kernel Version 23.' in platform_version or 'Darwin Kernel Version 22.' in platform_version)",
     "torch>=2.5; sys_platform != 'darwin' or ('Darwin Kernel Version 23.' not in platform_version and 'Darwin Kernel Version 22.' not in platform_version)",
-    "transformers>=4.51",
-    "accelerate>=1.0",
+    "transformers>=4.56",  # the `dtype=` keyword of from_pretrained; Qwen3 needs >=4.51
     "peft>=0.13",
     "datasets>=3.0",
     "safetensors>=0.4",
-    "trl>=0.12",
-    "openai>=1.50",
 ]
-mlx = ["mlx>=0.20", "mlx-lm>=0.20"]
 
 [tool.maturin]
 manifest-path = "daemon/durer-py/Cargo.toml"

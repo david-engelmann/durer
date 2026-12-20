@@ -561,3 +561,24 @@ def test_run_grpo_rft_trains_only_on_verified_self_rollouts(
     assert rows[0]["resample_rounds"] == 2
     assert rows[0]["loss"] > 0.0
     assert rows[0]["anchor_kl"] is not None
+
+
+def test_from_pretrained_honors_dtype_keyword(tmp_path: Path) -> None:
+    """Durer's loaders call `from_pretrained(model_id, dtype=...)`.
+
+    `transformers` before 4.56 rejects the `dtype` keyword, so this pins the declared lower bound
+    (`transformers>=4.56` in `pyproject.toml`), which the minimum-versions CI job installs.
+    """
+    transformers = pytest.importorskip("transformers")
+    config = transformers.Qwen3Config(
+        vocab_size=64,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=1,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        head_dim=8,
+    )
+    transformers.AutoModelForCausalLM.from_config(config).save_pretrained(tmp_path)
+    model = transformers.AutoModelForCausalLM.from_pretrained(tmp_path, dtype=torch.bfloat16)
+    assert next(model.parameters()).dtype == torch.bfloat16

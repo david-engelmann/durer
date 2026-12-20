@@ -40,7 +40,6 @@ VENV_PY ?= .venv/bin/python
 .PHONY: devenv-check train-baseline train-grpo train-test launch-check
 devenv-check:
 	$(VENV_PY) scripts/devenv/check_gsm8k.py
-	$(VENV_PY) scripts/devenv/check_lmstudio.py
 	$(VENV_PY) scripts/devenv/smoke_torch_train.py
 
 train-test:

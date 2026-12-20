@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README now leads with the compounding result (`PR-047`) and its figures, and keeps the `+4.07 → +0.62` correction for the old runs.
 - The public docs were checked claim by claim against the code. Among the fixes: the architecture diagrams show the loop's real stages and rejection reasons and the `/run/durer/commitd.sock` path; the gate is described as recording McNemar `p`, not enforcing it; the Lean and Binary32 specs name the one required kernel; unbuilt parts are marked *(planned)*.
 - Internal agent briefs and dated handoff notes were removed from `docs/fleet/`; `docs/FLEET_HANDOFF.md` is now a contributor checklist.
+- **Dependencies match the code.**
+  - `fastapi` and `pydantic` left the core install, and `trl`, `accelerate` and `openai` left the `train` extra: nothing imports them. The unused `mlx` extra is gone.
+  - `transformers` now needs `>=4.56`, the first version whose `from_pretrained` accepts the `dtype=` keyword Durer's loaders pass. Earlier versions crashed on load.
+  - A new CI job installs the lowest version of every dependency that `pyproject.toml` allows, on Python 3.11, and runs the whole suite. The torch job now runs the whole suite too, not a hand-picked list.
+  - Both Rust lockfiles were refreshed within semver (`tokio` 1.55, `tracing` 0.1.45, `tracing-subscriber` 0.3.24). Dependabot now covers the `durer-py` lockfile, groups minor and patch updates, and leaves the macOS 14 `torch` cap alone.
+  - `scripts/devenv/check_lmstudio.py`, a probe for a local judge Durer no longer uses, was removed with its `make devenv-check` line.
 - The Lean static gate strips comments before scanning and rejects `admit`, `partial def`, `@[implemented_by]`, `@[csimp]`, `opaque` and `debug.skipKernelTC` (`PR-050`).
 
 ### Fixed

@@ -5,13 +5,32 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Two lockfiles: the workspace and the PyO3 extension, which is built on its own.
   - package-ecosystem: cargo
-    directory: /
+    directories:
+      - /
+      - /daemon/durer-py
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # pyproject.toml caps torch < 2.15 on macOS 14 (Darwin 22 and 23), where torch 2.15.0
+      # crashes on MPS. Dependabot cannot see the platform marker and would lift the cap.
+      # The other torch line has no upper bound, so there is nothing else for it to bump.
+      - dependency-name: torch
+    groups:
+      pip-minor-and-patch:
+        update-types: [minor, patch]
