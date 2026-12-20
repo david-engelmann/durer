@@ -66,7 +66,7 @@ train = [
     "torch>=2.5; sys_platform != 'darwin' or ('Darwin Kernel Version 23.' not in platform_version and 'Darwin Kernel Version 22.' not in platform_version)",
     "transformers>=4.56",  # the `dtype=` keyword of from_pretrained; Qwen3 needs >=4.51
     "peft>=0.13",
-    "datasets>=3.0",
+    "datasets>=5.2.0",
     "safetensors>=0.4",
 ]
 
