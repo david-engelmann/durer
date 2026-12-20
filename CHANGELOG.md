@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Compounding on `text2sql` (`PR-047`)**: per-round drift policy (`gate.drift_policy: per_round`) that measures each round against its promoted parent on shared anchor contexts, a per-round total-variation cap (`gate.per_round_tv_cap`) checked before any test row is read, and a total TV cap of `0.205`. At the hot schedule, `Qwen3-0.6B` promoted three rounds in a row on seed 0 (`+10.46`, `+3.83`, `+1.77` test points on fresh slices) and two on seed 1. Results: [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) §11. Decision record: [`ADR-0011`](docs/specs/ADR/ADR-0011-per-round-drift-budget.md) and its Amendment 1.
+- **`formal_lean/DurerVerify/MultiRoundEnvelope.lean`**: total drift bounded by the sum of measured per-round TV (`total_tv_le_measured_chain`), plus the Pinsker envelope for the old budget. Its theorems join the CI axiom audit (15 modules, 64 audited theorems).
+- **`text2sql_heldout` task**: drops rows a question-ignoring query passes (`durer/tasks/vacuity.py`, `PR-052`) and rows whose reference answer failed the Jev audit, grades every query on 8 generated databases (`durer/tasks/sql_worlds.py`, `PR-054`), and cuts its test pool into single-use slices. Each test read also reports the gain with extra or reordered columns forgiven.
+- **Frozen eval cone (`PR-051`)**: a BLAKE3 digest of grader, rows and eval settings in `promotion.json` and, as an optional field, in the adapter attestation.
+- **Experiment tooling**: `durer/train/arms.py` (paired dev comparisons, single-use test confirms, the pre-registered `pick-schedule`), frontier sampling, rescue, soft and pass@k rewards, execution voting, adapter soups (`durer/train/merge.py`), teacher distillation, and `durer package-adapter`.
+- **Retention battery (`PR-078`)**: several tasks (`gsm8k` 500, `code_pytest`), rows paired by question.
+- **Jev client (`PR-053`)**: `durer-edge` `PinnedJevClient` behind the `jev` feature (off by default), `durer-cli jev-ask`, and Clopper–Pearson calibration in `stats.rs`.
+- **Unattended Colab queues**: `scripts/colab/campaign*.sh` and `durer_campaign.ipynb`, resumable, with a GPU preflight, per-step time limits and GPU release on stop ([`docs/fleet/COLAB_RUNBOOK.md`](docs/fleet/COLAB_RUNBOOK.md)).
+
+### Changed
+- The README and roadmap now lead with the corrected numbers: the published `+4.07` points is `+0.62` on clean rows.
+- The Lean static gate strips comments before scanning and rejects `admit`, `partial def`, `@[implemented_by]`, `@[csimp]`, `opaque` and `debug.skipKernelTC` (`PR-050`).
+
+### Fixed
+- The retention veto uses an exact one-sided sign test. The normal approximation vetoed a `+3.8`-point round for 3 losses and no wins out of 27 code problems, a one-in-eight chance event.
+- The multiseed verdict honors every seed's retention, drift and eval-cone vetoes.
+- The gate records where its KL budget came from (config or native default).
+
 ## [1.0.0] - 2026-12-15
 
 ### Added

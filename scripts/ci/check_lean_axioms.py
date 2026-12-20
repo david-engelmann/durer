@@ -72,6 +72,15 @@ THEOREMS = (
     "DurerVerify.SleepConsolidation.ipo_zero_at_optimal_margin",
     "DurerVerify.SleepConsolidation.episodic_never_baked_parametrically",
     "DurerVerify.SleepConsolidation.deflation_ratio_monotone",
+    "DurerVerify.MultiRoundEnvelope.round_tv_le",
+    "DurerVerify.MultiRoundEnvelope.sum_range_le",
+    "DurerVerify.MultiRoundEnvelope.multi_round_tv_envelope",
+    "DurerVerify.MultiRoundEnvelope.default_budget_rho",
+    "DurerVerify.MultiRoundEnvelope.default_total_drift_cap",
+    "DurerVerify.MultiRoundEnvelope.total_tv_le_measured_chain",
+    "DurerVerify.MultiRoundEnvelope.measured_total_drift_cap",
+    "DurerVerify.MultiRoundEnvelope.measured_three_round_cap",
+    "DurerVerify.MultiRoundEnvelope.amendment_budget_exceeds_pinsker_cap",
 )
 
 SOLUTION_THEOREMS = (
