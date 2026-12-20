@@ -79,8 +79,11 @@ def retention_decision(
     Rows pair by question text, and a question that appears more than once counts once:
     `code_pytest`'s 40 test rows hold 27 distinct problems, so one flipped answer used to
     count up to three times. The candidate fails only if its loss is larger than
-    `max_drop` *and* significant (one-sided paired `z <= -z_loss`), so a small set cannot
-    veto on noise and a large one still catches a real loss.
+    `max_drop` *and* significant, so a small set cannot veto on noise and a large one still
+    catches a real loss. Significance is an exact one-sided sign test on the changed
+    questions at the level `z_loss` stands for (0.05 for 1.645). The normal approximation
+    used before 2026-12-20 vetoed 3 losses and no wins out of 27 problems (`z = -1.73`),
+    which happens by chance one time in eight.
     """
 
     def rows(path: str | Path) -> dict[str, bool]:
@@ -100,6 +103,8 @@ def retention_decision(
     n = len(keys)
     delta = (wins - losses) / n
     z = (wins - losses) / math.sqrt(wins + losses) if wins + losses else 0.0
+    p_loss = sign_test_p_loss(wins, losses)
+    alpha = 0.5 * math.erfc(z_loss / math.sqrt(2.0))
     return {
         "n_unique": n,
         "base_acc": sum(base[k] for k in keys) / n,
@@ -110,8 +115,18 @@ def retention_decision(
         "z": z,
         "max_drop": max_drop,
         "z_loss": z_loss,
-        "pass": not (delta < -max_drop - 1e-12 and z <= -z_loss),
+        "p_loss": p_loss,
+        "alpha": alpha,
+        "pass": not (delta < -max_drop - 1e-12 and p_loss <= alpha),
     }
+
+
+def sign_test_p_loss(wins: int, losses: int) -> float:
+    """Exact one-sided sign-test p-value for "the candidate loses more questions than it wins"."""
+    n = wins + losses
+    if n == 0:
+        return 1.0
+    return sum(math.comb(n, k) for k in range(losses, n + 1)) / 2**n
 
 
 def promotion_decision(

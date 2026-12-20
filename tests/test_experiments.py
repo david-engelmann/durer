@@ -342,6 +342,7 @@ def test_confirm_reads_one_fresh_slice(tmp_path: Path, monkeypatch: pytest.Monke
     args: dict[str, Any] = dict(root=tmp_path, slice_index=6, arm_adapters=["new"])
     report = confirm(name="soup", control_adapters=["c0", "c1"], **args)
     assert report["beats_control"] is True and len(calls) == 3
+    assert report["besides_columns"] is None  # only SQL rows can be regraded
     assert {c["test_slice"] for c in calls} == {6}
     with pytest.raises(ValueError, match="already used"):
         confirm(name="other", control_adapters=["none"], **args)
