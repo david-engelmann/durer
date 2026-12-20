@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -393,6 +394,11 @@ def run_loop(
 
     t0 = time.time()
     active_adapter_path: str | None = cfg.get("init_adapter")
+    if active_adapter_path:
+        # `${OUT_ROOT}/loop/...` lets an experiment start from an adapter an earlier queue made.
+        active_adapter_path = os.path.expandvars(str(active_adapter_path))
+        if not dry_run and not Path(active_adapter_path).exists():
+            raise FileNotFoundError(f"init_adapter not found: {active_adapter_path}")
     active_adapter_type: str = adapter_type if active_adapter_path else "none"
     hpo_cfg = cfg.get("self_hpo")
     hpo_enabled = bool(isinstance(hpo_cfg, dict) and hpo_cfg.get("enabled"))

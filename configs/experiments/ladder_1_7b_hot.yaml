@@ -1,0 +1,17 @@
+# PR-049 x PR-077: the hot schedule on Qwen/Qwen3-1.7B (60.75% dev before training).
+# At the x32 schedule 1.7B moved 15 times less than 0.6B (training anchor KL 0.0045 against
+# 0.068) and gained +0.9 dev points. Hot is the schedule that compounded on 0.6B
+# (2026-12-18: +10.4 test points in round 1). Seeds 0 and 1, dev only.
+# Pre-registered: see docs/fleet/COLAB_RUNBOOK.md, fourth queue.
+extends: ../loop_text2sql_compound_0_6b.yaml
+run_id: exp_ladder_1_7b_hot
+model: Qwen/Qwen3-1.7B
+rounds: 1
+dev_only: true
+eval_batch_size: 64
+train:
+  lr: 0.00008
+  kl_beta: 0.05
+  steps: 60
+gate:
+  kl_budget: 0.430336
