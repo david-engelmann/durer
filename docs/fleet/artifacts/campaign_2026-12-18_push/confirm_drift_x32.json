@@ -1,0 +1,48 @@
+{
+  "name": "drift_x32",
+  "slice": 6,
+  "control": {
+    "model": "Qwen/Qwen3-0.6B",
+    "adapters": [
+      "none"
+    ]
+  },
+  "arm": {
+    "model": "Qwen/Qwen3-0.6B",
+    "adapters": [
+      "/content/drive/MyDrive/durer-runs/loop/exp_drift_x32/seed_0/round_01/train/step_0030",
+      "/content/drive/MyDrive/durer-runs/loop/exp_drift_x32/seed_1/round_01/train/step_0030"
+    ],
+    "vote_n": 1
+  },
+  "pooled": {
+    "n_rows": 3500,
+    "n_pairs": 7000,
+    "wins": 451,
+    "losses": 117,
+    "delta_pts": 4.771,
+    "se_pts": 0.432,
+    "z": 11.047
+  },
+  "per_pair": [
+    {
+      "n_rows": 3500,
+      "n_pairs": 3500,
+      "wins": 202,
+      "losses": 44,
+      "delta_pts": 4.514,
+      "se_pts": 0.442,
+      "z": 10.223
+    },
+    {
+      "n_rows": 3500,
+      "n_pairs": 3500,
+      "wins": 249,
+      "losses": 73,
+      "delta_pts": 5.029,
+      "se_pts": 0.506,
+      "z": 9.946
+    }
+  ],
+  "beats_control": true
+}

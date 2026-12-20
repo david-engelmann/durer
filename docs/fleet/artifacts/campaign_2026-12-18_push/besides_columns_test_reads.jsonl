@@ -1,0 +1,8 @@
+{"read": "s0r1", "strict": {"delta_pts": 10.457, "z": 10.939, "wins": 241, "losses": 58}, "besides_columns": {"delta_pts": 9.771, "z": 10.178, "wins": 235, "losses": 64}, "secs": 5}
+{"read": "s0r2", "strict": {"delta_pts": 3.829, "z": 4.83, "wins": 131, "losses": 64}, "besides_columns": {"delta_pts": 3.829, "z": 4.732, "wins": 135, "losses": 68}, "secs": 5}
+{"read": "s0r3", "strict": {"delta_pts": 1.771, "z": 2.432, "wins": 97, "losses": 66}, "besides_columns": {"delta_pts": 1.543, "z": 2.131, "wins": 94, "losses": 67}, "secs": 5}
+{"read": "s1r1", "strict": {"delta_pts": 10.4, "z": 10.286, "wins": 257, "losses": 75}, "besides_columns": {"delta_pts": 8.4, "z": 8.367, "wins": 234, "losses": 87}, "secs": 6}
+{"read": "s1r2", "strict": {"delta_pts": 3.771, "z": 4.982, "wins": 122, "losses": 56}, "besides_columns": {"delta_pts": 3.829, "z": 5.044, "wins": 123, "losses": 56}, "secs": 5}
+{"read": "s1r3", "strict": {"delta_pts": 4.286, "z": 5.79, "wins": 123, "losses": 48}, "besides_columns": {"delta_pts": 4.057, "z": 5.542, "wins": 119, "losses": 48}, "secs": 5}
+{"read": "x32confirm_arm0", "strict": {"delta_pts": 4.514, "z": 10.223, "wins": 202, "losses": 44}, "besides_columns": {"delta_pts": 4.086, "z": 9.208, "wins": 195, "losses": 52}, "secs": 12}
+{"read": "x32confirm_arm1", "strict": {"delta_pts": 5.029, "z": 9.946, "wins": 249, "losses": 73}, "besides_columns": {"delta_pts": 3.857, "z": 7.479, "wins": 233, "losses": 98}, "secs": 12}

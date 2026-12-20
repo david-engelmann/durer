@@ -148,7 +148,7 @@ Checked against the code on `main` (`9a8428d`), not against the docs.
   - **Compatibility.** The certificate schema gets a new version; `v1` certificates keep verifying. Record the change as `ADR-0010`.
 
   *Exit:* the README's description of the certificate needs no caveat, and the archived `v1` certificates still pass CI.
-- `[ ]` **PR-047 (`v1.1.0` — Compounding Proof, flagship)**: Get Round 2 and beyond promoted on merit. Steps, in order:
+- `[~]` **PR-047 (`v1.1.0` — Compounding Proof, flagship)**: Get Round 2 and beyond promoted on merit. Steps, in order:
   *Rails built 2026-12-17 (steps 1–3): `gate.drift_policy: per_round`, `text2sql_heldout` with `test_slicing`, and [`configs/loop_text2sql_compound_0_6b.yaml`](../configs/loop_text2sql_compound_0_6b.yaml), run with `bash scripts/colab/run_job.sh loop-compound`. Tests: `tests/test_drift_policy.py`. Still to do: the live Colab run, and a Lean type-check of `MultiRoundEnvelope.lean` (`run_job.sh lean-multiround`).*
   1. **Multi-round drift policy (decided 2026-12-17: re-anchor per round).**
      - Each round gets its own KL budget (`0.003362` nats), measured against its promoted parent instead of the original base.
@@ -165,8 +165,10 @@ Checked against the code on `main` (`9a8428d`), not against the docs.
   *Exit:* **≥ 3 consecutive promotions on ≥ 2 seeds**, retention passing, cumulative drift inside the declared cap. Until then, public copy says "gated single-step improvement" and does not claim compounding.
 
   *Ran 2026-12-17 ([`TRAINING_RESULTS.md`](fleet/TRAINING_RESULTS.md) §9):* exit not met. Rounds 1 and 2 were rejected on both seeds (test `z` 0.6–1.2), so round 3 retrained from the base; it passed `z` on both seeds and retention on seed 0 only (`code_pytest` 14/40 → 11/40 on seed 1). All six reads were positive, mean `+0.31` points. `MultiRoundEnvelope.lean` type-checks. The multiseed verdict ignored the retention veto; fixed (`seed_vetoes`). The blocker is now how far a round may move: see PR-077.
+
+  *Ran 2026-12-18 at the hot schedule ([`TRAINING_RESULTS.md`](fleet/TRAINING_RESULTS.md) §11): it compounds.* Seed 0 promoted three rounds in a row (`+10.46`, `+3.83`, `+1.77` test points, each on its own fresh slice). Seed 1 promoted rounds 1 and 3 (`+10.40`, `+4.29`); its round 2 gained `+3.77` but was vetoed by a retention false alarm (3 of 27 code problems, chance `1/8`; the test is now exact). All six reads positive, pooled `z = 16.5`; paired deltas add to `+16.1` and `+14.7`. Total TV from the base `≤ 0.074` against `0.205`. **Exit met on one seed of two.** The held-out pool is now spent, so the second seed's confirmation waits for the PR-079 protocol. Gains shrink per round (`+10.4`, `+3.8`, `+1.8`): breaking that is step 4, tested by `campaign-scale`.
 - `[ ]` **PR-048 (`v1.1.0` — Second Task Family)**: Promote an adapter on `code_pytest` or a real team task, ideally onboarded through PR-063, under the same 3-seed gate.
-- `[~]` **PR-049 (`v1.1.0` — Small-Model Size Ladder)**: Run the same task on the registered `Qwen3-0.6B`, `1.7B` and `8B`, 3 seeds each, reporting gain per parameter and per nat of KL. This also gives the `8B` baseline PR-057 needs and the teacher PR-056 needs. `27B`/`31B` wait until compounding is proven. *Configs built 2026-12-17:* `configs/experiments/ladder_1_7b.yaml`, `ladder_8b.yaml`. *Measured 2026-12-17:* dev accuracy `0.432` (`0.6B`), `0.6075` (`1.7B`), `0.6735` (`8B`, eval only). The control recipe moves `1.7B` by `−0.05` points at anchor KL ≤ `0.0008`. `8B` training needs an A100.
+- `[~]` **PR-049 (`v1.1.0` — Small-Model Size Ladder)**: Run the same task on the registered `Qwen3-0.6B`, `1.7B` and `8B`, 3 seeds each, reporting gain per parameter and per nat of KL. This also gives the `8B` baseline PR-057 needs and the teacher PR-056 needs. `27B`/`31B` wait until compounding is proven. *Configs built 2026-12-17:* `configs/experiments/ladder_1_7b.yaml`, `ladder_8b.yaml`. *Measured 2026-12-17:* dev accuracy `0.432` (`0.6B`), `0.6075` (`1.7B`), `0.6735` (`8B`, eval only). The control recipe moves `1.7B` by `−0.05` points at anchor KL ≤ `0.0008`. `8B` training needs an A100. *Measured 2026-12-18:* at the ×32 schedule `1.7B` gains `+1.65` and `+0.15` dev points (pooled `z = 3.79`) at training anchor KL `0.0045`–`0.0056`, 15 times less drift than `0.6B` under the same settings. *Next (`campaign-scale`):* `1.7B` at the hot schedule and at four times its LR (`ladder_1_7b_hot`, `ladder_1_7b_blaze`), with retention against the `1.7B` base. The aim: a `1.7B` adapter above the `8B` base (`0.6735` dev).
 - `[ ]` **PR-003** (existing): bare-metal Linux `>= 6.7` + GPU `vLLM` smoke, now also a live `kata-fc` Ring-3 run.
 
 ### Track H — Reward-Hacking Defense (so RL can be pushed hard)
@@ -223,7 +225,7 @@ Each item is a falsifiable bet against the incumbent loop (`objective: rft` + KL
 
 **Tier 1 — highest leverage, start now**
 
-- `[~]` **PR-077 (Drift Frontier: how far may a round move?)**: Every arm on 2026-12-17 changed fewer than 2% of dev answers, and gain on clean rows has tracked the KL spent in every run: `+0.3` to `+0.6` points at `0.002` nats, `+1.0` at `0.0034`, `+4.6` at `0.079` ([`TRAINING_RESULTS.md`](fleet/TRAINING_RESULTS.md) §9). The `0.003362` budget is an empirical constant, not a measured harm.
+- `[x]` **PR-077 (Drift Frontier: how far may a round move?)**: Every arm on 2026-12-17 changed fewer than 2% of dev answers, and gain on clean rows has tracked the KL spent in every run: `+0.3` to `+0.6` points at `0.002` nats, `+1.0` at `0.0034`, `+4.6` at `0.079` ([`TRAINING_RESULTS.md`](fleet/TRAINING_RESULTS.md) §9). The `0.003362` budget is an empirical constant, not a measured harm.
   - *Run:* the control recipe at budgets ×4, ×16 and ×32 (`configs/experiments/drift_x{4,16,32}.yaml`), each with a schedule that can spend it, 2 seeds, dev only. Every adapter also gets the retention battery of PR-078.
   - *Output:* two curves against anchor KL: dev gain, and retention loss on `gsm8k` and `code_pytest`.
   - *Decision:* adopt the largest budget whose retention loss is not significant, as an amendment to `ADR-0011`, and rerun PR-047 and the Tier 1 arms on it. If retention falls as fast as dev rises, keep the budget and say so.
@@ -238,11 +240,20 @@ Each item is a falsifiable bet against the incumbent loop (`objective: rft` + KL
     - the one test read of ×32 on slice 6 against the base, and KL and TV drift of the ×32 adapters;
     - `drift_x64` (60 steps) and `drift_hot` (`lr = 8e-5`, `kl_beta = 0.05`, 60 steps), with retention;
     - `arms pick-schedule` applies the pre-registered rule, then PR-047 reruns: three rounds, two seeds, at the picked schedule (`configs/loop_text2sql_compound_x32.yaml`), on 1,750-row slices 14–19;
+  - *Done 2026-12-19 ([`TRAINING_RESULTS.md`](fleet/TRAINING_RESULTS.md) §11):* ×32 passed slice 6 (`+4.77`, `z = 11.05`, both seeds). Measured TV ran 7–8 times below Pinsker (`drift_hot`: KL `0.250`, TV `0.0525`). `drift_x64` `+9.20` and `drift_hot` `+11.55` dev points over base; the rule picked hot, and PR-047 compounded at it. `MultiRoundEnvelope.total_tv_le_measured_chain` type-checks.
     - voting on ×32, and the ×32 schedule on `1.7B`.
 - `[x]` **PR-078 (Retention That Can Tell)**: `code_pytest` has 40 problems, so three flipped answers (7.5 points) veto a promotion, and a real 5-point loss would usually pass. Add `gsm8k` (500 test rows) and judge retention with a paired non-inferiority test instead of a raw drop.
   - *Built 2026-12-17:* `run_job.sh retention` measures both tasks for any adapter; the drift queue pairs each with the base.
   - *Found 2026-12-18:* the 40 `code_pytest` test rows hold 27 distinct problems. `compare_semver` appears three times, and it is the only problem any adapter lost, including the one that vetoed seed 1 round 3 on 2026-12-17.
   - *Done 2026-12-18:* `retention_decision` pairs rows by question (a repeat counts once) and vetoes a loss larger than `max_drop` only at paired `z ≤ −1.645`. `retention.tasks` takes several tasks; the flagship checks `gsm8k` (500) and `code_pytest`. Tests: `tests/test_retention_gate.py`.
+  - *Fixed 2026-12-20:* the normal approximation vetoed 3 losses and no wins out of 27 problems (`z = −1.73`, exact chance `1/8`), which cost the compounding run a `+3.8`-point round. Significance is now an exact one-sided sign test at level `0.05`.
+  - `[ ]` *Next, PR-078b (a code battery with power):* every high-drift adapter now fails `compare_semver`, and 27 problems cannot tell a 5-point code loss from noise. Add a few hundred sandboxed problems with their own tests (MBPP's test split, HumanEval) to the battery, paired by problem, before `1.7B` compounds.
+
+- `[ ]` **PR-079 (Test Rows That Last)**: The compounding run spent the last of `text2sql_heldout`'s 35,000 test rows: three slices per seed, one per round. Of the 52,534 usable upstream rows, 2,330 remain that no run has read (478 at the end of the pool, 1,852 in the upstream test split outside the 1,000 the old `text2sql` reads used).
+  - **Sealed final exam.** Those 2,330 rows become one task split, read once: the launch candidate against the base, end to end. Every per-round number so far is a sum over different slices; this is the single read that states the total.
+  - **Dev gates rounds, test certifies the run.** Each round promotes on dev (2,000 rows, paired, with the sequential e-value), and the run reads one test slice at the end: final adapter against the base. That spends one slice per run instead of one per round per seed.
+  - **A new source of test rows.** First choice: an external exam of human-written questions on real databases (Spider dev, BIRD dev), which also measures transfer out of the synthetic distribution. Fallback: rows generated per PR-063 and audited by Jev like the upstream set.
+- `[ ]` **PR-080 (Drift-Targeted Stopping)**: Select each round's checkpoint by measured TV from its parent, the quantity the proof uses, instead of by a KL budget. On 2026-12-18 the same schedule moved `1.7B` 15 times less than `0.6B`, so a fixed schedule underspends the proven budget on stronger models. Measure TV on a few saved checkpoints and keep the last one under `per_round_tv_cap`.
 
 - `[~]` **PR-054 (Multi-World Verification)**: Grade every SQL rollout on K = 8 randomized database instances generated from the task schema, in the style of distilled test suites (Zhong et al., 2020). Code tasks get auto-generated property tests.
   - *Why:* a single fixed DB lets accidentally-right queries pass, and gives a 0/1 reward.
@@ -255,7 +266,7 @@ Each item is a falsifiable bet against the incumbent loop (`objective: rft` + KL
   - *With `jev`:* each failed rollout is labeled with a fixed failure taxonomy (wrong table, join, filter, aggregation…), so generation targets the weakest skill.
   - *Bet:* ≥ 2× useful gradient per GPU-hour.
   - *Built 2026-12-17:* `durer/train/frontier.py` and `rescue_weight` (`rft` only, using the dataset's reference answer). Live arms: `frontier.yaml`, `rescue.yaml`. Not built: AZR variants near `p ≈ 0.5`, the `grpo` rescue, generation aimed at the weakest skill.
-  - *Measured 2026-12-17:* Jev's failure labels are right on 480 of 480 planted mistakes. Of 95 real `0.6B` failures, a third are grouping or aggregation and a fifth are only about which columns to show. Aim generation at grouping first, if `frontier.yaml` wins. *Measured 2026-12-17:* `rescue` `+0.05` (`z = 0.27`), `frontier` `−0.15` (`z = −0.87`). Neither advances; rerun on top of PR-077's budget.
+  - *Measured 2026-12-17:* Jev's failure labels are right on 480 of 480 planted mistakes. Of 95 real `0.6B` failures, a third are grouping or aggregation and a fifth are only about which columns to show. Aim generation at grouping first, if `frontier.yaml` wins. *Measured 2026-12-17:* `rescue` `+0.05` (`z = 0.27`), `frontier` `−0.15` (`z = −0.87`). Neither advances; rerun on top of PR-077's budget. *Next (`campaign-scale`):* rescue at the hot schedule, as a fourth round on top of the compounding run's seed 0 adapter (`r4_rescue` against a plain fourth round, `r4_hot`). After three rounds 42% of dev rows still fail, and a prompt where every rollout fails gives rejection sampling nothing to learn; this is the bet on breaking the saturation PR-047 found.
 - `[~]` **PR-056 (Big-Teacher On-Policy Distillation × RL)**:
   - *Mechanics:* the small model samples; a larger same-tokenizer teacher (`Qwen3-8B`) scores the student's own tokens via vLLM log-probs or any Tinker-API sampler. Loss = RL term + `λ_t` · per-token reverse KL to the teacher, with `λ_t → 0` so the executable reward can carry the student past the teacher.
   - *Precedent:* on-policy distillation (GKD); Qwen3's small models were trained by strong-to-weak distillation.
@@ -328,13 +339,12 @@ Durer speaks the formats and protocols people already use, and lets them drop th
 
 ### Suggested Sequencing
 
-0. **Now (after the 2026-12-18 campaign):** `campaign-push`, in one queue:
-   - the slice-6 test read of `drift_x32`;
-   - the next frontier arms on dev, then the pre-registered schedule pick;
-   - the PR-047 rerun at that schedule on 1,750-row slices 14–19 (rows 24,500–35,000, the last unread test rows of `text2sql_heldout`);
-   - voting, and `1.7B` at ×32.
+0. **Now (after the 2026-12-18 push campaign, §11):** `campaign-scale`, dev rows only (the pool is spent):
+   - 8-vote dev eval of the three-round adapter;
+   - `1.7B` at the hot schedule and at four times its LR, with `1.7B` retention and drift;
+   - a fourth round from the compounding run, plain (`r4_hot`) and with rescue (`r4_rescue`).
 
-   After this the pool is spent. The next test read needs a new held-out pool: the rest of the upstream set, or generated SQL worlds (PR-054).
+   Locally, before the next test read: PR-079 (sealed final exam, dev-gated rounds, a new test source) and PR-078b (a code battery with power). Then `1.7B` compounds at whichever schedule wins, under PR-079.
 1. **First:** PR-042 truthful README → PR-043 tag `v1.0.0` → PR-044 publish reference adapters. Implement the multi-round drift policy and build the held-out pool (PR-047 steps 1–2).
 2. **Next:** PR-058 seed soups · PR-054 multi-world · PR-055 curriculum · PR-053 Jev client · PR-050 – PR-052 defense · PR-046 certificates.
 3. **Then:** the PR-047 compounding run, armed with the above · PR-056 teacher distillation · PR-057 pass@k + voting · PR-049 size ladder · PR-045 kernels.

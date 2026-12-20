@@ -1,0 +1,29 @@
+{
+  "tv_cap": 0.068,
+  "schedule": "hot",
+  "candidates": {
+    "drift_hot": {
+      "dev_delta_pts": 6.575,
+      "dev_z": 10.173,
+      "beats_x32_on_dev": true,
+      "retention_pass": true,
+      "tv_vs_base": 0.0525100708581188,
+      "eligible": true
+    },
+    "drift_x64": {
+      "dev_delta_pts": 4.225,
+      "dev_z": 8.661,
+      "beats_x32_on_dev": true,
+      "retention_pass": true,
+      "tv_vs_base": 0.034888239308524964,
+      "eligible": true
+    },
+    "drift_x32": {
+      "tv_vs_base": [
+        0.022672338452824126,
+        0.028549912752784377
+      ]
+    }
+  },
+  "x32_confirmed": true
+}

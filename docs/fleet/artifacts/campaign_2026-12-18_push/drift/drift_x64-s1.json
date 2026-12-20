@@ -1,0 +1,18 @@
+{
+  "kl_vs_base": 0.13685755789162998,
+  "tv_vs_base": 0.034888239308524964,
+  "max_logit_shift_vs_base": 16.8125,
+  "n_anchor_tokens": 15801.0,
+  "anchor_kl": 0.13685755789162998,
+  "anchor_kl_ucb95": 0.14287073472550635,
+  "n_anchors": 512.0,
+  "max_logit_shift": 16.8125,
+  "kl_upper_from_logit_shift": 141.330078125,
+  "task": "text2sql_heldout",
+  "model": "Qwen/Qwen3-0.6B",
+  "adapter_type": "lora",
+  "adapter_path": "/content/drive/MyDrive/durer-runs/loop/exp_drift_x64/seed_1/round_01/train/step_0060",
+  "parent_adapter_path": null,
+  "device": "cuda",
+  "dtype": "torch.bfloat16"
+}

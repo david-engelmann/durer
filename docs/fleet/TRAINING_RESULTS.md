@@ -364,3 +364,83 @@ At this budget Pinsker no longer keeps a single round under the `0.205` total-va
 
 The compounding rerun uses three rounds at `0.068` each, so its total stays under `0.205`. Measured TV has run far below Pinsker (KL `0.0018` gave TV `0.0063`), so the cap is expected to bind rarely. `campaign-push` measures ×32's TV directly.
 
+
+## 11. Campaign of 2026-12-18: the x32 Test Read and Three Compounded Rounds (PR-077, PR-047)
+
+One unattended run of [`scripts/colab/campaign_push.sh`](../../scripts/colab/campaign_push.sh) on an NVIDIA L4, 12.5 hours (2026-12-18 15:31 to 2026-12-19 03:59 UTC), every step done. It spent the rest of the held-out pool: slice 6 and slices 14 to 19. Artifacts: [`artifacts/campaign_2026-12-18_push/`](artifacts/campaign_2026-12-18_push/).
+
+"Besides columns" below repeats a comparison with extra or reordered columns forgiven, on all 8 databases (`right_besides_columns`). It is a report, never a criterion: a gain that disappears there came from guessing which columns the dataset shows.
+
+### 11.1 The ×32 test read (slice 6, 3,500 rows, against the base model)
+
+| Seed | Δ | Wins / Losses | `z` | Besides columns |
+| :--- | ---: | :---: | ---: | ---: |
+| 0 | `+4.51` | 202 / 44 | `10.22` | `+4.09` |
+| 1 | `+5.03` | 249 / 73 | `9.95` | `+3.86` |
+| **Pooled** | **`+4.77`** | **451 / 117** | **`11.05`** | |
+
+The dev gain (`+4.98`) held on fresh rows. Amendment 1 of [`ADR-0011`](../specs/ADR/ADR-0011-per-round-drift-budget.md) took effect.
+
+### 11.2 Measured drift
+
+Mean total variation from the base on the gate's 512 anchors:
+
+| Adapter | Anchor KL | TV | Pinsker bound from that KL |
+| :--- | ---: | ---: | ---: |
+| `drift_x32` s0 / s1 | `0.068` | `0.0227` / `0.0285` | `0.18` |
+| `drift_x64` s1 | `0.113` | `0.0349` | `0.24` |
+| `drift_hot` s1 | `0.250` | `0.0525` | `0.35` |
+
+Measured TV runs 7 to 8 times below Pinsker, so a TV cap lets training move far more than a KL cap with the same guarantee.
+
+### 11.3 Further along the frontier (dev, 2,000 rows, seeds 0 and 1, base `0.432`)
+
+| Arm | `lr` / `kl_beta` / steps | Gain over base | Δ vs `drift_x32` | `z` vs `drift_x32` | Besides columns vs control | `gsm8k` Δ (s0, s1) | `code_pytest` problems won / lost (s0, s1) |
+| :--- | :--- | ---: | ---: | ---: | ---: | :--- | :--- |
+| `drift_x32` | `4e-5` / `0.15` / 30 | `+4.98` | — | — | `+3.55` | `+0.4`, `0.0` | 0 / 1, 0 / 0 |
+| `drift_x64` | `4e-5` / `0.15` / 60 | `+9.20` | `+4.23` | `8.66` | `+6.35` | `+0.8`, `−0.4` | 1 / 1, 0 / 1 |
+| **`drift_hot`** | **`8e-5` / `0.05` / 60** | **`+11.55`** | **`+6.58`** | **`10.17`** | **`+8.98`** | **`+1.8`, `+1.4`** | **2 / 2, 2 / 1** |
+
+The pre-registered rule (`arms pick-schedule`) chose **hot**: it beat `drift_x32` on dev, passed retention, and its TV (`0.0525`) was under the per-round cap of `0.068`. The frontier still has not ended. Per point gained, the longer schedules drifted less than `drift_x32` (TV per dev point: `drift_x64` `0.0038`, hot `0.0045`, `drift_x32` `0.0051`).
+
+### 11.4 The compounding run at the hot schedule (PR-047)
+
+[`configs/loop_text2sql_compound_hot.yaml`](../../configs/loop_text2sql_compound_hot.yaml): three rounds, two seeds, each round trained on top of the last promoted adapter and gated on its own 1,750-row slice. Drift was checked before each slice was read.
+
+| Seed | Round | Dev | Test | Test Δ | Wins / Losses | `z` | Besides columns | Round TV | TV from base | Outcome |
+| :--- | :--- | :--- | :--- | ---: | :---: | ---: | ---: | ---: | ---: | :--- |
+| 0 | 1 | `0.432 → 0.536` | `0.430 → 0.535` | `+10.46` | 241 / 58 | `10.94` | `+9.77` | `0.045` | `0.045` | promoted |
+| 0 | 2 | `0.536 → 0.5725` | `0.536 → 0.574` | `+3.83` | 131 / 64 | `4.83` | `+3.83` | `0.033` | `0.065` | promoted |
+| 0 | 3 | `0.5725 → 0.5795` | `0.561 → 0.579` | `+1.77` | 97 / 66 | `2.43` | `+1.54` | `0.035` | `0.074` | promoted |
+| 1 | 1 | `0.432 → 0.5485` | `0.424 → 0.528` | `+10.40` | 257 / 75 | `10.29` | `+8.40` | `0.053` | `0.053` | promoted |
+| 1 | 2 | `0.5485 → 0.562` | `0.554 → 0.592` | `+3.77` | 122 / 56 | `4.98` | `+3.83` | `0.024` | `0.058` | gate passed; retention veto (see below) |
+| 1 | 3 | `0.5485 → 0.5765` | `0.527 → 0.570` | `+4.29` | 123 / 48 | `5.79` | `+4.06` | `0.024` | `0.060` | promoted (trained from round 1) |
+
+- **It compounds.** Every round improved its own fresh slice. All six reads: mean `+5.75` points, pooled 971 / 367, `z = 16.5`. The multiseed gate promoted both seeds (final-round `z` pooled `5.80`).
+- **About +16 and +15 points in total.** The paired deltas add to `+16.1` (seed 0) and `+14.7` (seed 1, its two promoted rounds), from about 43% to about 58%. These are sums over different slices; one end-to-end read is reserved for the launch candidate (11.6). Dev agrees: `0.432 → 0.5795` and `0.5765`.
+- **The gain is SQL, not column guessing.** With extra or reordered columns forgiven, the sums are `+15.1` and `+12.5`. Of the 849 rows won in the five promoted rounds, 82% are rows where the base's query ran but returned the wrong rows; 2% are rows where it wrote no SQL.
+- **Gains shrink each round:** `+10.4`, `+3.8`, `+1.8` on seed 0. The third round's `e`-value alone (`5.8`) would not have passed.
+- **Drift stayed far inside the proof.** The largest TV from the base was `0.074`, against the `0.205` cap; the largest single round was `0.053`, against `0.068`. The cap never bound. KL from the base reached `0.47` nats on seed 0, 140 times the old budget, with `gsm8k` unchanged or better in every round (`+2.0`, `+1.4`, `0.0` on seed 0).
+- **Seed 1's round 2 was a false alarm.** It lost 3 of 27 distinct `code_pytest` problems and won none, `z = −1.73` under the normal approximation. The exact one-sided chance of that is `1/8`. Fixed: the retention rule now uses an exact sign test ([`gate.py`](../../durer/train/gate.py)). Under the fixed rule that round would have been promoted.
+- **The code task cannot see a small loss.** Across the six `drift_x64`, `drift_hot` and round-1 adapters, `code_pytest` lost 10 distinct problems and won 6. Six of the losses are one problem, `compare_semver`, which every one of those adapters now gets wrong; three are `transpose_matrix`. No single adapter's loss is significant, and 27 problems give little power. A larger code battery is the fix, not a looser or stricter rule.
+- **Certificates.** `lean-multiround` type-checked `MultiRoundEnvelope.lean`, including `total_tv_le_measured_chain`, against Mathlib on Colab (warnings only). Each round's `Solution.lean` was checked statically, not compiled.
+
+### 11.5 Voting and the 1.7B ladder (dev, 2,000 rows)
+
+| Model | Single sample | 8-vote |
+| :--- | ---: | ---: |
+| `0.6B` base | `0.432` | `0.435` |
+| `0.6B` `drift_x32` (s1) | `0.4885` | `0.5025` |
+| `0.6B` hot, three rounds (s0) | `0.5795` | next queue |
+| `1.7B` base | `0.6075` | — |
+| `8B` base | `0.6735` | — |
+
+- Voting adds `+1.4` points on top of `drift_x32` and almost nothing to the base.
+- **`1.7B` at the ×32 schedule gained `+1.65` and `+0.15` dev points** (pooled 63 / 27, `z = 3.79`). Its training anchor KL was `0.0045` and `0.0056`, 15 times less than `0.6B` under the same settings: the stronger model already rates its own correct answers likely, so training on them moves it little. It needs a hotter schedule to spend the same budget.
+
+### 11.6 Decisions
+
+1. **The hot schedule is the compounding default** (ADR-0011 Amendment 1, outcome recorded there). The per-round TV cap stays at `0.068` with three rounds.
+2. **The held-out pool is spent.** Of the 52,534 usable upstream rows, 2,330 have never been read by any run (478 left in the pool plus 1,852 from the upstream test split). They are sealed as one final exam: a single end-to-end read of the launch candidate against the base.
+3. **New runs gate rounds on dev and certify once on test.** Three test slices per seed is what spent the pool. The next protocol uses dev for each round's promotion and one test read per run.
+4. **Next queue** ([`COLAB_RUNBOOK.md`](COLAB_RUNBOOK.md), `campaign-scale`): 1.7B at the hot schedule and at four times its learning rate, a fourth round from the compounding run with and without rescue (the reference answer on prompts where every rollout failed), and 8-vote on the three-round adapter.

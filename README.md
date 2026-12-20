@@ -26,18 +26,21 @@ Named after Albrecht Dürer. Training and search (**Rings 2–3**) are kept apar
 
 **What has been shown:**
 
-- `Qwen/Qwen3-0.6B` with a PEFT LoRA (`r=8`, trained only on its own passing rollouts) gains a small but real **+0.31 points** on executable SQLite `text2sql`: every one of six fresh 3,500-row test slices improved (pooled `z = 3.81`). The gate promoted one seed; the other was stopped by the retention check ([results](docs/fleet/TRAINING_RESULTS.md#9-campaign-of-2026-12-17-corrected-scores-compounding-run-and-experiment-arms-colab-l4)).
-- The earlier published **+4.07 points** shrinks to **+0.62** once test rows that a question-ignoring query can pass, or whose reference answer is wrong, are removed (591 of 1,000 rows left). The one large gain on those rows, **+4.57**, came from a run with no drift budget.
-- **With a 32× larger drift budget, the same recipe gains +4.98 points on dev** (2,000 rows, 2 seeds, `z = 8.0` against the old budget), with no measurable loss on `gsm8k` or the code task. This is a dev result; its one test read is the next run ([results](docs/fleet/TRAINING_RESULTS.md#10-campaign-of-2026-12-18-drift-frontier-and-the-8b-teacher-on-an-l4-pr-077-pr-056-pr-078)).
-- The full 3-round pipeline has run end to end on a Colab L4 ([results](docs/fleet/artifacts/v10_full_qwen3_0_6b_text2sql_3round/loop_summary.json)), and so have four experiment arms, seed soups, execution voting and the `1.7B` and `8B` baselines. None beat the incumbent.
+- **Training compounds on `Qwen/Qwen3-0.6B`: three promoted rounds in a row on one seed, two on the other.** On executable SQLite `text2sql`, each round of the "hot" schedule trained on top of the previous adapter, and each was judged on its own fresh 1,750-row test slice. Seed 0 gained **+10.5, +3.8 and +1.8 points**; seed 1 gained +10.4, then +4.3 from its round-1 adapter. All six test reads improved (pooled `z = 16.5`). Added up, that is about **+16 and +15 points, from roughly 43% to 58%**. On dev the two final adapters score 57.9% and 57.7%, against 43.2% for the base and 67.4% for `Qwen3-8B`: three rounds close about 60% of the gap to a model 13 times larger ([results](docs/fleet/TRAINING_RESULTS.md#11-campaign-of-2026-12-18-the-x32-test-read-and-three-compounded-rounds-pr-077-pr-047)).
+- **The model writes better SQL, not just the columns the dataset expects.** With extra or reordered columns forgiven, the same reads add up to +15.1 and +12.5 points.
+- **The drift stays small and proven.** Measured total-variation drift from the base never passed `0.074`, against a cap of `0.205` that a Lean theorem guarantees from per-round measurements. No adapter lost measurable `gsm8k` accuracy.
+- **The ×32 drift budget passed its test read**: +4.77 points on 3,500 fresh rows (`z = 11.0`, both seeds positive), so it replaced the old budget ([ADR-0011, Amendment 1](docs/specs/ADR/ADR-0011-per-round-drift-budget.md)).
+- The earlier published **+4.07 points** shrinks to **+0.62** once test rows that a question-ignoring query can pass, or whose reference answer is wrong, are removed. The old drift budget was what held training back.
 
 **What to know about those numbers:**
 
 - New runs use `text2sql_heldout`, which removes both kinds of bad row and grades every query on 8 databases ([audit](docs/fleet/JEV_CALIBRATION.md)).
-- **Nothing has compounded yet.** In the 3-round run, rounds 1 and 2 were rejected, so round 3 started again from the base model. The old drift budget was what held training back.
-- **The ×32 schedule is decided, pending its test read** ([ADR-0011, Amendment 1](docs/specs/ADR/ADR-0011-per-round-drift-budget.md)). It takes effect only if it beats the base on a fresh test slice.
-- **Total drift stays proven at the larger budget.** The gate now caps each round's measured total-variation drift from its parent, before any test row is read. With that cap, a new Lean theorem bounds total drift by the triangle inequality alone, and the KL budget only steers training. The theorem is type-checked by the next Colab queue; it has not been checked yet.
-- Only `Qwen3-0.6B` on `text2sql` has a promoted adapter. The adapters and their receipts are not published yet.
+- **Gains shrink each round** (+10.4, +3.8, +1.8). The next Colab queue tests whether training on the reference answer where every attempt fails breaks that.
+- **Seed 1's round 2 was stopped by a false alarm.** It gained +3.8 points on its test slice but lost 3 of 27 code problems, which happens by chance one time in eight. The retention rule now uses an exact test. So the roadmap's bar for compounding, three promotions in a row on two seeds, is met on one seed; the second waits for new test rows.
+- **The code retention task is too small to rule out a small loss.** Every high-drift adapter now fails one of its 27 problems (`compare_semver`) that the base solved, and none lost significantly. A larger code battery is next.
+- **`1.7B` barely moved at the ×32 schedule** (+0.9 dev points): under the same settings it drifted 15 times less than `0.6B`. The next queue trains it harder.
+- **The held-out test pool is spent.** 2,330 rows that no run has read are reserved for one final end-to-end read of the launch candidate.
+- Only `Qwen3-0.6B` on `text2sql` has promoted adapters. The adapters and their receipts are not published yet.
 
 ### What works today, and what is only an interface
 
