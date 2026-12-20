@@ -67,7 +67,7 @@ train = [
     "transformers>=4.56",  # the `dtype=` keyword of from_pretrained; Qwen3 needs >=4.51
     "peft>=0.13",
     "datasets>=3.0",
-    "safetensors>=0.4",
+    "safetensors>=0.8.0",
 ]
 
 [tool.maturin]
