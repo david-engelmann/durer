@@ -14,18 +14,22 @@ How Durer's GPU work runs on Colab: unattended queues of jobs, each with decisio
 
 ## Short version: one unattended run
 
-[`scripts/colab/durer_campaign.ipynb`](../../scripts/colab/durer_campaign.ipynb) runs the current queue by itself. Each queue below says what it runs.
+[`scripts/colab/durer_campaign.ipynb`](../../scripts/colab/durer_campaign.ipynb) runs the current queue by itself. Open it directly in Colab from GitHub — no manual Drive upload needed:
 
-1. Build the bundle from a checkout (it includes uncommitted work, never `.env.local` or archives), then upload it and `scripts/colab/durer_campaign.ipynb` to the top of My Drive, replacing any older copy:
+```text
+https://colab.research.google.com/github/david-engelmann/durer/blob/main/scripts/colab/durer_campaign.ipynb
+```
 
-   ```bash
-   git ls-files -co --exclude-standard | grep -v '\.DS_Store$' | grep -v '\.zip$' \
-     | COPYFILE_DISABLE=1 tar --no-xattrs -czf runs/durer-colab.tar.gz -T -
-   ```
+1. Select an **L4** GPU (`Runtime > Change runtime type > L4`) and choose **Runtime > Run all**. Allow access to Drive. The first cell downloads the latest `main` tarball directly from GitHub (`https://github.com/david-engelmann/durer/archive/refs/heads/main.tar.gz`) into `/content/durer`.
+2. Wait for `PREFLIGHT_OK`. Then leave it alone and keep the tab open.
+3. After a disconnect, choose **Run all** again. Finished steps are skipped.
 
-2. Open the notebook in Colab on an L4 and choose **Run all**. Allow access to Drive.
-3. Wait for `PREFLIGHT_OK`. Then leave it alone and keep the tab open.
-4. After a disconnect, choose **Run all** again. Finished steps are skipped.
+*(Fallback for uncommitted local edits only: build `runs/durer-colab.tar.gz` below, upload it to `MyDrive/`, and set `USE_DRIVE_BUNDLE=1` in the notebook environment:)*
+
+```bash
+git ls-files -co --exclude-standard | grep -v '\.DS_Store$' | grep -v '\.zip$' \
+  | COPYFILE_DISABLE=1 tar --no-xattrs -czf runs/durer-colab.tar.gz -T -
+```
 
 Progress is in `durer-runs/<queue>/STATUS.txt`, with one log per step next to it. A failed step does not stop the others. To retry one, choose **Run all** again. To repeat a finished step, delete its `.done` file. A queue reads test rows only where its section says so. The first queue (`campaign`) skips `teacher` and `ladder_8b` on an L4; run them on an A100.
 
