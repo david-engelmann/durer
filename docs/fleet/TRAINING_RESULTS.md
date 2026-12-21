@@ -457,3 +457,25 @@ The pre-registered rule (`arms pick-schedule`) chose **hot**: it beat `drift_x32
 2. **The held-out pool is spent.** Of the 52,534 usable upstream rows, 2,330 have never been read by any run (478 left in the pool plus 1,852 from the upstream test split). They are sealed as one final exam: a single end-to-end read of the launch candidate against the base.
 3. **New runs gate rounds on dev and certify once on test.** Three test slices per seed is what spent the pool. The next protocol uses dev for each round's promotion and one test read per run.
 4. **Next queue** ([`COLAB_RUNBOOK.md`](COLAB_RUNBOOK.md), `campaign-scale`): 1.7B at the hot schedule and at four times its learning rate, a fourth round from the compounding run with and without rescue (the reference answer on prompts where every rollout failed), and 8-vote on the three-round adapter.
+
+---
+
+## 12. Campaign of 2026-12-21: Scale, Voting, and Round-4 Exploration (`campaign-scale`, In Progress)
+
+Running unattended on an NVIDIA L4 from `durer_campaign.ipynb` (started `2026-12-21 15:58 UTC`; status snapshot at `22:09 UTC` with `exp-r4_rescue` `seed_1` active). Dev-only evaluation (`n = 2,000` held-out `text2sql_heldout` rows, same manifest SHA-256 `72ad2476...`); the 2,330 final-exam rows remain sealed. Artifacts: [`artifacts/campaign_2026-12-21_scale/`](artifacts/campaign_2026-12-21_scale/).
+
+| Model | Run / Arm | Dev (`start → cand`) | Δ (pts) | Wins / Losses (`z`) | Besides cols | TV vs base (`≤ 0.205`) | KL vs base (nats) | Retention (`gsm8k`, `code_pytest`) |
+| :--- | :--- | :--- | ---: | :---: | ---: | ---: | ---: | :--- |
+| `Qwen3-0.6B` | `compound_hot` s0 R3 + **8-vote** | `0.5795 → 0.5970` | **`+1.75`** (`+16.50` vs base) | — | — | `0.0743` | `0.4717` | `0.0` truncated, `279.8` tok/row |
+| `Qwen3-1.7B` | `ladder_1_7b_hot` s0 | `0.6075 → 0.6405` | **`+3.30`** | `415 / 349` (`2.39`) | `+2.55` | — | — | PASS (`−0.2`, `−5.0`) |
+| `Qwen3-1.7B` | `ladder_1_7b_hot` s1 | `0.6075 → 0.6380` | **`+3.05`** | `412 / 351` (`2.21`) | `+2.35` | **`0.0195`** | `0.0582` | PASS (`+2.0`, `+7.5`) |
+| `Qwen3-0.6B` | `r4_hot` s0 (from s0 R3) | `0.5795 → 0.5910` | `+1.15` | `399 / 376` (`0.83`) | `+1.10` | — | — | PASS (`−2.6`, `−2.5`) |
+| `Qwen3-0.6B` | `r4_hot` s1 (from s0 R3) | `0.5795 → 0.5975` | **`+1.80`** | `392 / 356` (`1.32`) | `+2.10` | **`0.0741`** (`0.0209` vs parent) | `0.4980` | PASS (`+1.4`, `0.0`) |
+| `Qwen3-0.6B` | `r4_rescue` s0 *(s1 running)* | `0.5795 → 0.5960` | **`+1.65`** | — | — | pending | pending | pending |
+
+Key observations from the completed `campaign-scale` steps:
+
+- **`Qwen3-0.6B` closes ~68–69% of the 13× gap to `Qwen3-8B` (`0.6735`)**: 3-round + 8-vote hits **`0.5970`**, and Round-4 greedy (`r4_hot` s1) hits **`0.5975`** — matching 8-way voting in a single greedy pass with **`tv_vs_base = 0.0741`** (slightly *lower* than Round 3's `0.0743`, and `tv_vs_parent = 0.0209`, 3.25× below the `0.068` cap).
+- **Rescue (`r4_rescue` s0) jumped `+0.50` pts past `r4_hot` s0 (`0.5960` vs `0.5910`)** in a single round from the same R3 checkpoint (`seed_1` still running).
+- **`Qwen3-1.7B` scales cleanly past its ×32 stall**: `ladder_1_7b_hot` gained **`+3.175` mean pts** (`+2.275` vs ×32, `z = 1.70`, `advance_to_test: true`) at **`TV = 0.0195`** — **8.75× tighter** than Pinsker `sqrt(0.0582/2) = 0.171` and 3.5× below the `0.068` per-round cap.
+- **Pinsker gap widens consistently at every scale**: `1.7B hot s1` is `8.75×` below Pinsker (`0.0195` vs `0.1706`); `0.6B r4_hot s1` is `6.74×` below Pinsker (`0.0741` vs `0.4990`).

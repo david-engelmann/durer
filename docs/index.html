@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durer - Proof-Carrying, Gated Recursive Self-Improvement</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #070b14;
+  --surface: #0d1322;
+  --card: #111827;
+  --border: #1e293b;
+  --border-hi: #334155;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --amber: #f59e0b;
+  --cyan: #22d3ee;
+  --emerald: #10b981;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: radial-gradient(circle at 18% 0%, #0d1f3c 0%, #070b14 50%, #04070e 100%);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+a { color: var(--cyan); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 28px 24px 64px; }
+.nav {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 12px; padding-bottom: 18px; border-bottom: 1px solid var(--border);
+}
+.brand { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: #f8fafc; display: flex; align-items: center; gap: 10px; }
+.brand-dot { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--amber), var(--cyan)); display: inline-block; }
+.ver-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 600;
+  color: #fcd34d; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.35);
+  border-radius: 999px; padding: 2px 9px;
+}
+.nav-links { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; color: var(--muted); }
+.nav-links a { color: #cbd5e1; }
+.nav-links a:hover { color: var(--amber); text-decoration: none; }
+.hero {
+  display: grid; grid-template-columns: 1.2fr 1.05fr; gap: 28px; align-items: center;
+  padding: 36px 0 30px;
+}
+@media (max-width: 960px) { .hero { grid-template-columns: 1fr; } }
+.kicker {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--amber); margin-bottom: 12px;
+}
+.hero h1 { font-size: clamp(32px, 4.6vw, 50px); line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 14px; color: #f8fafc; }
+.hero p { font-size: 15.5px; color: #cbd5e1; margin: 0 0 22px; max-width: 58ch; }
+.install-grid { display: grid; gap: 10px; }
+.install-box {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  background: var(--surface); border: 1px solid var(--border-hi); border-radius: 10px;
+  padding: 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+}
+.install-box code { color: #f1f5f9; }
+.copy-btn {
+  background: #0f172a; color: #cbd5e1; border: 1px solid #334155; border-radius: 6px;
+  padding: 5px 10px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+}
+.copy-btn:hover { border-color: var(--amber); color: #f8fafc; }
+.hero-banner {
+  border-radius: 14px; overflow: hidden; border: 1px solid var(--border-hi);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.55); background: #0d1117;
+}
+.hero-banner img { width: 100%; height: auto; display: block; }
+.cta-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn {
+  display: inline-block; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--border-hi); background: var(--card); color: #e2e8f0;
+}
+.btn-primary { background: linear-gradient(135deg, #d97706, #0284c7); border-color: #fbbf24; color: #f8fafc; }
+.btn:hover { text-decoration: none; border-color: var(--amber); }
+.section { margin-top: 38px; }
+.section-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+  gap: 12px; margin-bottom: 14px;
+}
+.section h2 { font-size: 20px; margin: 0; color: #f8fafc; letter-spacing: -0.015em; }
+.section-sub { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tab {
+  background: var(--surface); color: #cbd5e1; border: 1px solid var(--border-hi);
+  border-radius: 8px; padding: 8px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.tab.active { background: rgba(245,158,11,0.16); color: #fcd34d; border-color: var(--amber); }
+.viewer {
+  border-radius: 14px; overflow: hidden; border: 1px solid var(--border-hi);
+  background: #020617; box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+}
+.viewer-bar {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 16px; background: #0f172a; border-bottom: 1px solid var(--border);
+  font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted);
+}
+.dots { display: flex; gap: 7px; }
+.dots span { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.viewer iframe { width: 100%; height: 790px; border: 0; display: block; background: #020617; }
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+@media (max-width: 960px) { .gallery { grid-template-columns: 1fr; } }
+.gcard {
+  display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden; transition: border-color 0.15s ease;
+}
+.gcard:hover { border-color: var(--amber); text-decoration: none; }
+.gcard img { width: 100%; height: auto; display: block; border-bottom: 1px solid var(--border); }
+.gcard-body { padding: 14px 16px; }
+.gcard-title { font-size: 14px; font-weight: 700; color: #f8fafc; margin-bottom: 4px; }
+.gcard-desc { font-size: 12.5px; color: var(--muted); margin: 0; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+.fig-card {
+  background: #0d1117; border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px; overflow: hidden;
+}
+.fig-card img { width: 100%; height: auto; display: block; border-radius: 8px; }
+.fig-cap { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.cli-panel {
+  background: #0d1117; border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px 20px; overflow-x: auto;
+}
+.cli-panel pre {
+  margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px; line-height: 1.65; color: #e2e8f0;
+}
+.foot {
+  margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+  font-size: 12.5px; color: var(--muted);
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="nav">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Durer</span>
+      <span class="ver-pill">v1.0.0-rc (main)</span>
+    </div>
+    <div class="nav-links">
+      <a href="compounding_demo.html">Compounding Dashboard</a>
+      <a href="certificate_demo.html">Lean 4 Inspector</a>
+      <a href="ring_explorer.html">Four-Ring Explorer</a>
+      <a href="https://github.com/david-engelmann/durer">GitHub</a>
+      <a href="https://crates.io/crates/durer">crates.io</a>
+      <a href="https://pypi.org/project/durer/">PyPI</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <div class="kicker">Rust Ring-0 Control Plane &middot; Lean 4.36 Proofs &middot; Gated RL</div>
+      <h1>Compound small models without losing control.</h1>
+      <p>
+        <strong>Durer</strong> runs reinforcement learning on small Apache-2.0 models as untrusted
+        code, admits an adapter only after paired statistical tests, measured total-variation drift
+        caps, and retention checks pass, and seals promotions with multi-kernel Lean 4.36.0
+        certificates and Ed25519 Merkle receipts.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#live-viewer">Explore Live Workbench</a>
+        <a class="btn" href="https://github.com/david-engelmann/durer">View on GitHub</a>
+        <a class="btn" href="compounding_demo.html">Open Full Dashboard</a>
+      </div>
+    </div>
+    <div class="install-grid">
+      <div class="hero-banner">
+        <img src="assets/durer-banner.jpg" alt="Durer banner: polyhedron inside four concentric security rings">
+      </div>
+      <div class="install-box">
+        <code>uv pip install -e ".[dev,train]"</code>
+        <button class="copy-btn" type="button" data-copy='uv pip install -e ".[dev,train]"'>Copy</button>
+      </div>
+      <div class="install-box">
+        <code>durer loop --config configs/loop_smoke.yaml --dry-run</code>
+        <button class="copy-btn" type="button" data-copy="durer loop --config configs/loop_smoke.yaml --dry-run">Copy</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="section" id="live-viewer">
+    <div class="section-head">
+      <div>
+        <h2>Interactive Live Workbench</h2>
+        <p class="section-sub">Switch tabs to inspect real compounding campaign metrics, Lean 4.36.0 measured-TV certificates, and the four-ring control plane.</p>
+      </div>
+      <div class="tabs">
+        <button class="tab active" type="button" data-src="compounding_demo.html" data-url="david-engelmann.github.io/durer/compounding_demo.html">Compounding &amp; Scale</button>
+        <button class="tab" type="button" data-src="certificate_demo.html" data-url="david-engelmann.github.io/durer/certificate_demo.html">Lean 4 Certificate</button>
+        <button class="tab" type="button" data-src="ring_explorer.html" data-url="david-engelmann.github.io/durer/ring_explorer.html">Four-Ring Explorer</button>
+        <a class="btn" id="openFull" href="compounding_demo.html" target="_blank" rel="noopener">Open Fullscreen</a>
+      </div>
+    </div>
+    <div class="viewer">
+      <div class="viewer-bar">
+        <div class="dots">
+          <span style="background:#f43f5e"></span>
+          <span style="background:#f59e0b"></span>
+          <span style="background:#10b981"></span>
+        </div>
+        <span id="viewerUrl">david-engelmann.github.io/durer/compounding_demo.html</span>
+        <span>zero-CDN &middot; offline</span>
+      </div>
+      <iframe id="cardFrame" src="compounding_demo.html" title="Durer interactive workbench"></iframe>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <h2>Interactive Demo Gallery</h2>
+        <p class="section-sub">Every view is a single self-contained HTML5 file with zero external CDN requests and inline SVG charts.</p>
+      </div>
+    </div>
+    <div class="gallery">
+      <a class="gcard" href="compounding_demo.html">
+        <img src="assets/money-shot-dashboard.png" alt="Durer Compounding and Scale Dashboard preview">
+        <div class="gcard-body">
+          <div class="gcard-title">Compounding &amp; Scale Dashboard</div>
+          <p class="gcard-desc">Qwen3-0.6B three-round compounding (43.2% to 59.7% 8-vote), Qwen3-1.7B hot scaling, paired wins/losses, and measured TV vs. Pinsker bounds.</p>
+        </div>
+      </a>
+      <a class="gcard" href="certificate_demo.html">
+        <img src="assets/money-shot-certificate.png" alt="Durer Lean 4.36.0 Certificate Inspector preview">
+        <div class="gcard-body">
+          <div class="gcard-title">Lean 4.36.0 Certificate Inspector</div>
+          <p class="gcard-desc">Interactive MultiRoundEnvelope simulator, 4-kernel CI replay matrix (lean4, lean4lean, con-ron, nanoda_bin), and Ed25519 receipt anatomy.</p>
+        </div>
+      </a>
+      <a class="gcard" href="ring_explorer.html">
+        <img src="assets/money-shot-rings.png" alt="Durer Four-Ring Explorer preview">
+        <div class="gcard-body">
+          <div class="gcard-title">Four-Ring &amp; Ecosystem Explorer</div>
+          <p class="gcard-desc">Click through Rings 0-3 and the Edge rail to inspect UIDs, Landlock ABI >= 4 rules, vLLM rollback sync, and hardground/schlieren/drypoint contracts.</p>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <h2>Campaign Figures &amp; Architecture</h2>
+        <p class="section-sub">Generated directly from committed run artifacts in <code>docs/fleet/artifacts/</code> via <code>scripts/generate_assets.py</code>.</p>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="fig-card">
+        <img src="assets/compounding-dev-accuracy-dark.png" alt="Compounding and scale dev accuracy chart">
+        <div class="fig-cap">Qwen3-0.6B compounding and 8-vote alongside Qwen3-1.7B scaling on 2,000 held-out text2sql dev rows against untrained Qwen3-8B.</div>
+      </div>
+      <div class="fig-card">
+        <img src="assets/drift-vs-cap-dark.png" alt="Measured TV drift vs Lean cap">
+        <div class="fig-cap">Measured total-variation drift from base on 512 fixed anchor prompts stays far under the Lean-checked 0.205 three-round cap.</div>
+      </div>
+      <div class="fig-card">
+        <img src="assets/gated-round-dark.png" alt="One gated round diagram">
+        <div class="fig-cap">Eight crash-safe ledger stages per round. Drift checks run before scarce single-use test slices are opened.</div>
+      </div>
+      <div class="fig-card">
+        <img src="assets/four-rings-dark.png" alt="Durer four-ring architecture diagram">
+        <div class="fig-cap">Strict separation of untrusted training/search (Rings 2-3) from the promotion gate (Ring 1) and signed commit daemon (Ring 0).</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <h2>60-Second CLI Quickstart</h2>
+        <p class="section-sub">PyPI and crates.io currently carry <code>0.5.0</code>; install from source to run <code>text2sql_heldout</code>, measured-TV certificates, and <code>durer package-adapter</code>.</p>
+      </div>
+    </div>
+    <div class="cli-panel">
+<pre># 1. Size your paired test set before spending GPU time
+.venv/bin/python -m durer.train.power --p0 0.60 --n 500
+
+# 2. Run the gated loop offline, then execute a smoke run
+.venv/bin/durer loop --config configs/loop_smoke.yaml --dry-run
+.venv/bin/durer loop --config configs/loop_smoke.yaml --resume
+
+# 3. Verify a Lean measured-TV certificate and adapter digests offline
+.venv/bin/durer verify-certificate --metrics certificate_metrics.json --solution Solution.lean --adapter-dir ./adapter
+
+# 4. Package a promoted adapter with vLLM Multi-LoRA &amp; Ray Serve configs
+.venv/bin/durer package-adapter --adapter ./adapter --out ./serving_bundle</pre>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span>Durer &middot; MIT License &middot; David Engelmann</span>
+    <span>Zero external CDN requests &middot; Strictly ASCII source</span>
+  </footer>
+</div>
+<script>
+(function () {
+  var tabs = document.querySelectorAll(".tab");
+  var frame = document.getElementById("cardFrame");
+  var urlEl = document.getElementById("viewerUrl");
+  var openFull = document.getElementById("openFull");
+  tabs.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      tabs.forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      var src = btn.getAttribute("data-src");
+      frame.src = src;
+      urlEl.textContent = btn.getAttribute("data-url");
+      openFull.href = src;
+    });
+  });
+  document.querySelectorAll(".copy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = "Copy"; }, 1200);
+        });
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

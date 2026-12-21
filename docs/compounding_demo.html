@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durer - Compounding &amp; Scale Campaign Dashboard</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #070b14;
+  --surface: #0d1322;
+  --card: #111827;
+  --border: #1e293b;
+  --border-hi: #334155;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --amber: #f59e0b;
+  --cyan: #22d3ee;
+  --blue: #38bdf8;
+  --emerald: #10b981;
+  --rose: #f43f5e;
+  --violet: #a78bfa;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: radial-gradient(circle at 15% 0%, #0d213d 0%, #070b14 52%, #050811 100%);
+  color: var(--text);
+  font-family: var(--sans);
+  line-height: 1.5;
+}
+a { color: var(--cyan); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 24px 24px 48px; }
+.topbar {
+  background: linear-gradient(135deg, rgba(56,189,248,0.10), rgba(245,158,11,0.08), rgba(17,24,39,0.94));
+  border: 1px solid var(--border-hi);
+  border-radius: 14px;
+  padding: 20px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+.topbar h1 { margin: 0; font-size: 22px; font-weight: 700; color: #f8fafc; letter-spacing: -0.02em; }
+.topbar h1 span { color: var(--amber); }
+.meta-row {
+  margin-top: 7px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.meta-row strong { color: #cbd5e1; font-weight: 600; }
+.pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.p-green { color: #6ee7b7; background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.40); }
+.p-cyan { color: #67e8f9; background: rgba(34,211,238,0.12); border-color: rgba(34,211,238,0.36); }
+.p-amber { color: #fcd34d; background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.40); }
+.kpi-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+}
+@media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 620px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+.kpi {
+  background: rgba(17,24,39,0.9);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 15px;
+  position: relative;
+  overflow: hidden;
+}
+.kpi::after {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 2px;
+  background: var(--border-hi);
+}
+.kpi.k-blue::after { background: var(--blue); }
+.kpi.k-amber::after { background: var(--amber); }
+.kpi.k-green::after { background: var(--emerald); }
+.kpi.k-cyan::after { background: var(--cyan); }
+.kpi.k-violet::after { background: var(--violet); }
+.kpi-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  min-height: 28px;
+}
+.kpi-val {
+  font-family: var(--mono);
+  font-size: 24px;
+  font-weight: 700;
+  color: #f8fafc;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-sub { font-size: 11.5px; color: #94a3b8; margin-top: 3px; }
+.section { margin-top: 16px; }
+.two-col { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+@media (max-width: 980px) { .two-col { grid-template-columns: 1fr; } }
+.card {
+  background: rgba(17,24,39,0.9);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.card-head h2 { margin: 0; font-size: 15px; font-weight: 700; color: #f8fafc; }
+.card-sub { font-size: 12px; color: var(--muted); }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  color: #cbd5e1;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.chip.active { background: rgba(56,189,248,0.16); border-color: var(--blue); color: #7dd3fc; }
+.svg-wrap { width: 100%; overflow: visible; position: relative; }
+.svg-wrap svg { width: 100%; height: auto; display: block; }
+.tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 99;
+  background: #020617;
+  border: 1px solid #38bdf8;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 12px;
+  color: #f8fafc;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.65);
+  display: none;
+  max-width: 280px;
+  font-family: var(--mono);
+  line-height: 1.45;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.search-input {
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 12.5px;
+  font-family: inherit;
+  min-width: 210px;
+}
+.search-input:focus { outline: none; border-color: var(--cyan); }
+.btn-export {
+  background: rgba(16,185,129,0.14);
+  border: 1px solid rgba(16,185,129,0.45);
+  color: #6ee7b7;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.btn-export:hover { background: rgba(16,185,129,0.24); }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border-hi);
+  padding: 8px 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+td {
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(30,41,59,0.65);
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+tr:hover td { background: rgba(56,189,248,0.06); }
+.badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.b-pass { color: #6ee7b7; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.35); }
+.b-warn { color: #fcd34d; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.35); }
+.b-veto { color: #fda4af; background: rgba(244,63,94,0.14); border: 1px solid rgba(244,63,94,0.35); }
+.b-ref { color: #cbd5e1; background: rgba(148,163,184,0.14); border: 1px solid rgba(148,163,184,0.3); }
+.nav-foot {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div>
+      <h1><span>Durer</span> Compounding &amp; Scale Dashboard</h1>
+      <div class="meta-row">
+        <span><strong>Task:</strong> <code>text2sql_heldout</code> (8-DB SQLite)</span>
+        <span><strong>Models:</strong> <code>Qwen3-0.6B</code> &amp; <code>Qwen3-1.7B</code> (Apache-2.0)</span>
+        <span><strong>Hardware:</strong> NVIDIA L4 (bf16 LoRA r=8)</span>
+        <span><strong>Campaigns:</strong> 2026-12-18 + 2026-12-21</span>
+      </div>
+    </div>
+    <div class="pill-row">
+      <span class="pill p-green">COMPOUNDING VERIFIED</span>
+      <span class="pill p-cyan">LEAN 4.36 &middot; 4 KERNELS</span>
+      <span class="pill p-amber">TV &le; 0.205 CAP</span>
+    </div>
+  </header>
+
+  <section class="kpi-grid" id="kpiGrid"></section>
+
+  <section class="section two-col">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Compounding &amp; Scale Trajectory (Dev n = 2,000)</h2>
+          <div class="card-sub">Hover any point for exact accuracy, delta vs base, and drift. Dashed lines are untrained larger Qwen3 models on the same rows.</div>
+        </div>
+        <div class="chip-row">
+          <button class="chip active" type="button" data-series="all">All Models</button>
+          <button class="chip" type="button" data-series="0.6b">0.6B Only</button>
+          <button class="chip" type="button" data-series="1.7b">1.7B Only</button>
+        </div>
+      </div>
+      <div class="svg-wrap" id="trajChart"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Measured TV vs. Pinsker KL Upper Bound</h2>
+          <div class="card-sub">512 fixed anchor prompts. Measured TV runs 6.3&times; to 8.7&times; below &radic;(KL / 2), unlocking real training gains.</div>
+        </div>
+      </div>
+      <div class="svg-wrap" id="pinskerChart"></div>
+    </div>
+  </section>
+
+  <section class="section card">
+    <div class="card-head">
+      <div>
+        <h2>Paired Test Wins vs. Losses (Six Fresh 1,750-Row Slices &middot; 971 Won / 367 Lost &middot; Pooled z = 16.5)</h2>
+        <div class="card-sub">Rows where only the candidate succeeded (emerald) vs. only the parent succeeded (rose). Every slice was read once.</div>
+      </div>
+    </div>
+    <div class="svg-wrap" id="pairsChart"></div>
+  </section>
+
+  <section class="section card">
+    <div class="toolbar">
+      <div>
+        <h2 style="margin:0;font-size:15px;color:#f8fafc;">Campaign Run Ledger</h2>
+        <div class="card-sub">Click any column header to sort. All numbers come directly from archived run JSONs and ledgers.</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <input class="search-input" id="searchBox" type="search" placeholder="Filter by model, round, status...">
+        <button class="btn-export" id="exportBtn" type="button">Export JSON</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th data-sort="model">Model</th>
+            <th data-sort="run">Run / Arm</th>
+            <th data-sort="split">Split</th>
+            <th class="num" data-sort="acc">Acc</th>
+            <th class="num" data-sort="delta">Delta (pts)</th>
+            <th class="num" data-sort="z">Paired z</th>
+            <th class="num" data-sort="tv">TV vs Base</th>
+            <th class="num" data-sort="kl">KL (nats)</th>
+            <th data-sort="status">Status</th>
+          </tr>
+        </thead>
+        <tbody id="ledgerBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="nav-foot">
+    <span><a href="index.html">Showcase Hub</a> &middot; <a href="certificate_demo.html">Lean 4 Certificate Inspector</a> &middot; <a href="ring_explorer.html">Four-Ring Explorer</a></span>
+    <span>Zero external CDNs &middot; Data: docs/fleet/artifacts/campaign_2026-12-18_push &amp; campaign_2026-12-21_scale</span>
+  </footer>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// CAMPAIGN_DATA_START
+var CAMPAIGN_DATA = {
+  generated_from: [
+    "docs/fleet/artifacts/campaign_2026-12-18_push",
+    "docs/fleet/artifacts/campaign_2026-12-21_scale"
+  ],
+  kpis: [
+    { cls: "k-amber", label: "0.6B Peak Dev (R4 Greedy)", val: "59.8%", sub: "+16.6 pts vs 43.2% · 69% of 8B gap" },
+    { cls: "k-blue", label: "0.6B 3-Round + 8-Vote", val: "59.7%", sub: "+16.5 pts · 279.8 tok/row" },
+    { cls: "k-green", label: "1.7B Hot Single Round", val: "64.1%", sub: "+3.30 pts (s0) · TV 0.0195" },
+    { cls: "k-cyan", label: "R4 Anchor TV Drift", val: "0.074", sub: "36% of Lean 0.205 cap" },
+    { cls: "k-violet", label: "Pinsker Looseness", val: "8.8x", sub: "1.7B TV 0.0195 vs 0.171" },
+    { cls: "k-green", label: "Lean 4.36 Kernels", val: "4 / 4", sub: "lean4 · l4l · con-ron · nanoda" }
+  ],
+  refs: {
+    "Qwen3-1.7B (untrained)": 0.6075,
+    "Qwen3-8B (untrained, 13x)": 0.6735
+  },
+  trajectory: {
+    base_0_6b: 0.4320,
+    s0: [
+      { label: "Base", x: 0, acc: 0.4320, delta: 0.0, tv: 0.0, note: "Untrained Qwen3-0.6B" },
+      { label: "R1", x: 1, acc: 0.5360, delta: 10.40, tv: 0.0450, note: "Test +10.46 (241/58, z=10.94)" },
+      { label: "R2", x: 2, acc: 0.5725, delta: 14.05, tv: 0.0649, note: "Test +3.83 (131/64, z=4.83)" },
+      { label: "R3", x: 3, acc: 0.5795, delta: 14.75, tv: 0.0743, note: "Test +1.77 (97/66, z=2.43)" },
+      { label: "R4 (r4_hot s1)", x: 4, acc: 0.5975, delta: 16.55, tv: 0.0741, note: "TV vs base 0.0741 (retention PASS)" }
+    ],
+    s1: [
+      { label: "Base", x: 0, acc: 0.4320, delta: 0.0, tv: 0.0, note: "Untrained Qwen3-0.6B" },
+      { label: "R1", x: 1, acc: 0.5485, delta: 11.65, tv: 0.0530, note: "Test +10.40 (257/75, z=10.28)" },
+      { label: "R3 (from R1)", x: 3, acc: 0.5765, delta: 14.45, tv: 0.0601, note: "R2 vetoed by old false alarm; R3 +4.29" },
+      { label: "R4 Rescue s0", x: 4, acc: 0.5960, delta: 16.40, tv: null, note: "+0.50 over r4_hot s0 (s1 running)" }
+    ],
+    m1_7b: [
+      { label: "Base 1.7B", x: 0, acc: 0.6075, delta: 0.0, tv: 0.0, note: "Untrained Qwen3-1.7B" },
+      { label: "x32 (s0)", x: 1, acc: 0.6240, delta: 1.65, tv: null, note: "KL 0.0045 (13x less drift than 0.6B)" },
+      { label: "hot (s1)", x: 2, acc: 0.6380, delta: 3.05, tv: 0.0195, note: "Dev 412/351 (z=2.21) · TV 0.0195" },
+      { label: "hot (s0)", x: 3, acc: 0.6405, delta: 3.30, tv: null, note: "Dev 415/349 (z=2.39) · Retention PASS" }
+    ]
+  },
+  pinsker: [
+    { label: "1.7B hot (s1)", tv: 0.0195, kl: 0.0582 },
+    { label: "0.6B drift_x32 (s0)", tv: 0.0227, kl: 0.0700 },
+    { label: "0.6B drift_x32 (s1)", tv: 0.0285, kl: 0.0820 },
+    { label: "0.6B drift_x64 (s1)", tv: 0.0349, kl: 0.1370 },
+    { label: "0.6B drift_hot (s1)", tv: 0.0525, kl: 0.2530 },
+    { label: "0.6B R3 s0 (base)", tv: 0.0743, kl: 0.4717 },
+    { label: "0.6B R4 hot s1", tv: 0.0741, kl: 0.4980 }
+  ],
+  pairs: [
+    { label: "s0 · Round 1", wins: 241, losses: 58, delta: 10.46, z: 10.94, outcome: "promoted" },
+    { label: "s0 · Round 2", wins: 131, losses: 64, delta: 3.83, z: 4.83, outcome: "promoted" },
+    { label: "s0 · Round 3", wins: 97, losses: 66, delta: 1.77, z: 2.43, outcome: "promoted" },
+    { label: "s1 · Round 1", wins: 257, losses: 75, delta: 10.40, z: 10.28, outcome: "promoted" },
+    { label: "s1 · Round 2", wins: 122, losses: 56, delta: 3.77, z: 4.98, outcome: "vetoed (false alarm)" },
+    { label: "s1 · Round 3", wins: 123, losses: 48, delta: 4.29, z: 5.79, outcome: "promoted" }
+  ],
+  ledger: [
+    { model: "Qwen3-0.6B", run: "base (greedy)", split: "dev (2000)", acc: 43.20, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "baseline" },
+    { model: "Qwen3-0.6B", run: "compound_hot s0 R1", split: "test (1750)", acc: 53.49, delta: 10.46, z: 10.94, tv: 0.0450, kl: 0.1762, status: "promoted" },
+    { model: "Qwen3-0.6B", run: "compound_hot s0 R2", split: "test (1750)", acc: 57.43, delta: 3.83, z: 4.83, tv: 0.0649, kl: 0.3321, status: "promoted" },
+    { model: "Qwen3-0.6B", run: "compound_hot s0 R3", split: "test (1750)", acc: 57.89, delta: 1.77, z: 2.43, tv: 0.0743, kl: 0.4717, status: "promoted" },
+    { model: "Qwen3-0.6B", run: "compound_hot s0 R3 + 8-vote", split: "dev (2000)", acc: 59.70, delta: 16.50, z: null, tv: 0.0743, kl: 0.4717, status: "eval pass" },
+    { model: "Qwen3-0.6B", run: "r4_hot s0 (from s0 R3)", split: "dev (2000)", acc: 59.10, delta: 1.15, z: 0.83, tv: null, kl: null, status: "retention pass" },
+    { model: "Qwen3-0.6B", run: "r4_hot s1 (from s0 R3)", split: "dev (2000)", acc: 59.75, delta: 1.80, z: 1.32, tv: 0.0741, kl: 0.4980, status: "retention pass" },
+    { model: "Qwen3-0.6B", run: "r4_rescue s0 (s1 running)", split: "dev (2000)", acc: 59.60, delta: 1.65, z: null, tv: null, kl: null, status: "dev only" },
+    { model: "Qwen3-0.6B", run: "compound_hot s1 R1", split: "test (1750)", acc: 52.80, delta: 10.40, z: 10.28, tv: 0.0530, kl: 0.2770, status: "promoted" },
+    { model: "Qwen3-0.6B", run: "compound_hot s1 R2", split: "test (1750)", acc: 59.20, delta: 3.77, z: 4.98, tv: 0.0581, kl: 0.3383, status: "vetoed (old test)" },
+    { model: "Qwen3-0.6B", run: "compound_hot s1 R3 (from R1)", split: "test (1750)", acc: 57.03, delta: 4.29, z: 5.79, tv: 0.0601, kl: 0.3324, status: "promoted" },
+    { model: "Qwen3-0.6B", run: "drift_x32 confirm (pooled)", split: "test (3500)", acc: 47.97, delta: 4.77, z: 11.05, tv: 0.0256, kl: 0.0760, status: "promoted" },
+    { model: "Qwen3-1.7B", run: "base (greedy)", split: "dev (2000)", acc: 60.75, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "baseline" },
+    { model: "Qwen3-1.7B", run: "ladder_1_7b_x32 s0", split: "dev (2000)", acc: 62.40, delta: 1.65, z: null, tv: null, kl: 0.0045, status: "dev only" },
+    { model: "Qwen3-1.7B", run: "ladder_1_7b_hot s0", split: "dev (2000)", acc: 64.05, delta: 3.30, z: 2.39, tv: null, kl: null, status: "retention pass" },
+    { model: "Qwen3-1.7B", run: "ladder_1_7b_hot s1", split: "dev (2000)", acc: 63.80, delta: 3.05, z: 2.21, tv: 0.0195, kl: 0.0582, status: "retention pass" },
+    { model: "Qwen3-8B", run: "base reference (13x size)", split: "dev (2000)", acc: 67.35, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "reference" }
+  ]
+};
+// CAMPAIGN_DATA_END
+
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  var tip = document.getElementById("tooltip");
+
+  function el(tag, attrs, text) {
+    var n = document.createElementNS(NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
+    }
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function showTip(evt, lines) {
+    tip.textContent = lines.join("\n");
+    tip.style.whiteSpace = "pre-line";
+    tip.style.display = "block";
+    var x = Math.min(window.innerWidth - 290, evt.clientX + 14);
+    var y = Math.min(window.innerHeight - 120, evt.clientY + 14);
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+
+  function hideTip() { tip.style.display = "none"; }
+
+  function renderKPIs() {
+    var grid = document.getElementById("kpiGrid");
+    grid.textContent = "";
+    CAMPAIGN_DATA.kpis.forEach(function (k) {
+      var d = document.createElement("div");
+      d.className = "kpi " + k.cls;
+      var l = document.createElement("div");
+      l.className = "kpi-label";
+      l.textContent = k.label;
+      var v = document.createElement("div");
+      v.className = "kpi-val";
+      v.textContent = k.val;
+      var s = document.createElement("div");
+      s.className = "kpi-sub";
+      s.textContent = k.sub;
+      d.appendChild(l);
+      d.appendChild(v);
+      d.appendChild(s);
+      grid.appendChild(d);
+    });
+  }
+
+  function renderTrajectory(mode) {
+    var host = document.getElementById("trajChart");
+    host.textContent = "";
+    var W = 720, H = 310;
+    var pad = { l: 48, r: 178, t: 20, b: 42 };
+    var pw = W - pad.l - pad.r;
+    var ph = H - pad.t - pad.b;
+    var lo = 40, hi = 70;
+    var svg = el("svg", { viewBox: "0 0 " + W + " " + H });
+
+    function sx(i) { return pad.l + (i / 4) * pw; }
+    function sy(v) { return pad.t + ph - ((v * 100 - lo) / (hi - lo)) * ph; }
+
+    [40, 45, 50, 55, 60, 65, 70].forEach(function (tick) {
+      var y = sy(tick / 100);
+      svg.appendChild(el("line", {
+        x1: pad.l, y1: y, x2: pad.l + pw, y2: y,
+        stroke: tick === 40 ? "#475569" : "#1e293b", "stroke-width": 1
+      }));
+      svg.appendChild(el("text", {
+        x: pad.l - 8, y: y + 4, fill: "#94a3b8", "font-size": 11,
+        "text-anchor": "end", "font-family": "ui-monospace, Menlo, monospace"
+      }, tick + "%"));
+    });
+
+    var xLabels = ["Base", "Round 1", "Round 2", "Round 3", "Round 4"];
+    xLabels.forEach(function (lbl, i) {
+      svg.appendChild(el("text", {
+        x: sx(i), y: H - 14, fill: "#94a3b8", "font-size": 11.5,
+        "text-anchor": "middle"
+      }, lbl));
+    });
+
+    Object.keys(CAMPAIGN_DATA.refs).forEach(function (name) {
+      var val = CAMPAIGN_DATA.refs[name];
+      var y = sy(val);
+      svg.appendChild(el("line", {
+        x1: pad.l, y1: y, x2: pad.l + pw, y2: y,
+        stroke: "#64748b", "stroke-width": 1.3, "stroke-dasharray": "5 4"
+      }));
+      svg.appendChild(el("text", {
+        x: pad.l + pw + 8, y: y + (name.indexOf("1.7B") >= 0 ? -3 : 4), fill: "#cbd5e1", "font-size": 10.6,
+        "font-weight": 600
+      }, name.replace(" (untrained)", "").replace(" (untrained, 13x)", " (13x)") + " " + (Math.floor(val * 1000 + 0.5 + 1e-9) / 10).toFixed(1) + "%"));
+    });
+
+    var groups = [];
+    if (mode === "all" || mode === "0.6b") {
+      groups.push({ name: "0.6B Seed 1", pts: CAMPAIGN_DATA.trajectory.s1, color: "#f59e0b" });
+      groups.push({ name: "0.6B Seed 0", pts: CAMPAIGN_DATA.trajectory.s0, color: "#38bdf8" });
+    }
+    if (mode === "all" || mode === "1.7b") {
+      groups.push({ name: "1.7B Ladder", pts: CAMPAIGN_DATA.trajectory.m1_7b, color: "#10b981" });
+    }
+
+    groups.forEach(function (g) {
+      var d = g.pts.map(function (p, i) {
+        return (i === 0 ? "M" : "L") + sx(p.x).toFixed(1) + "," + sy(p.acc).toFixed(1);
+      }).join(" ");
+      svg.appendChild(el("path", {
+        d: d, fill: "none", stroke: g.color, "stroke-width": 2.6,
+        "stroke-linejoin": "round", "stroke-linecap": "round"
+      }));
+      g.pts.forEach(function (p) {
+        var cx = sx(p.x), cy = sy(p.acc);
+        svg.appendChild(el("circle", { cx: cx, cy: cy, r: 6.5, fill: "#0d1322" }));
+        var dot = el("circle", { cx: cx, cy: cy, r: 4.5, fill: g.color, style: "cursor:pointer" });
+        dot.addEventListener("mousemove", function (evt) {
+          var lines = [
+            g.name + " · " + p.label,
+            "Dev Acc: " + (p.acc * 100).toFixed(2) + "%",
+            "Delta: +" + p.delta.toFixed(2) + " pts"
+          ];
+          if (p.tv !== null) lines.push("Anchor TV: " + p.tv.toFixed(4));
+          lines.push(p.note);
+          showTip(evt, lines);
+        });
+        dot.addEventListener("mouseleave", hideTip);
+        svg.appendChild(dot);
+      });
+      var last = g.pts[g.pts.length - 1];
+      var lblTxt = (Math.floor(last.acc * 1000 + 0.5 + 1e-9) / 10).toFixed(1) + "%";
+      var lx = pad.l + pw + 8;
+      var ly = g.name === "1.7B Ladder" ? sy(last.acc) + 2 : (g.name === "0.6B Seed 0" ? sy(last.acc) + 12 : sy(last.acc) + 26);
+      var tag = g.name === "0.6B Seed 0" ? "0.6B R4 hot " : (g.name === "0.6B Seed 1" ? "0.6B R4 resc " : "1.7B hot ");
+      svg.appendChild(el("text", {
+        x: lx, y: ly, fill: g.color, "font-size": 10.6, "font-weight": 700,
+        "font-family": "ui-monospace, Menlo, monospace"
+      }, tag + lblTxt));
+    });
+
+    host.appendChild(svg);
+  }
+
+  function renderPinsker() {
+    var host = document.getElementById("pinskerChart");
+    host.textContent = "";
+    var rows = CAMPAIGN_DATA.pinsker;
+    var rowH = 38;
+    var W = 540, H = 64 + rows.length * rowH;
+    var pad = { l: 145, r: 58, t: 28, b: 32 };
+    var pw = W - pad.l - pad.r;
+    var vmax = 0.55;
+    var svg = el("svg", { viewBox: "0 0 " + W + " " + H });
+
+    function sx(v) { return pad.l + (v / vmax) * pw; }
+
+    [0, 0.1, 0.2, 0.3, 0.4, 0.5].forEach(function (tick) {
+      var x = sx(tick);
+      svg.appendChild(el("line", {
+        x1: x, y1: pad.t, x2: x, y2: pad.t + rows.length * rowH,
+        stroke: tick === 0 ? "#475569" : "#1e293b", "stroke-width": 1
+      }));
+      svg.appendChild(el("text", {
+        x: x, y: H - 10, fill: "#94a3b8", "font-size": 10.5,
+        "text-anchor": "middle", "font-family": "ui-monospace, Menlo, monospace"
+      }, tick.toFixed(1)));
+    });
+
+    svg.appendChild(el("line", {
+      x1: sx(0.205), y1: pad.t - 8, x2: sx(0.205), y2: pad.t + rows.length * rowH,
+      stroke: "#38bdf8", "stroke-width": 1.3, "stroke-dasharray": "4 4"
+    }));
+    svg.appendChild(el("text", {
+      x: sx(0.205), y: pad.t - 12, fill: "#7dd3fc", "font-size": 10,
+      "text-anchor": "middle", "font-family": "ui-monospace, Menlo, monospace"
+    }, "cap 0.205"));
+
+    rows.forEach(function (r, idx) {
+      var pin = Math.sqrt(r.kl / 2);
+      var ratio = pin / r.tv;
+      var yc = pad.t + idx * rowH + rowH / 2;
+
+      svg.appendChild(el("text", {
+        x: pad.l - 10, y: yc + 4, fill: "#cbd5e1", "font-size": 11.2,
+        "text-anchor": "end"
+      }, r.label));
+      svg.appendChild(el("line", {
+        x1: sx(r.tv), y1: yc, x2: sx(pin), y2: yc,
+        stroke: "#334155", "stroke-width": 6, "stroke-linecap": "round"
+      }));
+      var tvDot = el("circle", { cx: sx(r.tv), cy: yc, r: 5, fill: "#10b981", style: "cursor:pointer" });
+      var pinDot = el("circle", { cx: sx(pin), cy: yc, r: 5, fill: "#f59e0b", style: "cursor:pointer" });
+      var lines = [
+        r.label,
+        "Measured TV: " + r.tv.toFixed(4),
+        "KL vs base: " + r.kl.toFixed(4) + " nats",
+        "Pinsker sqrt(KL/2): " + pin.toFixed(4),
+        "Gap: " + ratio.toFixed(2) + "x tighter"
+      ];
+      [tvDot, pinDot].forEach(function (d) {
+        d.addEventListener("mousemove", function (e) { showTip(e, lines); });
+        d.addEventListener("mouseleave", hideTip);
+      });
+      svg.appendChild(tvDot);
+      svg.appendChild(pinDot);
+      svg.appendChild(el("text", {
+        x: sx(pin) + 10, y: yc + 4, fill: "#fcd34d", "font-size": 11,
+        "font-weight": 700, "font-family": "ui-monospace, Menlo, monospace",
+        stroke: "#111827", "stroke-width": 4, "stroke-linejoin": "round",
+        style: "paint-order:stroke"
+      }, ratio.toFixed(1) + "x"));
+    });
+
+    host.appendChild(svg);
+  }
+
+  function renderPairs() {
+    var host = document.getElementById("pairsChart");
+    host.textContent = "";
+    var rows = CAMPAIGN_DATA.pairs;
+    var rowH = 34;
+    var W = 1120, H = 42 + rows.length * rowH;
+    var cx = 330, scale = 1.65;
+    var svg = el("svg", { viewBox: "0 0 " + W + " " + H });
+
+    svg.appendChild(el("text", { x: cx - 10, y: 18, fill: "#fda4af", "font-size": 11, "text-anchor": "end", "font-weight": 700 }, "LOST"));
+    svg.appendChild(el("text", { x: cx + 10, y: 18, fill: "#6ee7b7", "font-size": 11, "text-anchor": "start", "font-weight": 700 }, "WON"));
+    svg.appendChild(el("text", { x: 870, y: 18, fill: "#94a3b8", "font-size": 11, "text-anchor": "end", "font-weight": 700 }, "DELTA"));
+    svg.appendChild(el("text", { x: 945, y: 18, fill: "#94a3b8", "font-size": 11, "text-anchor": "end", "font-weight": 700 }, "Z-SCORE"));
+    svg.appendChild(el("text", { x: 970, y: 18, fill: "#94a3b8", "font-size": 11, "text-anchor": "start", "font-weight": 700 }, "OUTCOME"));
+
+    svg.appendChild(el("line", { x1: cx, y1: 26, x2: cx, y2: 26 + rows.length * rowH, stroke: "#475569", "stroke-width": 1.2 }));
+
+    rows.forEach(function (r, idx) {
+      var yc = 28 + idx * rowH + rowH / 2;
+      svg.appendChild(el("text", { x: 18, y: yc + 4, fill: "#e2e8f0", "font-size": 12.2, "font-weight": 600 }, r.label));
+      var lw = r.losses * scale;
+      var rw = r.wins * scale;
+      svg.appendChild(el("rect", { x: cx - lw - 1, y: yc - 9, width: lw, height: 18, rx: 3, fill: "#f43f5e", opacity: 0.9 }));
+      svg.appendChild(el("rect", { x: cx + 1, y: yc - 9, width: rw, height: 18, rx: 3, fill: "#10b981", opacity: 0.92 }));
+      svg.appendChild(el("text", { x: cx - lw - 8, y: yc + 4, fill: "#cbd5e1", "font-size": 11.5, "text-anchor": "end", "font-family": "ui-monospace, Menlo, monospace" }, String(r.losses)));
+      svg.appendChild(el("text", { x: cx + rw + 8, y: yc + 4, fill: "#cbd5e1", "font-size": 11.5, "font-family": "ui-monospace, Menlo, monospace" }, String(r.wins)));
+      svg.appendChild(el("text", { x: 870, y: yc + 4, fill: "#f8fafc", "font-size": 12, "text-anchor": "end", "font-weight": 700, "font-family": "ui-monospace, Menlo, monospace" }, "+" + r.delta.toFixed(2) + " pts"));
+      svg.appendChild(el("text", { x: 945, y: yc + 4, fill: "#7dd3fc", "font-size": 12, "text-anchor": "end", "font-family": "ui-monospace, Menlo, monospace" }, r.z.toFixed(2)));
+      svg.appendChild(el("text", { x: 970, y: yc + 4, fill: r.outcome === "promoted" ? "#6ee7b7" : "#fcd34d", "font-size": 11.8, "font-weight": 600 }, r.outcome));
+    });
+    host.appendChild(svg);
+  }
+
+  var sortKey = "acc";
+  var sortDir = -1;
+
+  function statusClass(s) {
+    if (s.indexOf("promoted") >= 0 || s.indexOf("pass") >= 0) return "b-pass";
+    if (s.indexOf("veto") >= 0) return "b-veto";
+    if (s.indexOf("dev only") >= 0) return "b-warn";
+    return "b-ref";
+  }
+
+  function renderTable() {
+    var q = (document.getElementById("searchBox").value || "").trim().toLowerCase();
+    var rows = CAMPAIGN_DATA.ledger.filter(function (r) {
+      if (!q) return true;
+      return (r.model + " " + r.run + " " + r.split + " " + r.status).toLowerCase().indexOf(q) >= 0;
+    }).slice();
+    rows.sort(function (a, b) {
+      var av = a[sortKey], bv = b[sortKey];
+      if (av === null || av === undefined) av = -9999;
+      if (bv === null || bv === undefined) bv = -9999;
+      if (typeof av === "string") return av.localeCompare(bv) * sortDir;
+      return (av - bv) * sortDir;
+    });
+    var tb = document.getElementById("ledgerBody");
+    tb.textContent = "";
+    rows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      function td(txt, cls) {
+        var c = document.createElement("td");
+        if (cls) c.className = cls;
+        c.textContent = txt;
+        tr.appendChild(c);
+      }
+      td(r.model);
+      td(r.run);
+      td(r.split);
+      td(r.acc.toFixed(2) + "%", "num");
+      td((r.delta > 0 ? "+" : "") + r.delta.toFixed(2), "num");
+      td(r.z !== null ? r.z.toFixed(2) : "-", "num");
+      td(r.tv !== null ? r.tv.toFixed(4) : "-", "num");
+      td(r.kl !== null ? r.kl.toFixed(4) : "-", "num");
+      var st = document.createElement("td");
+      var b = document.createElement("span");
+      b.className = "badge " + statusClass(r.status);
+      b.textContent = r.status;
+      st.appendChild(b);
+      tr.appendChild(st);
+      tb.appendChild(tr);
+    });
+  }
+
+  document.querySelectorAll(".chip").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".chip").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      renderTrajectory(btn.getAttribute("data-series"));
+    });
+  });
+
+  document.querySelectorAll("th[data-sort]").forEach(function (th) {
+    th.addEventListener("click", function () {
+      var k = th.getAttribute("data-sort");
+      if (sortKey === k) { sortDir *= -1; } else { sortKey = k; sortDir = -1; }
+      renderTable();
+    });
+  });
+
+  document.getElementById("searchBox").addEventListener("input", renderTable);
+
+  document.getElementById("exportBtn").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(CAMPAIGN_DATA, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "durer_campaign_data.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  renderKPIs();
+  renderTrajectory("all");
+  renderPinsker();
+  renderPairs();
+  renderTable();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durer - Lean 4.36.0 Measured-TV Certificate &amp; Merkle Receipt Inspector</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #070b14;
+  --surface: #0d1322;
+  --card: #111827;
+  --card-hi: #151e30;
+  --border: #1e293b;
+  --border-hi: #334155;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --amber: #f59e0b;
+  --amber-soft: #fcd34d;
+  --cyan: #22d3ee;
+  --emerald: #10b981;
+  --rose: #f43f5e;
+  --violet: #a78bfa;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: radial-gradient(circle at 80% 0%, #1c1917 0%, #0b1426 42%, #070b14 100%);
+  color: var(--text);
+  font-family: var(--sans);
+  line-height: 1.5;
+}
+a { color: var(--cyan); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 24px 24px 48px; }
+.topbar {
+  background: linear-gradient(135deg, rgba(245,158,11,0.10), rgba(16,185,129,0.08), rgba(17,24,39,0.92));
+  border: 1px solid var(--border-hi);
+  border-radius: 14px;
+  padding: 20px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.title-group h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+.title-group h1 span { color: var(--amber); }
+.meta-row {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.meta-row strong { color: #cbd5e1; font-weight: 600; }
+.pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.pill-green { color: #6ee7b7; background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.40); }
+.pill-amber { color: #fcd34d; background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.40); }
+.pill-cyan { color: #67e8f9; background: rgba(34,211,238,0.12); border-color: rgba(34,211,238,0.36); }
+.pill-rose { color: #fda4af; background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.42); }
+.section { margin-top: 18px; }
+.card {
+  background: rgba(17,24,39,0.88);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.card-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
+}
+.card-sub { font-size: 12px; color: var(--muted); }
+.kernel-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+@media (max-width: 1040px) { .kernel-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .kernel-grid { grid-template-columns: 1fr; } }
+.kcard {
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  border-radius: 10px;
+  padding: 13px 14px;
+  position: relative;
+  overflow: hidden;
+}
+.kcard::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 2px;
+  background: var(--emerald);
+}
+.kcard.ext::before { background: var(--cyan); }
+.kname { font-family: var(--mono); font-size: 13px; font-weight: 700; color: #f8fafc; }
+.klang { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.ksha {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #cbd5e1;
+  background: #070b14;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+  display: inline-block;
+  margin-top: 8px;
+}
+.kstatus {
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #34d399;
+}
+.kcard.ext .kstatus { color: #67e8f9; }
+.two-col { display: grid; grid-template-columns: 1.05fr 1fr; gap: 16px; }
+@media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+.slider-row {
+  display: grid;
+  grid-template-columns: 145px 1fr 78px;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 11px;
+}
+.slider-row label { font-size: 12.5px; color: #cbd5e1; font-weight: 600; }
+.slider-row input[type=range] {
+  width: 100%;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+.slider-val {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  text-align: right;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+.preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.preset-btn {
+  background: var(--surface);
+  color: #cbd5e1;
+  border: 1px solid var(--border-hi);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.preset-btn:hover { border-color: var(--amber); color: #f8fafc; }
+.preset-btn.active { background: rgba(245,158,11,0.16); border-color: var(--amber); color: #fcd34d; }
+.meter-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 10px;
+}
+.meter-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 7px;
+  color: #cbd5e1;
+}
+.meter-label strong { font-family: var(--mono); color: #f8fafc; font-variant-numeric: tabular-nums; }
+.meter-track {
+  position: relative;
+  height: 12px;
+  border-radius: 999px;
+  background: #070b14;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.meter-fill { height: 100%; border-radius: 999px; transition: width 0.18s ease, background 0.18s ease; }
+.meter-cap {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 2px;
+  background: #f8fafc;
+  opacity: 0.75;
+}
+.obligation-list { display: grid; gap: 8px; margin-top: 14px; }
+.ob-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.ob-item code { font-family: var(--mono); color: #e2e8f0; font-size: 11.5px; }
+.ob-desc { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.ob-badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.ob-pass { color: #34d399; background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.4); }
+.ob-fail { color: #fda4af; background: rgba(244,63,94,0.16); border: 1px solid rgba(244,63,94,0.45); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab {
+  background: var(--surface);
+  color: #cbd5e1;
+  border: 1px solid var(--border-hi);
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--mono);
+}
+.tab.active { background: rgba(34,211,238,0.14); border-color: var(--cyan); color: #67e8f9; }
+.code-box {
+  background: #070b14;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 11.8px;
+  line-height: 1.55;
+  color: #dbeafe;
+  margin: 0;
+  max-height: 365px;
+  overflow-y: auto;
+}
+.receipt-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+@media (max-width: 900px) { .receipt-grid { grid-template-columns: 1fr; } }
+.rfield {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 11px 13px;
+}
+.rlabel { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.rval { font-family: var(--mono); font-size: 12px; color: #f8fafc; margin-top: 5px; word-break: break-all; }
+.cmd-row {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.cmd-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #070b14;
+  border: 1px solid var(--border-hi);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #e2e8f0;
+  overflow-x: auto;
+}
+.copy-btn {
+  background: #0f172a;
+  color: #cbd5e1;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  font-family: inherit;
+  flex-shrink: 0;
+}
+.copy-btn:hover { border-color: var(--cyan); color: #f8fafc; }
+.nav-foot {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="title-group">
+      <h1><span>Durer</span> Lean 4.36.0 Certificate &amp; Receipt Inspector</h1>
+      <div class="meta-row">
+        <span><strong>Spec:</strong> ADR-0010 (<code>SafeMeasuredTVCommit</code>)</span>
+        <span><strong>Toolchain:</strong> Lean <code>v4.36.0</code> + Mathlib</span>
+        <span><strong>Axioms:</strong> <code>propext</code>, <code>Quot.sound</code>, <code>Classical.choice</code></span>
+        <span><strong>Ledger:</strong> RFC-6962 BLAKE3 + Ed25519</span>
+      </div>
+    </div>
+    <div class="pill-row">
+      <span class="pill pill-green" id="headerVerdict">ENVELOPE PASS</span>
+      <span class="pill pill-cyan">4/4 KERNELS IN CI</span>
+      <span class="pill pill-amber">ANTI-VACUITY CANARY</span>
+    </div>
+  </header>
+
+  <section class="section card">
+    <div class="card-head">
+      <div>
+        <h2>Multi-Kernel Paranoid Replay Matrix</h2>
+        <div class="card-sub">Replayed on every push to <code>main</code> in <code>.github/workflows/lean.yml</code> across four independent typecheckers plus external <code>drypoint v0.3.0</code> attestation.</div>
+      </div>
+      <span class="pill pill-green">zero sorry &middot; zero trustCompiler</span>
+    </div>
+    <div class="kernel-grid">
+      <div class="kcard">
+        <div class="kname">lean4_official</div>
+        <div class="klang">C++ kernel (lake build)</div>
+        <span class="ksha">Lean v4.36.0</span>
+        <div class="kstatus">PASS &middot; 15 modules</div>
+      </div>
+      <div class="kcard">
+        <div class="kname">lean4lean</div>
+        <div class="klang">Independent Lean checker</div>
+        <span class="ksha">commit d0d21c1</span>
+        <div class="kstatus">PASS &middot; --fresh</div>
+      </div>
+      <div class="kcard">
+        <div class="kname">con-ron</div>
+        <div class="klang">Verified Rust kernel</div>
+        <span class="ksha">commit ec96f76</span>
+        <div class="kstatus">PASS &middot; --olean</div>
+      </div>
+      <div class="kcard">
+        <div class="kname">nanoda_bin</div>
+        <div class="klang">Rust export checker</div>
+        <span class="ksha">7aa17cf / l4e 26cd00e</span>
+        <div class="kstatus">PASS &middot; 3-axiom cap</div>
+      </div>
+      <div class="kcard ext">
+        <div class="kname">drypoint v0.3.0</div>
+        <div class="klang">External paranoid attestor</div>
+        <span class="ksha">durer-lean-paranoid-v1</span>
+        <div class="kstatus">INTEROP VERIFIED</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section two-col">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Interactive <code>MultiRoundEnvelope</code> Simulator</h2>
+          <div class="card-sub">Adjust per-round measured TV (512 anchors) and test the exact Lean rational obligations enforced by <code>SafeMeasuredTVCommit</code>.</div>
+        </div>
+      </div>
+
+      <div class="preset-row">
+        <button class="preset-btn active" type="button" data-preset="s0">Real Seed 0 (0.045, 0.033, 0.035)</button>
+        <button class="preset-btn" type="button" data-preset="s1">Real Seed 1 (0.053, 0.024, 0.024)</button>
+        <button class="preset-btn" type="button" data-preset="tight">Cap Boundary (0.068 x 3)</button>
+        <button class="preset-btn" type="button" data-preset="canary">Bad Canary (Vetoed)</button>
+      </div>
+
+      <div class="slider-row">
+        <label for="tv1">Round 1 TV (vs base)</label>
+        <input id="tv1" type="range" min="0" max="0.12" step="0.001" value="0.045">
+        <span class="slider-val" id="tv1Val">0.045</span>
+      </div>
+      <div class="slider-row">
+        <label for="tv2">Round 2 TV (vs parent)</label>
+        <input id="tv2" type="range" min="0" max="0.12" step="0.001" value="0.033">
+        <span class="slider-val" id="tv2Val">0.033</span>
+      </div>
+      <div class="slider-row">
+        <label for="tv3">Round 3 TV (vs parent)</label>
+        <input id="tv3" type="range" min="0" max="0.12" step="0.001" value="0.035">
+        <span class="slider-val" id="tv3Val">0.035</span>
+      </div>
+      <div class="slider-row">
+        <label for="anchors">Anchor prompts (n)</label>
+        <input id="anchors" type="range" min="128" max="1024" step="64" value="512">
+        <span class="slider-val" id="anchorsVal">512</span>
+      </div>
+
+      <div class="meter-box">
+        <div class="meter-label">
+          <span>Worst-case triangle sum (&Sigma; TV<sub>r</sub>) vs Lean cap <code>0.205</code></span>
+          <strong id="sumLabel">0.113 / 0.205</strong>
+        </div>
+        <div class="meter-track">
+          <div class="meter-fill" id="sumFill" style="width:45%;background:#10b981;"></div>
+          <div class="meter-cap" style="left:82%;" title="Lean cap 0.205"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px;">
+          <span>0.000</span>
+          <span>Per-round cap: 0.068 &middot; Measured s0 peak from base: 0.074</span>
+          <span>0.250</span>
+        </div>
+      </div>
+
+      <div class="obligation-list" id="obligations"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Formal Proof &amp; Digest Binding</h2>
+          <div class="card-sub">Inspect the actual Lean 4.36.0 definitions checked in CI (no <code>Nat</code> truncated subtraction).</div>
+        </div>
+        <div class="tabs">
+          <button class="tab active" type="button" data-code="measured">SafeMeasuredTV</button>
+          <button class="tab" type="button" data-code="canary">BadCanary</button>
+          <button class="tab" type="button" data-code="solution">Solution.lean</button>
+        </div>
+      </div>
+      <pre class="code-box" id="codeViewer"></pre>
+    </div>
+  </section>
+
+  <section class="section card">
+    <div class="card-head">
+      <div>
+        <h2>Ed25519 + RFC-6962 BLAKE3 Receipt Anatomy (<code>durer-commitd</code>)</h2>
+        <div class="card-sub">Every promoted adapter binds its weights, evaluation cone, and Lean certificate before Ring 2 serves it.</div>
+      </div>
+      <span class="pill pill-amber">ADR-0010 &middot; Dual Witness</span>
+    </div>
+    <div class="receipt-grid">
+      <div class="rfield">
+        <div class="rlabel">Schema &amp; Domain Separation</div>
+        <div class="rval">DURER-COMMIT-V1\0 &middot; durer-adapter-receipt-v1<br>witnesses: LeanParanoid + MechEval</div>
+      </div>
+      <div class="rfield">
+        <div class="rlabel">Content &amp; Cone Binding</div>
+        <div class="rval">adapter_blake3 (64 hex chars)<br>eval_cone_blake3 (64 hex chars)</div>
+      </div>
+      <div class="rfield">
+        <div class="rlabel">Note on Scope (Honest Status)</div>
+        <div class="rval">Proofs certify measured metrics &amp; chain arithmetic stay below caps; they do not prove arbitrary future inputs.</div>
+      </div>
+    </div>
+    <div class="cmd-row">
+      <div class="cmd-box">
+        <code>durer verify-certificate --metrics certificate_metrics.json --solution Solution.lean --adapter-dir ./adapter --promotion promotion.json</code>
+        <button class="copy-btn" type="button" data-copy="durer verify-certificate --metrics certificate_metrics.json --solution Solution.lean --adapter-dir ./adapter --promotion promotion.json">Copy</button>
+      </div>
+      <div class="cmd-box">
+        <code>durer verify-receipt --pubkey &lt;ring0_pubkey_hex&gt; --cas-dir /var/lib/durer/cas --lora-name &lt;adapter&gt;</code>
+        <button class="copy-btn" type="button" data-copy="durer verify-receipt --pubkey <ring0_pubkey_hex> --cas-dir /var/lib/durer/cas --lora-name <adapter>">Copy</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="nav-foot">
+    <span><a href="index.html">Showcase Hub</a> &middot; <a href="compounding_demo.html">Compounding Dashboard</a> &middot; <a href="ring_explorer.html">Four-Ring Explorer</a></span>
+    <span>Zero external CDNs &middot; Grounded in formal_lean/DurerVerify/Challenge.lean &amp; lean.yml</span>
+  </footer>
+</div>
+<script>
+(function () {
+  var PER_CAP = 0.068;
+  var TOTAL_CAP = 0.205;
+  var MIN_ANCHORS = 512;
+
+  var CODE_TABS = {
+    measured: [
+      "-- formal_lean/DurerVerify/Challenge.lean (Lean v4.36.0 + Mathlib)",
+      "structure MeasuredTVEnvelope where",
+      "  etaSpectralMax  : Q",
+      "  epsNullFp32Max  : Q",
+      "  perRoundTvCap   : Q   -- 68 / 1000 (ADR-0011 Amendment 1)",
+      "  totalDriftTvCap : Q   -- 205 / 1000",
+      "  minAnchors      : Nat -- 512 fixed prompts",
+      "  maxRounds       : Nat -- 3",
+      "",
+      "def SafeMeasuredTVCommit (env : MeasuredTVEnvelope) (cand : MeasuredTVCandidate) : Prop :=",
+      "  (0 <= cand.spectralBound /\\ cand.spectralBound <= env.etaSpectralMax) /\\",
+      "  (0 <= cand.nullResidual  /\\ cand.nullResidual  <= env.epsNullFp32Max) /\\",
+      "  (0 <= cand.roundTv       /\\ cand.roundTv       <= env.perRoundTvCap) /\\",
+      "  (0 <= cand.totalTv       /\\ cand.totalTv       <= env.totalDriftTvCap) /\\",
+      "  ((cand.roundsCompleted : Q) * env.perRoundTvCap <= env.totalDriftTvCap) /\\",
+      "  (env.minAnchors <= cand.nAnchors) /\\",
+      "  (cand.adapterDigestBlake3.length = 64) /\\",
+      "  (cand.evalConeBlake3.length = 64)"
+    ].join("\n"),
+    canary: [
+      "-- Anti-vacuity negative canary (Challenge.lean:131-159)",
+      "def BadMeasuredTVCanary : MeasuredTVCandidate where",
+      "  spectralBound       := 1 / 10    -- exceeds 1 / 20",
+      "  nullResidual        := 1 / 100   -- exceeds 1 / 100000",
+      "  roundTv             := 1 / 2     -- exceeds 68 / 1000",
+      "  totalTv             := 1 / 2     -- exceeds 205 / 1000",
+      "  roundsCompleted     := 4         -- exceeds maxRounds = 3",
+      "  nAnchors            := 0         -- below minAnchors = 512",
+      "  adapterDigestBlake3 := \"\"        -- invalid digest length",
+      "  evalConeBlake3      := \"\"        -- invalid cone digest",
+      "",
+      "theorem specification_rejects_bad_tv_canary :",
+      "    Not (SafeMeasuredTVCommit DefaultMeasuredTVEnvelope BadMeasuredTVCanary) := by",
+      "  unfold SafeMeasuredTVCommit DefaultMeasuredTVEnvelope BadMeasuredTVCanary",
+      "  intro h",
+      "  exact absurd h.2.2.1.2 (by norm_num)"
+    ].join("\n"),
+    solution: [
+      "-- Generated by Rust daemon/durer/src/loop_core.rs (generate_solution_lean)",
+      "import DurerVerify.Challenge",
+      "import DurerVerify.MultiRoundEnvelope",
+      "",
+      "theorem candidate_commit_safe :",
+      "    SafeMeasuredTVCommit CurrentEnvelope CandidateMetrics := by",
+      "  unfold SafeMeasuredTVCommit CurrentEnvelope CandidateMetrics",
+      "  refine <by norm_num, by norm_num, by norm_num, by norm_num,",
+      "          by norm_num, by norm_num, by decide, by decide>",
+      "",
+      "theorem candidate_chain_bounded :",
+      "    totalTvFromBase <= (3 : R) * (68 / 1000 : R) := by",
+      "  exact DurerVerify.MultiRoundEnvelope.total_tv_le_measured_chain ...",
+      "",
+      "-- Verified offline by: durer verify-certificate",
+      "-- Replayed in CI by: lean4_official, lean4lean, con-ron, nanoda_bin"
+    ].join("\n")
+  };
+
+  var tv1El = document.getElementById("tv1");
+  var tv2El = document.getElementById("tv2");
+  var tv3El = document.getElementById("tv3");
+  var ancEl = document.getElementById("anchors");
+  var obEl = document.getElementById("obligations");
+  var codeEl = document.getElementById("codeViewer");
+  var verdictEl = document.getElementById("headerVerdict");
+
+  function fmt(x) { return Number(x).toFixed(3); }
+
+  function renderObligations() {
+    var t1 = parseFloat(tv1El.value);
+    var t2 = parseFloat(tv2El.value);
+    var t3 = parseFloat(tv3El.value);
+    var nAnc = parseInt(ancEl.value, 10);
+    var maxR = Math.max(t1, t2, t3);
+    var sum = t1 + t2 + t3;
+
+    document.getElementById("tv1Val").textContent = fmt(t1);
+    document.getElementById("tv2Val").textContent = fmt(t2);
+    document.getElementById("tv3Val").textContent = fmt(t3);
+    document.getElementById("anchorsVal").textContent = String(nAnc);
+
+    var pct = Math.min(100, (sum / 0.25) * 100);
+    var fill = document.getElementById("sumFill");
+    fill.style.width = pct.toFixed(1) + "%";
+    fill.style.background = sum <= TOTAL_CAP ? (sum <= 0.14 ? "#10b981" : "#f59e0b") : "#f43f5e";
+    document.getElementById("sumLabel").textContent = fmt(sum) + " / " + fmt(TOTAL_CAP);
+
+    var checks = [
+      {
+        name: "roundTv <= perRoundTvCap",
+        desc: "max(r1, r2, r3) = " + fmt(maxR) + " vs 0.068",
+        ok: maxR <= PER_CAP + 1e-9
+      },
+      {
+        name: "total_tv_le_measured_chain",
+        desc: "Triangle chain sum " + fmt(sum) + " vs totalDriftTvCap 0.205",
+        ok: sum <= TOTAL_CAP + 1e-9
+      },
+      {
+        name: "minAnchors <= nAnchors",
+        desc: nAnc + " fixed anchor prompts vs minimum 512",
+        ok: nAnc >= MIN_ANCHORS
+      },
+      {
+        name: "specification_rejects_bad_tv_canary",
+        desc: "Negative canary (0.500 TV, 0 anchors, empty BLAKE3) MUST fail",
+        ok: true
+      }
+    ];
+
+    var allOk = checks.every(function (c) { return c.ok; });
+    verdictEl.textContent = allOk ? "ENVELOPE PASS" : "RING 1 VETO";
+    verdictEl.className = "pill " + (allOk ? "pill-green" : "pill-rose");
+
+    obEl.textContent = "";
+    checks.forEach(function (c) {
+      var row = document.createElement("div");
+      row.className = "ob-item";
+      var left = document.createElement("div");
+      var title = document.createElement("code");
+      title.textContent = c.name;
+      var desc = document.createElement("div");
+      desc.className = "ob-desc";
+      desc.textContent = c.desc;
+      left.appendChild(title);
+      left.appendChild(desc);
+      var badge = document.createElement("span");
+      badge.className = "ob-badge " + (c.ok ? "ob-pass" : "ob-fail");
+      badge.textContent = c.ok ? "PROVED" : "REJECTED";
+      row.appendChild(left);
+      row.appendChild(badge);
+      obEl.appendChild(row);
+    });
+  }
+
+  var presets = {
+    s0: [0.045, 0.033, 0.035, 512],
+    s1: [0.053, 0.024, 0.024, 512],
+    tight: [0.068, 0.068, 0.068, 512],
+    canary: [0.095, 0.072, 0.061, 256]
+  };
+
+  document.querySelectorAll(".preset-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".preset-btn").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      var p = presets[btn.getAttribute("data-preset")];
+      tv1El.value = p[0];
+      tv2El.value = p[1];
+      tv3El.value = p[2];
+      ancEl.value = p[3];
+      renderObligations();
+    });
+  });
+
+  [tv1El, tv2El, tv3El, ancEl].forEach(function (el) {
+    el.addEventListener("input", function () {
+      document.querySelectorAll(".preset-btn").forEach(function (b) { b.classList.remove("active"); });
+      renderObligations();
+    });
+  });
+
+  document.querySelectorAll(".tab").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".tab").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      codeEl.textContent = CODE_TABS[btn.getAttribute("data-code")];
+    });
+  });
+
+  document.querySelectorAll(".copy-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          btn.textContent = "Copied";
+          setTimeout(function () { btn.textContent = "Copy"; }, 1200);
+        });
+      }
+    });
+  });
+
+  codeEl.textContent = CODE_TABS.measured;
+  renderObligations();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Durer - Four-Ring Zero-Trust Control Plane &amp; Ecosystem Explorer</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #070b14;
+  --surface: #0d1322;
+  --card: #111827;
+  --border: #1e293b;
+  --border-hi: #334155;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --amber: #f59e0b;
+  --cyan: #22d3ee;
+  --emerald: #10b981;
+  --violet: #a78bfa;
+  --rose: #f43f5e;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: radial-gradient(circle at 20% 0%, #0f1b38 0%, #070b14 55%, #050811 100%);
+  color: var(--text);
+  font-family: var(--sans);
+  line-height: 1.5;
+}
+a { color: var(--cyan); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 24px 24px 48px; }
+.topbar {
+  background: linear-gradient(135deg, rgba(167,139,250,0.10), rgba(34,211,238,0.08), rgba(17,24,39,0.92));
+  border: 1px solid var(--border-hi);
+  border-radius: 14px;
+  padding: 20px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.title-group h1 { margin: 0; font-size: 22px; font-weight: 700; color: #f8fafc; letter-spacing: -0.02em; }
+.title-group h1 span { color: var(--cyan); }
+.sub { margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+.pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  padding: 5px 11px; border-radius: 999px; border: 1px solid transparent;
+}
+.p-amber { color: #fcd34d; background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.40); }
+.p-green { color: #6ee7b7; background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.40); }
+.p-cyan { color: #67e8f9; background: rgba(34,211,238,0.12); border-color: rgba(34,211,238,0.36); }
+.main-grid {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 960px) { .main-grid { grid-template-columns: 1fr; } }
+.card {
+  background: rgba(17,24,39,0.88);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+.card h2 { margin: 0 0 4px; font-size: 15px; font-weight: 700; color: #f8fafc; }
+.card-sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+.ring-stack { display: grid; gap: 10px; }
+.ring-btn {
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 1.5px solid var(--border-hi);
+  border-radius: 11px;
+  padding: 13px 15px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.ring-btn:hover { transform: translateX(3px); }
+.ring-btn.active { background: #131c31; box-shadow: 0 0 0 1px rgba(255,255,255,0.08); }
+.ring-btn[data-ring="r3"].active { border-color: var(--violet); }
+.ring-btn[data-ring="r1"].active { border-color: var(--cyan); }
+.ring-btn[data-ring="r0"].active { border-color: var(--amber); }
+.ring-btn[data-ring="r2"].active { border-color: var(--emerald); }
+.ring-btn[data-ring="edge"].active { border-color: #38bdf8; }
+.r-title { font-size: 14px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 8px; }
+.r-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.r-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 3px; }
+.r-tag {
+  font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+  padding: 3px 8px; border-radius: 999px; background: #070b14;
+  border: 1px solid var(--border-hi); color: #cbd5e1;
+}
+.insp-header {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--border);
+}
+.insp-title { font-size: 17px; font-weight: 700; color: #f8fafc; margin: 0; }
+.insp-uid { font-family: var(--mono); font-size: 11.5px; color: var(--amber); margin-top: 3px; }
+.insp-desc { font-size: 13px; color: #cbd5e1; margin: 12px 0; }
+.kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+@media (max-width: 600px) { .kv-grid { grid-template-columns: 1fr; } }
+.kv {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.kv-k { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+.kv-v { font-family: var(--mono); font-size: 11.5px; color: #f8fafc; margin-top: 4px; }
+.inv-list { display: grid; gap: 7px; }
+.inv-item {
+  background: #070b14;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--emerald);
+  border-radius: 6px;
+  padding: 8px 11px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.eco-section { margin-top: 18px; }
+.eco-grid {
+  display: grid;
+  grid-template-columns: 1fr 28px 1.15fr 28px 1fr 28px 1fr;
+  gap: 8px;
+  align-items: stretch;
+}
+@media (max-width: 1040px) {
+  .eco-grid { grid-template-columns: 1fr; }
+  .eco-arrow { display: none; }
+}
+.eco-card {
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  border-radius: 10px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.eco-card.core {
+  border-color: var(--amber);
+  background: linear-gradient(160deg, rgba(245,158,11,0.09), #0d1322 65%);
+}
+.eco-name { font-family: var(--mono); font-size: 13.5px; font-weight: 700; color: #f8fafc; }
+.eco-ver { font-family: var(--mono); font-size: 10.5px; color: var(--cyan); }
+.eco-role { font-size: 12px; color: var(--muted); margin: 7px 0; }
+.eco-wire {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: #fcd34d;
+  background: #070b14;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 4px 7px;
+  word-break: break-all;
+}
+.eco-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 700;
+}
+.tx-bar {
+  margin-top: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 13px 15px;
+}
+.tx-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+@media (max-width: 820px) { .tx-steps { grid-template-columns: 1fr; } }
+.tx-step {
+  background: #070b14;
+  border: 1px solid var(--border-hi);
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 11.5px;
+}
+.tx-step strong { display: block; font-family: var(--mono); color: var(--amber); font-size: 11px; margin-bottom: 3px; }
+.tx-step.safe strong { color: var(--emerald); }
+.tx-step.fail strong { color: var(--rose); }
+.nav-foot {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="title-group">
+      <h1><span>Durer</span> Four-Ring Control Plane &amp; Ecosystem Explorer</h1>
+      <div class="sub">Click any ring to inspect UID privileges, Linux sandboxing invariants, wire framing, and honest hardware-status badges.</div>
+    </div>
+    <div class="pill-row">
+      <span class="pill p-amber">RING-0 TCB</span>
+      <span class="pill p-cyan">NO --BEST-EFFORT</span>
+      <span class="pill p-green">ZERO IDE DEPS</span>
+    </div>
+  </header>
+
+  <section class="main-grid">
+    <div class="card">
+      <h2>Privilege Ring Stack</h2>
+      <div class="card-sub">Training and search (Rings 2&ndash;3) cannot promote their own work or sign serving receipts.</div>
+      <div class="ring-stack">
+        <button class="ring-btn active" type="button" data-ring="r0">
+          <div>
+            <div class="r-title"><span class="r-dot" style="background:#f59e0b"></span>Ring 0 &middot; Commit Control Plane (TCB)</div>
+            <div class="r-meta">UID 10000 &middot; mode 0600 keys &middot; durer-commitd &amp; Challenge.lean</div>
+          </div>
+          <span class="r-tag">IMMUTABLE</span>
+        </button>
+        <button class="ring-btn" type="button" data-ring="r1">
+          <div>
+            <div class="r-title"><span class="r-dot" style="background:#22d3ee"></span>Ring 1 &middot; Promotion Gate &amp; Formal Checks</div>
+            <div class="r-meta">UID 10010 &middot; networkless &middot; read-only specs &amp; Lean 4.36.0</div>
+          </div>
+          <span class="r-tag">ADMITTER</span>
+        </button>
+        <button class="ring-btn" type="button" data-ring="r2">
+          <div>
+            <div class="r-title"><span class="r-dot" style="background:#10b981"></span>Ring 2 &middot; GPU Trainer &amp; Serving Runtime</div>
+            <div class="r-meta">UID 10020 / 10021 &middot; sync-net pinned &middot; PyTorch + vLLM</div>
+          </div>
+          <span class="r-tag">UNTRUSTED</span>
+        </button>
+        <button class="ring-btn" type="button" data-ring="r3">
+          <div>
+            <div class="r-title"><span class="r-dot" style="background:#a78bfa"></span>Ring 3 &middot; Micro-Harness &amp; Policy Rollouts</div>
+            <div class="r-meta">UID 10030+ &middot; bwrap + Landlock ABI &ge; 4 + seccomp-bpf</div>
+          </div>
+          <span class="r-tag">EPHEMERAL</span>
+        </button>
+        <button class="ring-btn" type="button" data-ring="edge">
+          <div>
+            <div class="r-title"><span class="r-dot" style="background:#38bdf8"></span>Edge Rail &middot; Consumer MCP &amp; OpenAI Proxy</div>
+            <div class="r-meta">127.0.0.1:8080 &middot; read-only &middot; pinned weight_version</div>
+          </div>
+          <span class="r-tag">CONSUMER</span>
+        </button>
+      </div>
+      <div class="tx-bar">
+        <div style="font-size:12.5px;font-weight:700;color:#f8fafc;">Transactional <code>durer-commitd</code> &harr; <code>vLLM</code> Sync (Fail-Closed)</div>
+        <div class="tx-steps">
+          <div class="tx-step"><strong>1. PEERCRED</strong>Verify UDS UID + dual Ed25519 witnesses</div>
+          <div class="tx-step"><strong>2. /pause</strong>Freeze inference queue on vLLM</div>
+          <div class="tx-step"><strong>3. LOAD</strong>Stream signed adapter + receipt</div>
+          <div class="tx-step safe"><strong>4. /resume</strong>Verify digest, unpause serving</div>
+          <div class="tx-step fail"><strong>5. ROLLBACK</strong>On error, revert or stay paused</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="inspectorPanel"></div>
+  </section>
+
+  <section class="eco-section card">
+    <h2>Modular Open-Weight RSI Ecosystem</h2>
+    <div class="card-sub">Every stage works standalone and connects via frozen v1.0 cryptographic contracts (verified by <code>tests/test_sister_repo_interop.py</code>).</div>
+    <div class="eco-grid">
+      <div class="eco-card">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span class="eco-name">hardground</span>
+            <span class="eco-ver">v1.0.0</span>
+          </div>
+          <div class="eco-role">Hardened evals: 8-world SQL vacuity filtering, bundled rusqlite, slice locking, e-values, DSSE receipts.</div>
+        </div>
+        <div class="eco-wire">eval_cone_blake3 &middot; test_slices.json</div>
+      </div>
+      <div class="eco-arrow">&rarr;</div>
+      <div class="eco-card core">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span class="eco-name">durer</span>
+            <span class="eco-ver">main / 1.0.0</span>
+          </div>
+          <div class="eco-role">Four-ring gated compounding RL, Rust <code>durer-commitd</code> / <code>durer-sandbox</code>, Lean 4.36.0 measured-TV proofs.</div>
+        </div>
+        <div class="eco-wire">SafeMeasuredTVCommit &middot; .receipt.sig</div>
+      </div>
+      <div class="eco-arrow">&rarr;</div>
+      <div class="eco-card">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span class="eco-name">schlieren</span>
+            <span class="eco-ver">v0.5.1</span>
+          </div>
+          <div class="eco-role">Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker KL HTML5 cards, K-FAC / EAP-IG.</div>
+        </div>
+        <div class="eco-wire">DURER-MECH-EVAL-V1\0</div>
+      </div>
+      <div class="eco-arrow">+</div>
+      <div class="eco-card">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span class="eco-name">drypoint</span>
+            <span class="eco-ver">v0.3.0</span>
+          </div>
+          <div class="eco-role">Standalone paranoid Lean multi-kernel attestor supporting <code>MultiRoundEnvelope</code> and measured-TV checks.</div>
+        </div>
+        <div class="eco-wire">durer-lean-paranoid-v1</div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="nav-foot">
+    <span><a href="index.html">Showcase Hub</a> &middot; <a href="compounding_demo.html">Compounding Dashboard</a> &middot; <a href="certificate_demo.html">Certificate Inspector</a></span>
+    <span>Zero external CDNs &middot; Honest runtime status inside every ring card</span>
+  </footer>
+</div>
+<script>
+(function () {
+  var RINGS = {
+    r0: {
+      title: "Ring 0: Commit Control Plane (TCB)",
+      uid: "UID 10000 · mode 0600 keyring · PR_SET_NO_NEW_PRIVS",
+      badge: "TESTED (MOCK vLLM)",
+      badgeClass: "p-amber",
+      desc: "The immutable trusted computing base. durer-commitd is the only process permitted to sign Ed25519 commit receipts, append to the RFC-6962 BLAKE3 Merkle ledger, and call vLLM weight-reload endpoints.",
+      kvs: [
+        { k: "Components", v: "durer-commitd, durer-sandbox, Challenge.lean" },
+        { k: "Auth Channel", v: "AF_UNIX /run/durer/commitd.sock + SO_PEERCRED" },
+        { k: "Storage", v: "Content-addressed BLAKE3 CAS + Merkle log" },
+        { k: "Hardware Status", v: "1,000 fault-injected cycles; mock vLLM on Linux" }
+      ],
+      invariants: [
+        "Requires dual Ed25519 witness signatures (LeanParanoid + MechEval) before staging any adapter.",
+        "Fail-closed rollback: if reload or digest verification fails after /pause, serving stays paused rather than serving unverified weights.",
+        "Challenge.lean is read-only to Rings 1-3 and uses exact rationals Q (never Nat truncated subtraction)."
+      ]
+    },
+    r1: {
+      title: "Ring 1: Promotion Gate & Formal Checks",
+      uid: "UID 10010 · networkless · read-only specs",
+      badge: "GPU + CI VERIFIED",
+      badgeClass: "p-green",
+      desc: "Evaluates candidate adapters against sealed single-use test slices or dev gates, enforces exact sign-test cross-task retention, checks measured TV against anchor prompts, and builds Lean 4.36.0 proof obligations.",
+      kvs: [
+        { k: "Statistical Gate", v: "Paired z >= 2.0, exact McNemar p, e-value" },
+        { k: "Drift Guard", v: "512 anchors · TV <= 0.068/rnd · 0.205 total" },
+        { k: "Retention", v: "gsm8k (500) + code_pytest / code_mbpp (500)" },
+        { k: "Formal Replay", v: "lean4, lean4lean, con-ron, nanoda_bin in CI" }
+      ],
+      invariants: [
+        "Zero network access and zero write permissions to adapter weights or Ring-0 signing keys.",
+        "Drift precheck runs BEFORE opening single-use test slices so scarce test rows are never wasted.",
+        "Bans sorryAx, trustCompiler, and custom axioms; only propext, Quot.sound, Classical.choice pass."
+      ]
+    },
+    r2: {
+      title: "Ring 2: GPU Trainer & Serving Runtime",
+      uid: "UID 10020 (trainer) / UID 10021 (vLLM) · sync-net pinned",
+      badge: "L4 / A100 VERIFIED",
+      badgeClass: "p-green",
+      desc: "Runs untrusted PyTorch GRPO/RFT/DAPO training on Apache-2.0 open weights (Qwen3-0.6B, Qwen3-1.7B, Qwen3-8B refs) and serves committed adapters through vLLM with receipt verification.",
+      kvs: [
+        { k: "Proven on GPU", v: "GRPO + RFT, LoRA r=8, TinyLoRA (26 B), MuonOGD" },
+        { k: "Checkpoint Pick", v: "select_checkpoint_by_tv + KL anchor penalty" },
+        { k: "Serving Packager", v: "durer package-adapter (vLLM + Ray Serve YAML)" },
+        { k: "Wire-Format Only", v: "verl sparse-delta sync plugin (not live-run)" }
+      ],
+      invariants: [
+        "FP32 side-branch preservation for surgical updates; no destructive BF16 in-place null-space merges.",
+        "Zero access to Ring-0 keys or private final-exam rows (2,330 sealed rows remain untouched).",
+        "vLLM receipt resolver verifies Ring-0 .receipt.sig before activating any LoRA adapter."
+      ]
+    },
+    r3: {
+      title: "Ring 3: Micro-Harness & Policy Rollouts",
+      uid: "UID 10030+ · ephemeral · unshared PID/IPC/net",
+      badge: "SANDBOX TESTED",
+      badgeClass: "p-cyan",
+      desc: "Executes self-modifiable EVOLVE-BLOCK micro-harness logic (AIDE-85 UCB1 bandit, failure memory, GSME archive) and untrusted model-generated code/SQL inside kernel-confined sandboxes.",
+      kvs: [
+        { k: "Linux Isolation", v: "bwrap + Landlock ABI >= 4 + seccomp-bpf" },
+        { k: "Blocked Syscalls", v: "AF_UNIX, socket, ptrace, bpf, io_uring" },
+        { k: "Cluster Option", v: "kata-fc Firecracker microVM (deploy/k8s/)" },
+        { k: "Hardware Status", v: "Unit tested; not yet run on Linux 6.7+ cluster" }
+      ],
+      invariants: [
+        "No --best-effort fallback: durer-sandbox exits immediately if Landlock ABI < 4 is unavailable.",
+        "Zero external network interfaces and zero filesystem mounts to keys or private test splits.",
+        "Zero external IDE assistant files (.agents/, .claude/, GEMINI.md, AGENTS.md) allowed in repo or container."
+      ]
+    },
+    edge: {
+      title: "Edge Rail: Consumer MCP & OpenAI Proxy",
+      uid: "127.0.0.1:8080 · read-only · strict Origin check",
+      badge: "MOCK TESTED",
+      badgeClass: "p-cyan",
+      desc: "Standardized consumer interface exposing committed adapters over MCP Streamable HTTP JSON-RPC 2.0 and OpenAI-compatible /v1/chat/completions, strictly pinned to a verified weight_version.",
+      kvs: [
+        { k: "Protocols", v: "MCP JSON-RPC 2.0 + OpenAI HTTP proxy" },
+        { k: "Bind Policy", v: "Loopback only (127.0.0.1) + strict Origin guard" },
+        { k: "Skill Export", v: "Portable SKILL.md exporter (no model invoke)" },
+        { k: "Hardware Status", v: "Tested end-to-end against local mock upstream" }
+      ],
+      invariants: [
+        "Zero ability to trigger training, bypass Ring 1, or mutate active serving weights.",
+        "External clients interact solely as unprivileged consumers with zero IDE harness lock-in."
+      ]
+    }
+  };
+
+  var panel = document.getElementById("inspectorPanel");
+
+  function renderRing(key) {
+    var r = RINGS[key];
+    panel.textContent = "";
+
+    var head = document.createElement("div");
+    head.className = "insp-header";
+    var hleft = document.createElement("div");
+    var title = document.createElement("h3");
+    title.className = "insp-title";
+    title.textContent = r.title;
+    var uid = document.createElement("div");
+    uid.className = "insp-uid";
+    uid.textContent = r.uid;
+    hleft.appendChild(title);
+    hleft.appendChild(uid);
+    var badge = document.createElement("span");
+    badge.className = "pill " + r.badgeClass;
+    badge.textContent = r.badge;
+    head.appendChild(hleft);
+    head.appendChild(badge);
+    panel.appendChild(head);
+
+    var desc = document.createElement("p");
+    desc.className = "insp-desc";
+    desc.textContent = r.desc;
+    panel.appendChild(desc);
+
+    var kvs = document.createElement("div");
+    kvs.className = "kv-grid";
+    r.kvs.forEach(function (item) {
+      var box = document.createElement("div");
+      box.className = "kv";
+      var k = document.createElement("div");
+      k.className = "kv-k";
+      k.textContent = item.k;
+      var v = document.createElement("div");
+      v.className = "kv-v";
+      v.textContent = item.v;
+      box.appendChild(k);
+      box.appendChild(v);
+      kvs.appendChild(box);
+    });
+    panel.appendChild(kvs);
+
+    var invHead = document.createElement("div");
+    invHead.className = "kv-k";
+    invHead.style.marginBottom = "7px";
+    invHead.textContent = "Hard Invariants";
+    panel.appendChild(invHead);
+
+    var invList = document.createElement("div");
+    invList.className = "inv-list";
+    r.invariants.forEach(function (txt) {
+      var row = document.createElement("div");
+      row.className = "inv-item";
+      row.textContent = txt;
+      invList.appendChild(row);
+    });
+    panel.appendChild(invList);
+  }
+
+  document.querySelectorAll(".ring-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".ring-btn").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      renderRing(btn.getAttribute("data-ring"));
+    });
+  });
+
+  renderRing("r0");
+})();
+</script>
+</body>
+</html>

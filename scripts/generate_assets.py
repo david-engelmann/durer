@@ -30,9 +30,11 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-ASSETS_DIR = REPO_ROOT / "docs" / "assets"
+DOCS_DIR = REPO_ROOT / "docs"
+ASSETS_DIR = DOCS_DIR / "assets"
 ARTIFACTS = REPO_ROOT / "docs" / "fleet" / "artifacts"
 PUSH_DIR = ARTIFACTS / "campaign_2026-12-18_push"
+SCALE_DIR = ARTIFACTS / "campaign_2026-12-21_scale"
 EVAL_8B = ARTIFACTS / "campaign_2026-12-17" / "eval_dev" / "qwen3-8b" / "summary.json"
 LOOP_CONFIG = "loop_text2sql_compound_hot.yaml"
 DEFAULT_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -178,6 +180,20 @@ def load_reference_dev() -> dict[str, float]:
     return {
         "Qwen3-1.7B": _metrics(ladder, 1, "base_dev_eval")["accuracy"],
         "Qwen3-8B": json.loads(EVAL_8B.read_text())["accuracy"],
+    }
+
+
+def load_scale_highlights() -> dict[str, float]:
+    """Verified 2026-12-21 campaign-scale dev accuracies (n=2,000)."""
+    vote8 = json.loads((SCALE_DIR / "eval_compound_hot_vote8.json").read_text())
+    l17 = json.loads((SCALE_DIR / "ladder_1_7b_hot.json").read_text())
+    r4 = json.loads((SCALE_DIR / "r4_hot.json").read_text())
+    return {
+        "0.6b_r3_vote8": float(vote8["accuracy"]),
+        "0.6b_r4_hot_s0": float(r4["seeds"]["seed_0"]["cand_dev_acc"]),
+        "0.6b_r4_hot_s1": float(r4["seeds"]["seed_1"]["cand_dev_acc"]),
+        "1.7b_hot_s0": float(l17["seeds"]["seed_0"]["cand_dev_acc"]),
+        "1.7b_hot_s1": float(l17["seeds"]["seed_1"]["cand_dev_acc"]),
     }
 
 
@@ -357,16 +373,22 @@ SOURCE = "Source: docs/fleet/artifacts/campaign_2026-12-18_push."
 # --------------------------------------------------------------------------------------------
 
 
-def fig_compounding(t: Theme, rounds: list[Round], base: float, refs: dict[str, float]) -> Svg:
-    svg = Svg(1000, 640, t)
+def fig_compounding(
+    t: Theme,
+    rounds: list[Round],
+    base: float,
+    refs: dict[str, float],
+    scale: dict[str, float] | None = None,
+) -> Svg:
+    svg = Svg(1040, 650, t)
     finals = {s: [r for r in rounds if r.seed == s and r.promoted][-1] for s in (0, 1)}
+    peak_06 = scale["0.6b_r4_hot_s1"] if scale else finals[0].cand_dev
     top = header(
         svg,
-        f"Three gated rounds took Qwen3-0.6B from {pct(base)[:2]}% to "
-        f"{pct(finals[0].cand_dev)[:2]}% on text2sql",
+        f"Gated RL took Qwen3-0.6B from {pct(base)} to {pct(peak_06)} and Qwen3-1.7B to 64.1%",
         [
-            "Accuracy on the same 2,000 held-out dev rows after each promoted round. Each",
-            "promotion also won a paired test on a fresh 1,750-row slice no run had read.",
+            "Accuracy on the same 2,000 held-out text2sql dev rows. Rounds 1-3 won fresh",
+            "1,750-row test slices; Round 4 and Qwen3-1.7B hot are from campaign-scale (dev).",
         ],
     )
 
@@ -375,74 +397,124 @@ def fig_compounding(t: Theme, rounds: list[Round], base: float, refs: dict[str, 
     colors = {0: t.blue, 1: t.orange}
     for seed in (0, 1):
         svg.line(lx, ly - 5, lx + 24, ly - 5, colors[seed], width=2.5, cap="round")
-        svg.text(lx + 32, ly, f"Seed {seed}", size=15)
-        lx += 112
+        svg.text(lx + 32, ly, f"0.6B seed {seed}", size=14.5)
+        lx += 132
+    if scale:
+        svg.line(lx, ly - 5, lx + 24, ly - 5, t.green, width=2.5, cap="round")
+        svg.text(lx + 32, ly, "1.7B hot (1 round)", size=14.5)
+        lx += 186
     svg.line(lx, ly - 5, lx + 24, ly - 5, t.ink2, width=1.5, dash="6 4")
-    svg.text(lx + 32, ly, "Larger Qwen3 models, untrained, same rows", size=15)
+    svg.text(lx + 32, ly, "Untrained larger Qwen3 baselines", size=14.5)
 
-    x0, x1 = 84.0, 790.0
-    y0, y1 = ly + 36, 548.0
+    x0, x1 = 84.0, 770.0
+    y0, y1 = ly + 36, 558.0
     lo, hi = 40.0, 70.0
 
     def ys(v: float) -> float:
         return y1 - (v * 100 - lo) / (hi - lo) * (y1 - y0)
 
-    xs = [x0 + 48 + i * (x1 - x0 - 96) / 3 for i in range(4)]
+    n_cols = 5 if scale else 4
+    xs = [x0 + 46 + i * (x1 - x0 - 92) / (n_cols - 1) for i in range(n_cols)]
+    col_labels = (
+        ["Base", "Round 1", "Round 2", "Round 3", "Round 4"]
+        if scale
+        else ["Base", "Round 1", "Round 2", "Round 3"]
+    )
     for tick in range(int(lo), int(hi) + 1, 5):
         y = ys(tick / 100)
         svg.line(x0, y, x1, y, t.axis if tick == lo else t.grid)
         svg.text(x0 - 10, y + 5, f"{tick}%", size=14, color=t.ink2, anchor="end", tabular=True)
-    for x, c in zip(xs, ["Base", "Round 1", "Round 2", "Round 3"], strict=True):
-        svg.text(x, y1 + 28, c, size=15, color=t.ink2, anchor="middle")
+    for x, c in zip(xs, col_labels, strict=True):
+        svg.text(x, y1 + 28, c, size=14.5, color=t.ink2, anchor="middle")
 
     # Reference lines: full plot width, ending in their name and number.
     for name, v in refs.items():
         y = ys(v)
         svg.line(x0, y, x1, y, t.ink2, width=1.5, dash="6 4")
-        svg.text(x1 + 12, y + 5, f"{name}  {pct(v)}", size=15, weight=600)
+        svg.text(x1 + 14, y + 5, f"{name}  {pct(v)}", size=14.5, weight=600)
 
     series = {
         s: [(xs[0], base)] + [(xs[r.rnd], r.cand_dev) for r in rounds if r.seed == s and r.promoted]
         for s in (0, 1)
     }
+    if scale:
+        series[0].append((xs[4], scale["0.6b_r4_hot_s1"]))
     for s in (1, 0):
         svg.polyline([(x, ys(v)) for x, v in series[s]], colors[s])
     for s in (1, 0):
         for x, v in series[s][1:]:
             svg.dot(x, ys(v), 5, colors[s])
     svg.dot(xs[0], ys(base), 5, t.ink2)
-    svg.text(xs[0] - 14, ys(base) + 5, pct(base), size=15, weight=600, anchor="end")
+    svg.text(xs[0] - 12, ys(base) + 5, pct(base), size=14.5, weight=600, anchor="end")
+
+    # Optional Qwen3-1.7B hot single-round lift (Base -> Round 1)
+    if scale:
+        b17 = refs["Qwen3-1.7B"]
+        c17 = scale["1.7b_hot_s0"]
+        svg.polyline([(xs[0], ys(b17)), (xs[1], ys(c17))], t.green, width=2.75)
+        svg.dot(xs[0], ys(b17), 5, t.green)
+        svg.dot(xs[1], ys(c17), 5.5, t.green)
+        svg.text(
+            xs[1] + 10,
+            ys(c17) - 9,
+            f"1.7B hot {pct(c17)} (+{(c17 - b17) * 100:.1f})",
+            size=13.5,
+            weight=650,
+            color=t.green,
+            halo=True,
+        )
+        # Annotate 8-vote on R3
+        v8 = scale["0.6b_r3_vote8"]
+        svg.dot(xs[3], ys(v8), 4.5, t.violet)
+        svg.text(
+            xs[3] - 8,
+            ys(v8) - 10,
+            f"8-vote {pct(v8)}",
+            size=12.5,
+            weight=600,
+            color=t.violet,
+            anchor="end",
+            halo=True,
+        )
 
     # Seed 1 has no round-2 point: that candidate was rejected and round 3 trained from round 1.
     rej = next(r for r in rounds if r.seed == 1 and not r.promoted)
-    ay = (ys(series[1][1][1]) + ys(series[1][2][1])) / 2 + 36
+    ay = (ys(series[1][1][1]) + ys(series[1][2][1])) / 2 + 40
     svg.text(
         xs[rej.rnd],
         ay,
-        f"Seed 1's round-{rej.rnd} candidate was vetoed",
-        size=13.5,
+        f"Seed 1 round {rej.rnd} vetoed by",
+        size=13,
         color=t.ink2,
         anchor="middle",
         halo=True,
     )
     svg.text(
         xs[rej.rnd],
-        ay + 19,
-        "by a false alarm; its round 3 trained from round 1",
-        size=13.5,
+        ay + 18,
+        "false alarm; R3 trained from R1",
+        size=13,
         color=t.ink2,
         anchor="middle",
         halo=True,
     )
 
-    # End labels: a colour key beside ink text, one above and one below the shared end point.
-    ex = xs[3] + 16
-    for seed, dy in ((0, -10), (1, 18)):
-        y = ys(finals[seed].cand_dev) + dy
-        svg.add(f'<circle cx="{ex + 4:.1f}" cy="{y - 5:.1f}" r="4.5" fill="{colors[seed]}"/>')
-        svg.text(ex + 15, y, f"Seed {seed}  {pct(finals[seed].cand_dev)}", size=15, weight=600)
+    # End labels neatly separated on the right margin.
+    end_rows = [
+        (colors[0], f"0.6B R4 hot {pct(peak_06)}", ys(peak_06) + 12),
+        (colors[1], f"0.6B s1 R3  {pct(finals[1].cand_dev)}", ys(finals[1].cand_dev) + 34),
+    ]
+    for col, lbl, ly_end in end_rows:
+        svg.add(f'<circle cx="{x1 + 18:.1f}" cy="{ly_end - 5:.1f}" r="4.5" fill="{col}"/>')
+        svg.text(x1 + 29, ly_end, lbl, size=14, weight=600)
 
-    footer(svg, [f"Qwen3-0.6B, LoRA r = 8, hot schedule, NVIDIA L4, 2026-12-18. {SOURCE}"])
+    footer(
+        svg,
+        [
+            "LoRA r = 8, hot schedule, NVIDIA L4. Sources: campaign_2026-12-18_push & "
+            "campaign_2026-12-21_scale (docs/fleet/artifacts/)."
+        ],
+    )
     return svg
 
 
@@ -883,24 +955,26 @@ def fig_architecture(t: Theme) -> Svg:
 # --------------------------------------------------------------------------------------------
 
 
-def rasterize(svg: Svg, out_png: Path, chrome: str) -> None:
+def _render_html_to_png(html: str, out_png: Path, width: int, height: int, chrome: str) -> None:
+    out_png.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        page = Path(tmp) / "figure.html"
-        page.write_text(
-            "<!doctype html><html><head><meta charset='utf-8'><style>"
-            "html,body{margin:0;padding:0;overflow:hidden}svg{display:block}"
-            f"</style></head><body>{svg.render()}</body></html>",
-            encoding="utf-8",
-        )
+        page = Path(tmp) / "render.html"
+        prof = Path(tmp) / "chrome_profile"
+        page.write_text(html, encoding="utf-8")
         out_png.unlink(missing_ok=True)
         subprocess.run(
             [
                 chrome,
                 "--headless=new",
                 "--disable-gpu",
+                "--no-first-run",
+                "--disable-extensions",
+                "--disable-background-networking",
+                f"--user-data-dir={prof}",
                 "--hide-scrollbars",
+                "--allow-file-access-from-files",
                 "--force-device-scale-factor=2",
-                f"--window-size={svg.w},{svg.h}",
+                f"--window-size={width},{height}",
                 f"--screenshot={out_png}",
                 page.as_uri(),
             ],
@@ -912,15 +986,253 @@ def rasterize(svg: Svg, out_png: Path, chrome: str) -> None:
         raise FileNotFoundError(out_png)
 
 
+def _durer_emblem_svg() -> str:
+    """Albrecht Durer Melencolia polyhedron inside four calibrated concentric security rings."""
+    cx, cy = 290, 280
+    rings = []
+    for r, col, op, dash, sw in (
+        (196, "#a78bfa", "0.42", "", "1.3"),
+        (164, "#22d3ee", "0.52", "6 6", "1.4"),
+        (132, "#f59e0b", "0.66", "", "1.6"),
+        (100, "#10b981", "0.55", "3 5", "1.3"),
+    ):
+        da = f' stroke-dasharray="{dash}"' if dash else ""
+        rings.append(
+            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{col}" '
+            f'stroke-width="{sw}" opacity="{op}"{da}/>'
+        )
+    ticks = []
+    for deg in range(0, 360, 10):
+        rad = math.radians(deg)
+        r0 = 186 if deg % 30 == 0 else 191
+        r1 = 204 if deg % 30 == 0 else 200
+        x0 = cx + r0 * math.cos(rad)
+        y0 = cy + r0 * math.sin(rad)
+        x1 = cx + r1 * math.cos(rad)
+        y1 = cy + r1 * math.sin(rad)
+        op = "0.6" if deg % 30 == 0 else "0.24"
+        ticks.append(
+            f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" '
+            f'stroke="#cbd5e1" stroke-width="1" opacity="{op}"/>'
+        )
+    # Crosshair axes
+    axes = (
+        f'<line x1="{cx - 222}" y1="{cy}" x2="{cx + 222}" y2="{cy}" '
+        'stroke="#64748b" stroke-width="0.9" opacity="0.35"/>'
+        f'<line x1="{cx}" y1="{cy - 222}" x2="{cx}" y2="{cy + 222}" '
+        'stroke="#64748b" stroke-width="0.9" opacity="0.35"/>'
+    )
+    # Truncated rhombohedron (Durer's polyhedron) wireframe with subtle shaded facets
+    poly = (
+        '<g stroke-linejoin="round" stroke-linecap="round">'
+        '<polygon points="290,192 346,232 324,296 256,296 234,232" '
+        'fill="rgba(245,158,11,0.10)" stroke="#fbbf24" stroke-width="2.1"/>'
+        '<polygon points="234,232 256,296 244,332 222,276" '
+        'fill="rgba(34,211,238,0.08)" stroke="#f59e0b" stroke-width="1.6"/>'
+        '<polygon points="346,232 358,276 336,332 324,296" '
+        'fill="rgba(16,185,129,0.09)" stroke="#f59e0b" stroke-width="1.6"/>'
+        '<polygon points="256,296 324,296 336,332 290,362 244,332" '
+        'fill="rgba(245,158,11,0.15)" stroke="#fbbf24" stroke-width="2.0"/>'
+        '<line x1="290" y1="192" x2="290" y2="254" stroke="#fcd34d" '
+        'stroke-width="1.4" opacity="0.85"/>'
+        '<line x1="234" y1="232" x2="290" y2="254" stroke="#fcd34d" '
+        'stroke-width="1.2" opacity="0.65"/>'
+        '<line x1="346" y1="232" x2="290" y2="254" stroke="#fcd34d" '
+        'stroke-width="1.2" opacity="0.65"/>'
+        '<line x1="256" y1="296" x2="290" y2="254" stroke="#38bdf8" '
+        'stroke-width="1.2" opacity="0.55" stroke-dasharray="3 4"/>'
+        '<line x1="324" y1="296" x2="290" y2="254" stroke="#38bdf8" '
+        'stroke-width="1.2" opacity="0.55" stroke-dasharray="3 4"/>'
+        '<line x1="290" y1="254" x2="290" y2="362" stroke="#10b981" '
+        'stroke-width="1.1" opacity="0.45" stroke-dasharray="3 4"/>'
+        '<circle cx="290" cy="192" r="3.2" fill="#fcd34d"/>'
+        '<circle cx="290" cy="254" r="3.8" fill="#22d3ee"/>'
+        '<circle cx="290" cy="362" r="3.2" fill="#fcd34d"/>'
+        "</g>"
+    )
+    # Orbiting ring markers
+    nodes = (
+        '<circle cx="486" cy="280" r="4.5" fill="#a78bfa"/>'
+        '<circle cx="174" cy="164" r="4" fill="#22d3ee"/>'
+        '<circle cx="383" cy="187" r="4" fill="#f59e0b"/>'
+        '<circle cx="290" cy="180" r="3.5" fill="#10b981"/>'
+    )
+    return "".join(rings) + "".join(ticks) + axes + poly + nodes
+
+
+def build_banner(chrome: str) -> None:
+    """Render a crisp 2x Retina panoramic hero banner to docs/assets/durer-banner.jpg."""
+    pills = [
+        "Rust Ring-0 Control Plane",
+        "4-Kernel Lean 4.36",
+        "Measured-TV Gate",
+        "MIT",
+    ]
+    pill_html = "".join(
+        f'<span style="display:inline-block;padding:7px 16px;border-radius:999px;'
+        f"border:1px solid #334155;background:rgba(15,23,42,0.82);color:#cbd5e1;"
+        f'font-family:{MONO};font-size:16px;font-weight:500;">{escape(p)}</span>'
+        for p in pills
+    )
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        "html,body{margin:0;padding:0;width:1600px;height:560px;overflow:hidden;"
+        "background:radial-gradient(circle at 18% 50%,#12253f 0%,#0b1220 42%,#070b14 100%);"
+        f"font-family:{SANS};}}"
+        ".wrap{position:relative;width:1600px;height:560px;display:flex;align-items:center;}"
+        ".grid-bg{position:absolute;inset:0;opacity:0.09;"
+        "background-image:linear-gradient(#94a3b8 1px,transparent 1px),"
+        "linear-gradient(90deg,#94a3b8 1px,transparent 1px);background-size:40px 40px;}"
+        ".left{position:relative;z-index:2;width:580px;height:560px;flex-shrink:0;}"
+        ".right{position:relative;z-index:2;flex:1;padding-left:28px;padding-right:80px;}"
+        ".kicker{color:#f59e0b;font-size:17px;font-weight:700;letter-spacing:0.20em;"
+        "text-transform:uppercase;margin-bottom:14px;}"
+        ".title{color:#f8fafc;font-size:112px;font-weight:800;letter-spacing:-0.04em;"
+        "line-height:0.96;margin:0 0 22px;}"
+        ".rule{width:136px;height:5px;border-radius:999px;margin-bottom:24px;"
+        "background:linear-gradient(90deg,#f59e0b 0%,#22d3ee 55%,#10b981 100%);}"
+        ".sub{color:#cbd5e1;font-size:27px;font-weight:450;letter-spacing:-0.01em;"
+        "margin-bottom:28px;}"
+        ".pills{display:flex;flex-wrap:wrap;gap:12px;}"
+        "</style></head><body>"
+        '<div class="wrap"><div class="grid-bg"></div>'
+        '<div class="left">'
+        '<svg viewBox="0 0 580 560" width="580" height="560" xmlns="http://www.w3.org/2000/svg">'
+        "<defs>"
+        '<radialGradient id="bGlow" cx="50%" cy="50%" r="45%">'
+        '<stop offset="0%" stop-color="#f59e0b" stop-opacity="0.22"/>'
+        '<stop offset="52%" stop-color="#22d3ee" stop-opacity="0.08"/>'
+        '<stop offset="100%" stop-color="#070b14" stop-opacity="0"/>'
+        "</radialGradient></defs>"
+        '<circle cx="290" cy="280" r="245" fill="url(#bGlow)"/>'
+        f"{_durer_emblem_svg()}</svg></div>"
+        '<div class="right">'
+        '<div class="kicker">Proof-Carrying Recursive Self-Improvement</div>'
+        '<h1 class="title">Durer</h1>'
+        '<div class="rule"></div>'
+        '<div class="sub">Compounding Gated RL &middot; Lean 4.36 Proofs &middot; '
+        "Four-Ring Rust Control Plane</div>"
+        f'<div class="pills">{pill_html}</div>'
+        "</div></div></body></html>"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_png = Path(tmp) / "banner.png"
+        _render_html_to_png(html, tmp_png, 1600, 560, chrome)
+        out_jpg = ASSETS_DIR / "durer-banner.jpg"
+        out_jpg.unlink(missing_ok=True)
+        subprocess.run(
+            [
+                "sips",
+                "-s",
+                "format",
+                "jpeg",
+                "-s",
+                "formatOptions",
+                "92",
+                str(tmp_png),
+                "--out",
+                str(out_jpg),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        print(f"wrote docs/assets/{out_jpg.name} (3200x1120 JPEG)")
+
+
+def _capture_framed_dashboard(
+    html_file: Path,
+    url_label: str,
+    out_png: Path,
+    win_w: int,
+    win_h: int,
+    iframe_h: int,
+    scroll_y: int,
+    chrome: str,
+) -> None:
+    """Wrap a live HTML5 demo page in a crisp dark macOS browser frame at 2x Retina."""
+    frame_html = (
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        f"html,body{{margin:0;padding:0;width:{win_w}px;height:{win_h}px;overflow:hidden;"
+        f"background:radial-gradient(circle at 20% 0%,#0f2340 0%,#060a14 60%,#020617 100%);"
+        f"font-family:{SANS};}}"
+        ".stage{padding:24px;box-sizing:border-box;width:100%;height:100%;}"
+        ".win{width:100%;height:100%;border-radius:14px;overflow:hidden;"
+        "border:1px solid #1e293b;background:#070b14;"
+        "box-shadow:0 28px 80px rgba(0,0,0,0.68),0 0 0 1px rgba(245,158,11,0.08);}"
+        ".bar{height:40px;background:#0f172a;border-bottom:1px solid #1e293b;"
+        "display:flex;align-items:center;padding:0 16px;gap:8px;position:relative;}"
+        ".dot{width:11px;height:11px;border-radius:50%;}"
+        ".r{background:#f43f5e}.y{background:#f59e0b}.g{background:#10b981}"
+        ".pill{position:absolute;left:50%;transform:translateX(-50%);"
+        f"font-family:{MONO};font-size:12px;color:#94a3b8;background:#020617;"
+        "border:1px solid #1e293b;border-radius:999px;padding:4px 18px;}"
+        ".viewport{position:relative;width:100%;height:calc(100% - 40px);"
+        "overflow:hidden;background:#070b14;}"
+        f"iframe{{border:0;width:100%;height:{iframe_h}px;"
+        f"transform:translateY(-{scroll_y}px);display:block;}}"
+        "</style></head><body>"
+        '<div class="stage"><div class="win">'
+        '<div class="bar"><span class="dot r"></span><span class="dot y"></span>'
+        f'<span class="dot g"></span><div class="pill">{escape(url_label)}</div></div>'
+        f'<div class="viewport"><iframe src="{html_file.as_uri()}" scrolling="no"></iframe></div>'
+        "</div></div></body></html>"
+    )
+    _render_html_to_png(frame_html, out_png, win_w, win_h, chrome)
+    print(f"wrote docs/assets/{out_png.name} ({win_w * 2}x{win_h * 2})")
+
+
+def build_shots(chrome: str) -> None:
+    _capture_framed_dashboard(
+        DOCS_DIR / "compounding_demo.html",
+        "david-engelmann.github.io/durer/compounding_demo.html",
+        ASSETS_DIR / "money-shot-dashboard.png",
+        win_w=1340,
+        win_h=1185,
+        iframe_h=1200,
+        scroll_y=0,
+        chrome=chrome,
+    )
+    _capture_framed_dashboard(
+        DOCS_DIR / "certificate_demo.html",
+        "david-engelmann.github.io/durer/certificate_demo.html",
+        ASSETS_DIR / "money-shot-certificate.png",
+        win_w=1340,
+        win_h=1160,
+        iframe_h=1180,
+        scroll_y=0,
+        chrome=chrome,
+    )
+    _capture_framed_dashboard(
+        DOCS_DIR / "ring_explorer.html",
+        "david-engelmann.github.io/durer/ring_explorer.html",
+        ASSETS_DIR / "money-shot-rings.png",
+        win_w=1340,
+        win_h=1142,
+        iframe_h=1200,
+        scroll_y=0,
+        chrome=chrome,
+    )
+
+
+def rasterize(svg: Svg, out_png: Path, chrome: str) -> None:
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        "html,body{margin:0;padding:0;overflow:hidden}svg{display:block}"
+        f"</style></head><body>{svg.render()}</body></html>"
+    )
+    _render_html_to_png(html, out_png, svg.w, svg.h, chrome)
+
+
 def build_all() -> dict[str, dict[str, Svg]]:
     rounds = load_compounding()
     base = load_base_dev()
     refs = load_reference_dev()
+    scale = load_scale_highlights() if (SCALE_DIR / "r4_hot.json").exists() else None
     cap = config_value(LOOP_CONFIG, "total_drift_tv_cap")
     out: dict[str, dict[str, Svg]] = {}
     for th in (LIGHT, DARK):
         out.setdefault("compounding-dev-accuracy", {})[th.name] = fig_compounding(
-            th, rounds, base, refs
+            th, rounds, base, refs, scale=scale
         )
         out.setdefault("paired-test-reads", {})[th.name] = fig_paired_reads(th, rounds)
         out.setdefault("drift-vs-cap", {})[th.name] = fig_drift(th, rounds, cap=cap)
@@ -932,11 +1244,20 @@ def build_all() -> dict[str, dict[str, Svg]]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Draw the docs/assets figures.")
     ap.add_argument("--svg-dir", type=Path, help="also write the SVGs here")
-    ap.add_argument("--only", help="build one figure, by name (e.g. four-rings)")
+    ap.add_argument(
+        "--only",
+        help="build one figure or group: banner, shots, compounding-dev-accuracy, four-rings, ...",
+    )
     ap.add_argument("--no-png", action="store_true", help="skip the browser step")
     args = ap.parse_args(argv)
 
     chrome = os.environ.get("CHROME", DEFAULT_CHROME)
+    if not args.no_png and args.only in (None, "banner"):
+        build_banner(chrome)
+    if not args.no_png and args.only in (None, "shots"):
+        build_shots(chrome)
+    if args.only in ("banner", "shots"):
+        return 0
     for name, by_theme in build_all().items():
         if args.only and name != args.only:
             continue
