@@ -49,7 +49,7 @@ from durer.train.grpo import run_grpo
 from durer.train.kl import measure_adapter_anchor_kl
 from durer.train.mech_audit_torch import audit_adapter_svd_concentration
 from durer.train.multiseed import combine_multiseed_decisions
-from durer.train.select_checkpoint import final_info, select_checkpoint
+from durer.train.select_checkpoint import final_info, select_checkpoint, select_checkpoint_by_tv
 from durer.train.splits import (
     claim_test_slice,
     select_split_examples,
@@ -159,7 +159,14 @@ def _dry_run_train(
         encoding="utf-8",
     )
     metrics_rows = [
-        {"step": s, "reward_mean": 0.5, "anchor_kl": kl_val, "max_logit_shift": 0.01}
+        {
+            "step": s,
+            "reward_mean": 0.5,
+            "anchor_kl": kl_val,
+            "round_tv": pinsker_tv_chain_bound([kl_val]),
+            "tv_vs_base": pinsker_tv_chain_bound([kl_val]),
+            "max_logit_shift": 0.01,
+        }
         for s in range(1, steps + 1)
     ]
     (train_dir / "metrics.jsonl").write_text(
@@ -171,6 +178,8 @@ def _dry_run_train(
             {
                 "steps_completed": steps,
                 "last_anchor_kl": kl_val,
+                "last_round_tv": pinsker_tv_chain_bound([kl_val]),
+                "last_tv_vs_base": pinsker_tv_chain_bound([kl_val]),
                 "last_max_logit_shift": 0.01,
                 "final_dir": str(final_dir),
             },
@@ -341,6 +350,20 @@ def run_loop(
             f"{rounds} rounds x gate.per_round_tv_cap {per_round_tv_cap} exceeds "
             f"gate.total_drift_tv_cap {total_drift_tv_cap}"
         )
+    # Drift-targeted checkpoint selection (PR-080): "kl" (default) or "tv".
+    select_by = str(gate_cfg.get("select_by", "kl"))
+    if select_by not in {"kl", "tv"}:
+        raise ValueError(f"gate.select_by must be 'kl' or 'tv', got {select_by!r}")
+    if select_by == "tv" and per_round_tv_cap is None:
+        raise ValueError("gate.select_by='tv' requires gate.per_round_tv_cap")
+    select_tv_margin = float(gate_cfg.get("select_tv_margin", 1.0))
+    if not (0.0 < select_tv_margin <= 1.0):
+        raise ValueError(f"gate.select_tv_margin must be in (0, 1], got {select_tv_margin}")
+    # Round gating split (PR-079): "test" (legacy per-round test slice) or "dev" (gate rounds
+    # on dev and spend one test slice at the end for final_test_cert).
+    round_eval_split = str(gate_cfg.get("round_eval_split", "test"))
+    if round_eval_split not in {"test", "dev"}:
+        raise ValueError(f"gate.round_eval_split must be 'test' or 'dev', got {round_eval_split!r}")
     # Single-use test slices (PR-047): round r of seed s reads slice
     # offset + s * rounds + (r - 1) of the task's held-out test pool, never reused.
     slicing_cfg: dict[str, Any] = dict(cfg.get("test_slicing", {}))
@@ -379,12 +402,16 @@ def run_loop(
             )
 
     if dry_run:
+        needed_slices = (
+            (test_slice_offset + seed + 1)
+            if round_eval_split == "dev"
+            else (test_slice_offset + (seed + 1) * rounds)
+        )
         task: Any = SyntheticArithmeticTask(
             train_size=120,
             dev_size=max(int(dev_limit or 40), 40),
             anchor_size=max(anchor_size, 8),
-            test_size=max(int(test_limit or 40), 40)
-            * (test_slice_offset + (seed + 1) * rounds if test_slicing else 1),
+            test_size=max(int(test_limit or 40), 40) * (needed_slices if test_slicing else 1),
         )
         effective_task_name = task.name
     else:
@@ -512,6 +539,7 @@ def run_loop(
         if (round_idx, "base_dev_eval") in completed:
             e = completed[(round_idx, "base_dev_eval")]
             base_dev_acc = float(e["metrics"]["accuracy"])
+            base_dev_path = Path(e["artifacts"]["eval_jsonl"])
         else:
             if dry_run:
                 dev_examples = select_split_examples(
@@ -762,6 +790,12 @@ def run_loop(
                     teacher_model=effective_train_cfg.get("teacher_model"),
                     distill_lambda=float(effective_train_cfg.get("distill_lambda", 0.0)),
                     distill_steps=effective_train_cfg.get("distill_steps"),
+                    stop_on_tv_cap=(
+                        per_round_tv_cap
+                        if bool(effective_train_cfg.get("stop_on_tv_cap", False))
+                        and per_round_tv_cap is not None
+                        else None
+                    ),
                 )
             ledger.record(
                 round_idx,
@@ -780,13 +814,23 @@ def run_loop(
             sel_art = completed[(round_idx, "select_checkpoint")]["artifacts"]
             cand_adapter_path = str(sel_art["adapter_dir"])
         else:
-            sel = select_checkpoint(train_dir, kl_budget=kl_budget * select_kl_margin)
-            if sel is None and select_kl_margin < 1.0:
-                sel = select_checkpoint(train_dir, kl_budget=kl_budget)
+            sel_round_tv: float | None = None
+            if select_by == "tv" and per_round_tv_cap is not None:
+                sel = select_checkpoint_by_tv(train_dir, tv_cap=per_round_tv_cap * select_tv_margin)
+                if sel is None and select_tv_margin < 1.0:
+                    sel = select_checkpoint_by_tv(train_dir, tv_cap=per_round_tv_cap)
+                if sel is None:
+                    # Legacy metrics.jsonl without TV falls back to KL selection.
+                    sel = select_checkpoint(train_dir, kl_budget=kl_budget * select_kl_margin)
+            else:
+                sel = select_checkpoint(train_dir, kl_budget=kl_budget * select_kl_margin)
+                if sel is None and select_kl_margin < 1.0:
+                    sel = select_checkpoint(train_dir, kl_budget=kl_budget)
             if sel is not None:
                 cand_adapter_path = str(sel["adapter_dir"])
                 sel_step = sel["step"]
                 sel_kl = sel["anchor_kl"]
+                sel_round_tv = sel.get("round_tv")
             else:
                 fin = final_info(train_dir)
                 cand_adapter_path = str(fin["adapter_dir"])
@@ -795,7 +839,12 @@ def run_loop(
             ledger.record(
                 round_idx,
                 "select_checkpoint",
-                metrics={"step": sel_step, "train_anchor_kl": sel_kl},
+                metrics={
+                    "step": sel_step,
+                    "select_by": select_by,
+                    "train_anchor_kl": sel_kl,
+                    "train_round_tv": sel_round_tv,
+                },
                 artifacts={"adapter_dir": cand_adapter_path},
             )
         _maybe_crash("select_checkpoint")
@@ -803,6 +852,7 @@ def run_loop(
         # 5. cand_dev_eval
         if (round_idx, "cand_dev_eval") in completed:
             cand_dev_acc = float(completed[(round_idx, "cand_dev_eval")]["metrics"]["accuracy"])
+            cand_dev_path = Path(completed[(round_idx, "cand_dev_eval")]["artifacts"]["eval_jsonl"])
         else:
             if dry_run:
                 dev_examples = select_split_examples(
@@ -932,156 +982,183 @@ def run_loop(
                 )
                 continue
 
-        # 6. base_test_eval (only reached after dev gate passes)
+        # 6-7. Round gate evaluation split: legacy "test" (one slice/round) or PR-079 "dev"
+        # (gate rounds on dev and certify once on test in final_test_cert).
         test_eval_limit = int(test_limit) if test_limit is not None else None
+        use_dev_gate = round_eval_split == "dev"
         test_slice_index = (
-            test_slice_offset + seed * rounds + (round_idx - 1) if test_slicing else None
+            test_slice_offset + seed * rounds + (round_idx - 1)
+            if (test_slicing and not use_dev_gate)
+            else None
         )
 
         def _current_cone(
-            rows: list[dict[str, Any]] = all_splits["test"],
+            rows: list[dict[str, Any]] = all_splits["dev" if use_dev_gate else "test"],
             manifest_digest: str | None = manifest_sha,
             sample_seed: int = round_seed,
             slice_index: int | None = test_slice_index,
+            split_label: str = "dev" if use_dev_gate else "test",
+            limit_val: int | None = dev_eval_limit if use_dev_gate else test_eval_limit,
         ) -> dict[str, Any]:
             return build_eval_cone(
                 task,
                 manifest_sha256=manifest_digest,
                 test_rows=rows,
                 eval_config={
-                    "split": "test",
-                    "limit": test_limit,
+                    "split": split_label,
+                    "limit": limit_val,
                     "seed": sample_seed,
                     "test_slice": slice_index,
                     "max_new_tokens": eval_max_new_tokens,
                 },
             )
 
-        if (round_idx, "base_test_eval") in completed:
-            base_cone = completed[(round_idx, "base_test_eval")]["metrics"].get("eval_cone_blake3")
-            base_test_path = Path(
-                completed[(round_idx, "base_test_eval")]["artifacts"]["eval_jsonl"]
-            )
-            base_test_acc = float(completed[(round_idx, "base_test_eval")]["metrics"]["accuracy"])
+        if use_dev_gate:
+            base_cone = pin_eval_cone(round_dir / "base_dev", _current_cone())
+            cand_cone = pin_eval_cone(round_dir / "cand_dev", _current_cone())
+            base_test_path = base_dev_path
+            cand_test_path = cand_dev_path
+            base_test_acc = base_dev_acc
+            cand_test_acc = cand_dev_acc
+            promotion_path = round_dir / "cand_dev" / "promotion.json"
         else:
-            if test_slice_index is not None and not dry_run:
-                claim_test_slice(
-                    test_slice_ledger,
-                    task=task.name,
-                    slice_index=test_slice_index,
-                    slice_size=int(test_limit),
-                    owner=f"{run_id}/seed_{seed}/round_{round_idx:02d}",
+            if (round_idx, "base_test_eval") in completed:
+                base_cone = completed[(round_idx, "base_test_eval")]["metrics"].get(
+                    "eval_cone_blake3"
                 )
-            base_cone = pin_eval_cone(round_dir / "base_test", _current_cone())
-            if dry_run:
-                test_examples = (
-                    select_split_examples(
-                        all_splits["test"], limit=test_eval_limit, seed=round_seed
-                    )
-                    if test_slice_index is None
-                    else select_split_slice(
-                        all_splits["test"], slice_index=test_slice_index, slice_size=int(test_limit)
-                    )
+                base_test_path = Path(
+                    completed[(round_idx, "base_test_eval")]["artifacts"]["eval_jsonl"]
                 )
-                base_test_sum, base_test_path = _dry_run_eval_rows(
-                    test_examples,
-                    accuracy=float(cfg.get("dry_run_base_acc", 0.50)),
-                    model_id=model_id,
-                    task_name=effective_task_name,
-                    split="test",
-                    out_dir=round_dir / "base_test",
+                base_test_acc = float(
+                    completed[(round_idx, "base_test_eval")]["metrics"]["accuracy"]
                 )
             else:
-                base_test_sum = evaluate_task(
-                    model_id=model_id,
-                    task_name=effective_task_name,
-                    adapter_type=active_adapter_type,
-                    adapter_path=active_adapter_path,
-                    split="test",
-                    limit=test_eval_limit,
-                    seed=round_seed,
-                    split_seed=split_seed,
-                    test_slice=test_slice_index,
-                    batch_size=eval_batch_size,
-                    max_new_tokens=eval_max_new_tokens,
-                    out_dir=round_dir / "base_test",
-                    resume=resume,
+                if test_slice_index is not None and not dry_run:
+                    claim_test_slice(
+                        test_slice_ledger,
+                        task=task.name,
+                        slice_index=test_slice_index,
+                        slice_size=int(test_limit),
+                        owner=f"{run_id}/seed_{seed}/round_{round_idx:02d}",
+                    )
+                base_cone = pin_eval_cone(round_dir / "base_test", _current_cone())
+                if dry_run:
+                    test_examples = (
+                        select_split_examples(
+                            all_splits["test"], limit=test_eval_limit, seed=round_seed
+                        )
+                        if test_slice_index is None
+                        else select_split_slice(
+                            all_splits["test"],
+                            slice_index=test_slice_index,
+                            slice_size=int(test_limit),
+                        )
+                    )
+                    base_test_sum, base_test_path = _dry_run_eval_rows(
+                        test_examples,
+                        accuracy=float(cfg.get("dry_run_base_acc", 0.50)),
+                        model_id=model_id,
+                        task_name=effective_task_name,
+                        split="test",
+                        out_dir=round_dir / "base_test",
+                    )
+                else:
+                    base_test_sum = evaluate_task(
+                        model_id=model_id,
+                        task_name=effective_task_name,
+                        adapter_type=active_adapter_type,
+                        adapter_path=active_adapter_path,
+                        split="test",
+                        limit=test_eval_limit,
+                        seed=round_seed,
+                        split_seed=split_seed,
+                        test_slice=test_slice_index,
+                        batch_size=eval_batch_size,
+                        max_new_tokens=eval_max_new_tokens,
+                        out_dir=round_dir / "base_test",
+                        resume=resume,
+                    )
+                    base_test_path = round_dir / "base_test" / "eval.jsonl"
+                base_test_acc = float(base_test_sum["accuracy"])
+                ledger.record(
+                    round_idx,
+                    "base_test_eval",
+                    metrics={
+                        "accuracy": base_test_acc,
+                        "n": base_test_sum["n"],
+                        "eval_cone_blake3": base_cone,
+                    },
+                    artifacts={"eval_jsonl": str(base_test_path)},
                 )
-                base_test_path = round_dir / "base_test" / "eval.jsonl"
-            base_test_acc = float(base_test_sum["accuracy"])
-            ledger.record(
-                round_idx,
-                "base_test_eval",
-                metrics={
-                    "accuracy": base_test_acc,
-                    "n": base_test_sum["n"],
-                    "eval_cone_blake3": base_cone,
-                },
-                artifacts={"eval_jsonl": str(base_test_path)},
-            )
-        _maybe_crash("base_test_eval")
+            _maybe_crash("base_test_eval")
 
-        # 7. cand_test_eval
-        if (round_idx, "cand_test_eval") in completed:
-            cand_cone = completed[(round_idx, "cand_test_eval")]["metrics"].get("eval_cone_blake3")
-            cand_test_path = Path(
-                completed[(round_idx, "cand_test_eval")]["artifacts"]["eval_jsonl"]
-            )
-            cand_test_acc = float(completed[(round_idx, "cand_test_eval")]["metrics"]["accuracy"])
-        else:
-            cand_cone = pin_eval_cone(round_dir / "cand_test", _current_cone())
-            if dry_run:
-                test_examples = (
-                    select_split_examples(
-                        all_splits["test"], limit=test_eval_limit, seed=round_seed
-                    )
-                    if test_slice_index is None
-                    else select_split_slice(
-                        all_splits["test"], slice_index=test_slice_index, slice_size=int(test_limit)
-                    )
+            # 7. cand_test_eval
+            if (round_idx, "cand_test_eval") in completed:
+                cand_cone = completed[(round_idx, "cand_test_eval")]["metrics"].get(
+                    "eval_cone_blake3"
                 )
-                test_gain = float(cfg.get("dry_run_test_gain", 0.25))
-                base_acc_ref = float(cfg.get("dry_run_base_acc", 0.50))
-                cand_test_sum, cand_test_path = _dry_run_eval_rows(
-                    test_examples,
-                    accuracy=base_acc_ref + test_gain,
-                    model_id=model_id,
-                    task_name=effective_task_name,
-                    split="test",
-                    out_dir=round_dir / "cand_test",
+                cand_test_path = Path(
+                    completed[(round_idx, "cand_test_eval")]["artifacts"]["eval_jsonl"]
+                )
+                cand_test_acc = float(
+                    completed[(round_idx, "cand_test_eval")]["metrics"]["accuracy"]
                 )
             else:
-                cand_test_sum = evaluate_task(
-                    model_id=model_id,
-                    task_name=effective_task_name,
-                    adapter_type=adapter_type,
-                    adapter_path=cand_adapter_path,
-                    split="test",
-                    limit=test_eval_limit,
-                    seed=round_seed,
-                    split_seed=split_seed,
-                    test_slice=test_slice_index,
-                    batch_size=eval_batch_size,
-                    max_new_tokens=eval_max_new_tokens,
-                    out_dir=round_dir / "cand_test",
-                    resume=resume,
+                cand_cone = pin_eval_cone(round_dir / "cand_test", _current_cone())
+                if dry_run:
+                    test_examples = (
+                        select_split_examples(
+                            all_splits["test"], limit=test_eval_limit, seed=round_seed
+                        )
+                        if test_slice_index is None
+                        else select_split_slice(
+                            all_splits["test"],
+                            slice_index=test_slice_index,
+                            slice_size=int(test_limit),
+                        )
+                    )
+                    test_gain = float(cfg.get("dry_run_test_gain", 0.25))
+                    base_acc_ref = float(cfg.get("dry_run_base_acc", 0.50))
+                    cand_test_sum, cand_test_path = _dry_run_eval_rows(
+                        test_examples,
+                        accuracy=base_acc_ref + test_gain,
+                        model_id=model_id,
+                        task_name=effective_task_name,
+                        split="test",
+                        out_dir=round_dir / "cand_test",
+                    )
+                else:
+                    cand_test_sum = evaluate_task(
+                        model_id=model_id,
+                        task_name=effective_task_name,
+                        adapter_type=adapter_type,
+                        adapter_path=cand_adapter_path,
+                        split="test",
+                        limit=test_eval_limit,
+                        seed=round_seed,
+                        split_seed=split_seed,
+                        test_slice=test_slice_index,
+                        batch_size=eval_batch_size,
+                        max_new_tokens=eval_max_new_tokens,
+                        out_dir=round_dir / "cand_test",
+                        resume=resume,
+                    )
+                    cand_test_path = round_dir / "cand_test" / "eval.jsonl"
+                cand_test_acc = float(cand_test_sum["accuracy"])
+                ledger.record(
+                    round_idx,
+                    "cand_test_eval",
+                    metrics={
+                        "accuracy": cand_test_acc,
+                        "n": cand_test_sum["n"],
+                        "eval_cone_blake3": cand_cone,
+                    },
+                    artifacts={"eval_jsonl": str(cand_test_path)},
                 )
-                cand_test_path = round_dir / "cand_test" / "eval.jsonl"
-            cand_test_acc = float(cand_test_sum["accuracy"])
-            ledger.record(
-                round_idx,
-                "cand_test_eval",
-                metrics={
-                    "accuracy": cand_test_acc,
-                    "n": cand_test_sum["n"],
-                    "eval_cone_blake3": cand_cone,
-                },
-                artifacts={"eval_jsonl": str(cand_test_path)},
-            )
-        _maybe_crash("cand_test_eval")
+            _maybe_crash("cand_test_eval")
+            promotion_path = round_dir / "cand_test" / "promotion.json"
 
         # 8. gate (measures anchor KL directly inside the gate)
-        promotion_path = round_dir / "cand_test" / "promotion.json"
         if (round_idx, "gate") in completed:
             gate_res = json.loads(promotion_path.read_text(encoding="utf-8"))
             pair = (
@@ -1389,11 +1466,28 @@ def run_loop(
                 if effective_lean_verify and cert_payload.get("lean_verified") is False:
                     promoted = False
             else:
+                cert_extra: dict[str, Any] | None = None
+                if per_round_tv_cap is not None and gate_res.get("tv_vs_base") is not None:
+                    cert_extra = {
+                        "drift_envelope": gate_res.get("drift_envelope")
+                        or "total_tv_le_measured_chain",
+                        "per_round_tv": float(gate_res.get("per_round_tv", 0.0)),
+                        "per_round_tv_cap": float(per_round_tv_cap),
+                        "total_drift_tv_cap": float(total_drift_tv_cap),
+                        "tv_vs_base": float(gate_res["tv_vs_base"]),
+                        "rounds_completed": int(round_idx),
+                        "max_rounds": int(rounds),
+                        "n_anchors": int(gate_res.get("n_anchors") or gate_anchor_limit),
+                        "min_anchors": int(min(gate_anchor_limit, 512)),
+                        "anchor_kl_ucb95": gate_res.get("anchor_kl_ucb95"),
+                        "eval_cone_blake3": cand_cone,
+                    }
                 cert_metrics = measure_certificate_metrics(
                     cand_adapter_path,
                     anchor_kl=gate_res["anchor_kl"],
                     max_logit_shift=gate_res["max_logit_shift"],
                     kl_budget=kl_budget,
+                    extra=cert_extra,
                 )
                 cert_metrics_path.write_text(
                     json.dumps(cert_metrics, indent=2, sort_keys=True) + "\n",
@@ -1741,9 +1835,10 @@ def run_loop(
                 "round": round_idx,
                 "base_dev_acc": base_dev_acc,
                 "cand_dev_acc": cand_dev_acc,
-                "base_test_acc": base_test_acc,
-                "cand_test_acc": cand_test_acc,
-                "test_evaluated": True,
+                "base_test_acc": None if use_dev_gate else base_test_acc,
+                "cand_test_acc": None if use_dev_gate else cand_test_acc,
+                "gate_split": round_eval_split,
+                "test_evaluated": not use_dev_gate,
                 "promoted": promoted,
                 "e_value": gate_res.get("e_value"),
                 "cumulative_e_value": gate_res.get("cumulative_e_value"),
@@ -1755,6 +1850,171 @@ def run_loop(
             }
         )
 
+    final_test_cert: dict[str, Any] | None = None
+    if round_eval_split == "dev" and not dev_only and active_adapter_path is not None:
+        final_dir = out_root / "final_test"
+        final_promo_path = final_dir / "promotion.json"
+        if (rounds + 1, "final_test_cert") in completed and final_promo_path.is_file():
+            final_test_cert = json.loads(final_promo_path.read_text(encoding="utf-8"))
+        else:
+            final_split_seed = int(cfg.get("split_seed", seed))
+            final_splits = task.splits(seed=final_split_seed)
+            final_test_limit = int(test_limit) if test_limit is not None else None
+            final_slice_index = (test_slice_offset + seed) if test_slicing else None
+            if not dry_run:
+                if getattr(task, "sealed", False):
+                    claim_test_slice(
+                        test_slice_ledger,
+                        task=task.name,
+                        slice_index=0,
+                        slice_size=max(len(final_splits["test"]), 1),
+                        owner=f"{run_id}/seed_{seed}/final_test",
+                    )
+                elif final_slice_index is not None:
+                    claim_test_slice(
+                        test_slice_ledger,
+                        task=task.name,
+                        slice_index=final_slice_index,
+                        slice_size=int(test_limit),
+                        owner=f"{run_id}/seed_{seed}/final_test",
+                    )
+            final_cone = build_eval_cone(
+                task,
+                manifest_sha256=None,
+                test_rows=final_splits["test"],
+                eval_config={
+                    "split": "test",
+                    "limit": final_test_limit,
+                    "seed": seed,
+                    "test_slice": final_slice_index,
+                    "max_new_tokens": eval_max_new_tokens,
+                },
+            )
+            base_cone_hex = pin_eval_cone(final_dir / "base", final_cone)
+            cand_cone_hex = pin_eval_cone(final_dir / "cand", final_cone)
+            if dry_run:
+                final_examples = (
+                    select_split_examples(final_splits["test"], limit=final_test_limit, seed=seed)
+                    if final_slice_index is None
+                    else select_split_slice(
+                        final_splits["test"],
+                        slice_index=final_slice_index,
+                        slice_size=int(test_limit),
+                    )
+                )
+                base_acc_ref = float(cfg.get("dry_run_base_acc", 0.50))
+                test_gain = float(cfg.get("dry_run_test_gain", 0.25))
+                _b_sum, f_base_path = _dry_run_eval_rows(
+                    final_examples,
+                    accuracy=base_acc_ref,
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    split="test",
+                    out_dir=final_dir / "base",
+                )
+                _c_sum, f_cand_path = _dry_run_eval_rows(
+                    final_examples,
+                    accuracy=base_acc_ref + test_gain,
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    split="test",
+                    out_dir=final_dir / "cand",
+                )
+            else:
+                evaluate_task(
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    adapter_type="none",
+                    adapter_path=None,
+                    split="test",
+                    limit=final_test_limit,
+                    seed=seed,
+                    split_seed=final_split_seed,
+                    test_slice=final_slice_index,
+                    batch_size=eval_batch_size,
+                    max_new_tokens=eval_max_new_tokens,
+                    out_dir=final_dir / "base",
+                    resume=resume,
+                )
+                evaluate_task(
+                    model_id=model_id,
+                    task_name=effective_task_name,
+                    adapter_type=active_adapter_type,
+                    adapter_path=active_adapter_path,
+                    split="test",
+                    limit=final_test_limit,
+                    seed=seed,
+                    split_seed=final_split_seed,
+                    test_slice=final_slice_index,
+                    batch_size=eval_batch_size,
+                    max_new_tokens=eval_max_new_tokens,
+                    out_dir=final_dir / "cand",
+                    resume=resume,
+                )
+                f_base_path = final_dir / "base" / "eval.jsonl"
+                f_cand_path = final_dir / "cand" / "eval.jsonl"
+            f_drift = measure_round_drift(
+                dry_run=dry_run,
+                dry_run_kl=float(cfg.get("dry_run_kl", 0.001)),
+                promoted_round_kls=promoted_round_kls,
+                model_id=model_id,
+                adapter_type=active_adapter_type,
+                adapter_path=active_adapter_path,
+                task_name=effective_task_name,
+                anchor_limit=gate_anchor_limit,
+                max_new_tokens=gate_anchor_max_new_tokens,
+                micro_batch=int(train_cfg.get("micro_batch", 4)),
+                seed=final_split_seed,
+                parent_adapter_path=None,
+            )
+            final_test_cert = promotion_decision(
+                f_base_path,
+                f_cand_path,
+                anchor_kl=float(f_drift["anchor_kl"]),
+                max_logit_shift=f_drift["max_logit_shift"],
+                anchor_kl_source=str(f_drift["kl_source"]),
+                z_threshold=z_threshold,
+                kl_budget=max(kl_budget, float(f_drift["anchor_kl"]))
+                if per_round_drift
+                else kl_budget,
+                min_n=min_n,
+            )
+            final_test_cert.update(f_drift["drift"])
+            final_test_cert["test_slice_index"] = final_slice_index
+            final_test_cert["eval_cone_blake3"] = cand_cone_hex
+            final_test_cert["eval_cone_pass"] = base_cone_hex == cand_cone_hex
+            final_test_cert["total_drift_tv_cap"] = total_drift_tv_cap
+            tv_tot = f_drift["drift"].get("tv_vs_base")
+            final_test_cert["total_drift_pass"] = bool(
+                tv_tot is not None and float(tv_tot) <= total_drift_tv_cap
+            )
+            final_test_cert["promote"] = bool(
+                final_test_cert["n_pass"]
+                and final_test_cert["z_pass"]
+                and final_test_cert["eval_cone_pass"]
+                and (
+                    final_test_cert["total_drift_pass"]
+                    if per_round_drift
+                    else final_test_cert["kl_pass"]
+                )
+            )
+            final_promo_path.write_text(
+                json.dumps(final_test_cert, indent=2) + "\n", encoding="utf-8"
+            )
+            ledger.record(
+                rounds + 1,
+                "final_test_cert",
+                status="ok" if final_test_cert["promote"] else "failed",
+                metrics={
+                    "promote": final_test_cert["promote"],
+                    "delta": final_test_cert["delta"],
+                    "z": final_test_cert["z"],
+                    "tv_vs_base": tv_tot,
+                    "test_slice_index": final_slice_index,
+                },
+                artifacts={"promotion_json": str(final_promo_path)},
+            )
+
     final_summary = {
         "run_id": run_id,
         "out_dir": str(out_root),
@@ -1764,11 +2024,14 @@ def run_loop(
         "dry_run": dry_run,
         "certificate": certificate_mode,
         "gate_mode": gate_mode,
+        "round_eval_split": round_eval_split,
+        "select_by": select_by,
         "sequential_e_process": seq_e_summary,
         "rounds_requested": rounds,
         "rounds_completed": len(round_summaries),
         "active_adapter_path": active_adapter_path,
         "active_adapter_type": active_adapter_type,
+        "final_test_cert": final_test_cert,
         "wall_s": round(time.time() - t0, 2),
         "rounds": round_summaries,
     }
@@ -1987,8 +2250,13 @@ def run_multiseed_loop(
             out_root_override=seed_out,
         )
         per_seed_summaries.append({"seed": seed_val, **summary})
-        # Pick the latest evaluated promotion.json from this seed run.
-        promo_candidates = sorted(seed_out.glob("round_*/cand_test/promotion.json"))
+        # Prefer final_test/promotion.json (PR-079 dev-gated runs); else latest round test promo.
+        final_promo = seed_out / "final_test" / "promotion.json"
+        promo_candidates = (
+            [final_promo]
+            if final_promo.is_file()
+            else sorted(seed_out.glob("round_*/cand_test/promotion.json"))
+        )
         if promo_candidates:
             promo = json.loads(promo_candidates[-1].read_text(encoding="utf-8"))
             promo["seed"] = seed_val

@@ -142,3 +142,40 @@ def test_archived_promoted_text2sql_artifacts_and_lean_static_gate() -> None:
         audit = audit_solution_source(sol_src)
         assert audit.passed, audit.violations
         assert sol_src == generate_solution_lean(cert_metrics)
+
+
+def test_measured_tv_certificate_binds_digests_and_chain(tmp_path: Path) -> None:
+    """PR-046: measured-TV certificates bind adapter/cone digests and cite MultiRoundEnvelope."""
+    ad_dir = tmp_path / "adapter"
+    ad_dir.mkdir()
+    (ad_dir / "tinylora.json").write_text(
+        json.dumps({"u": 4, "rank": 2, "v": [0.003, -0.004, 0.0, 0.0]}),
+        encoding="utf-8",
+    )
+    cone_hex = "c" * 64
+    metrics = measure_certificate_metrics(
+        ad_dir,
+        anchor_kl=0.045,
+        max_logit_shift=0.3,
+        kl_budget=0.107584,
+        extra={
+            "drift_envelope": "total_tv_le_measured_chain",
+            "per_round_tv": 0.045,
+            "per_round_tv_cap": 0.068,
+            "total_drift_tv_cap": 0.205,
+            "tv_vs_base": 0.074,
+            "rounds_completed": 3,
+            "max_rounds": 3,
+            "n_anchors": 512,
+            "min_anchors": 512,
+            "eval_cone_blake3": cone_hex,
+        },
+    )
+    assert len(metrics["adapter_blake3"]) == 64
+    sol_src = generate_solution_lean(metrics, out_path=tmp_path / "Solution.lean")
+    assert "SafeMeasuredTVCommit" in sol_src
+    assert "total_tv_le_measured_chain" in sol_src
+    assert metrics["adapter_blake3"] in sol_src
+    assert cone_hex in sol_src
+    audit = audit_solution_source(sol_src)
+    assert audit.passed, audit.violations

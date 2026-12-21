@@ -300,3 +300,50 @@ def test_init_adapter_expands_out_root_and_must_exist(
     path.write_text(yaml.safe_dump(cfg))
     with pytest.raises(FileNotFoundError, match=str(tmp_path / "drive" / "loop" / "run")):
         run_loop(path, dry_run=False, out_root_override=tmp_path / "out")
+
+
+def test_select_checkpoint_by_tv_and_loop_select_by_tv(tmp_path: Path) -> None:
+    """PR-080: select checkpoints by measured round TV rather than KL budget."""
+    from durer.train.select_checkpoint import select_checkpoint_by_tv
+
+    run_dir = tmp_path / "train"
+    for step in (10, 20, 30):
+        (run_dir / f"step_{step:04d}").mkdir(parents=True)
+    rows = [
+        {"step": 10, "anchor_kl": 0.12, "round_tv": 0.025},
+        {"step": 20, "anchor_kl": 0.30, "tv_vs_parent": 0.055},
+        {"step": 30, "anchor_kl": 0.50, "round_tv": 0.090},
+    ]
+    (run_dir / "metrics.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8"
+    )
+    sel = select_checkpoint_by_tv(run_dir, tv_cap=0.068)
+    assert sel is not None
+    assert sel["step"] == 20
+    assert sel["round_tv"] == pytest.approx(0.055)
+    assert select_checkpoint_by_tv(run_dir, tv_cap=0.01) is None
+
+    # select_by='tv' requires per_round_tv_cap.
+    (tmp_path / "bad").mkdir()
+    with pytest.raises(ValueError, match="per_round_tv_cap"):
+        run_loop(_cfg(tmp_path / "bad", gate={"select_by": "tv"}), dry_run=True)
+
+    # Full dry run with select_by='tv' records selection mode and TV.
+    (tmp_path / "ok").mkdir()
+    summary = run_loop(
+        _cfg(
+            tmp_path / "ok",
+            rounds=2,
+            gate={
+                "drift_policy": "per_round",
+                "per_round_tv_cap": 0.068,
+                "select_by": "tv",
+            },
+        ),
+        dry_run=True,
+    )
+    assert summary["select_by"] == "tv"
+    entries = LoopLedger(summary["ledger_path"]).load_entries()
+    sels = [e for e in entries if e["stage"] == "select_checkpoint"]
+    assert sels and sels[0]["metrics"]["select_by"] == "tv"
+    assert sels[0]["metrics"]["train_round_tv"] == pytest.approx(math.sqrt(0.003 / 2))

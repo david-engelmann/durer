@@ -1,6 +1,6 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-20T00:00:00Z"
+updated_utc: "2026-12-21T15:40:00Z"
 repo: "https://github.com/david-engelmann/durer"
 default_branch: main
 git_object_format: sha256
@@ -47,17 +47,21 @@ completed_prs:
   - PR-040
   - PR-041
   - PR-042
+  - PR-045
   - PR-050
   - PR-051
   - PR-053
   - PR-077
   - PR-078
+  - PR-078b
+  - PR-079
+  - PR-080
 remaining_ops_prs:
   - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh; Colab L4 host is kernel 6.6.159+ without vllm)
 open_roadmap_prs:
-  - "PR-043..PR-049 Track L (PR-042 done; PR-047 met on one seed; next PR-079, then PR-043 tag v1.0.0 and PR-044 adapters)"
+  - "PR-043..PR-049 Track L (PR-042, PR-045 done; PR-046 measured-TV certs in progress; PR-047 met on one seed; next PR-043 tag v1.0.0 and PR-044 adapters after final-exam read)"
   - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
-  - "PR-054..PR-070 and PR-078b..PR-080 experiments (PR-053, PR-077 and PR-078 done; see Suggested Sequencing)"
+  - "PR-054..PR-070 experiments (PR-053, PR-077, PR-078, PR-078b, PR-079, PR-080 done; see Suggested Sequencing)"
   - "PR-071..PR-076 Ray/Anyscale compatibility backends"
 ci_status: "green on main"
 published_versions:

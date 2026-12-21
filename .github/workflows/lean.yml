@@ -42,3 +42,117 @@ jobs:
         run: python scripts/ci/check_lean_axioms.py
       - name: Run live LeanTacticEnv integration tests
         run: pytest tests/test_lean_env.py -m lean_live -o addopts="" -v -p no:cacheprovider
+
+  paranoid-multi-kernel:
+    name: Paranoid Multi-Kernel Replay (lean4lean, con-ron, nanoda)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH_B64="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n\r')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_B64}" fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout --detach FETCH_HEAD
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Cache external Lean v4.36.0 verifier kernels
+        id: kernel-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/durer-kernels
+          key: durer-kernels-v4.36.0-conron-ec96f76-nanoda-7aa17cf-l4l-d0d21c1-l4e-26cd00e
+      - name: Build external verifier kernels (con-ron, nanoda_bin, lean4lean, lean4export)
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          BIN_DIR="$HOME/.local/durer-kernels"
+          mkdir -p "$BIN_DIR" /tmp/verifiers
+
+          git clone --depth 1 https://github.com/leanprover/con-ron.git /tmp/verifiers/con-ron
+          git -C /tmp/verifiers/con-ron fetch --depth 1 origin ec96f76147f6ccb970aabe276bffc73bcae136a6
+          git -C /tmp/verifiers/con-ron checkout --detach ec96f76147f6ccb970aabe276bffc73bcae136a6
+          cargo build --release --manifest-path /tmp/verifiers/con-ron/Cargo.toml -p con-ron --bin con-ron
+          cp /tmp/verifiers/con-ron/target/release/con-ron "$BIN_DIR/con-ron"
+
+          git clone --depth 1 https://github.com/ammkrn/nanoda_lib.git /tmp/verifiers/nanoda_lib
+          git -C /tmp/verifiers/nanoda_lib fetch --depth 1 origin 7aa17cf6d5aca6a298db935f5a317076db2d1e25
+          git -C /tmp/verifiers/nanoda_lib checkout --detach 7aa17cf6d5aca6a298db935f5a317076db2d1e25
+          cargo build --release --manifest-path /tmp/verifiers/nanoda_lib/Cargo.toml --bin nanoda_bin
+          cp /tmp/verifiers/nanoda_lib/target/release/nanoda_bin "$BIN_DIR/nanoda_bin"
+
+          git clone --depth 1 https://github.com/digama0/lean4lean.git /tmp/verifiers/lean4lean
+          git -C /tmp/verifiers/lean4lean fetch --depth 1 origin d0d21c1f65677ea6b6cbf302e3c5f4b5d55c1436
+          git -C /tmp/verifiers/lean4lean checkout --detach d0d21c1f65677ea6b6cbf302e3c5f4b5d55c1436
+          (cd /tmp/verifiers/lean4lean && lake build lean4lean)
+          cp /tmp/verifiers/lean4lean/.lake/build/bin/lean4lean "$BIN_DIR/lean4lean"
+
+          git clone --depth 1 https://github.com/leanprover/lean4export.git /tmp/verifiers/lean4export
+          git -C /tmp/verifiers/lean4export fetch --depth 1 origin 26cd00e9c7aee06dffe313226ada0edafb58a717
+          git -C /tmp/verifiers/lean4export checkout --detach 26cd00e9c7aee06dffe313226ada0edafb58a717
+          cp formal_lean/lean-toolchain /tmp/verifiers/lean4export/lean-toolchain
+          (cd /tmp/verifiers/lean4export && lake build lean4export)
+          cp /tmp/verifiers/lean4export/.lake/build/bin/lean4export "$BIN_DIR/lean4export"
+      - name: Build DurerVerify and replay through lean4lean, con-ron, and nanoda_bin
+        working-directory: formal_lean
+        run: |
+          set -euo pipefail
+          lake exe cache get
+          lake build DurerVerify
+          BIN_DIR="$HOME/.local/durer-kernels"
+          export LEAN_PATH="$(lake env printenv LEAN_PATH)"
+          export LEAN_SYSROOT="$(lake env printenv LEAN_SYSROOT)"
+          export LD_LIBRARY_PATH="${LEAN_SYSROOT}/lib/lean:${LEAN_SYSROOT}/lib"
+
+          for MOD in DurerVerify.Challenge DurerVerify.MultiRoundEnvelope; do
+            echo "=== lean4lean: $MOD ==="
+            "$BIN_DIR/lean4lean" --fresh "$MOD"
+            echo "=== con-ron: $MOD ==="
+            "$BIN_DIR/con-ron" --olean --search-path="$LEAN_PATH" -- "$MOD"
+          done
+
+          tmp_dir="$(mktemp -d)"
+          echo "=== lean4export + nanoda_bin ==="
+          "$BIN_DIR/lean4export" DurerVerify.Challenge -- \
+            DurerVerify.Gate.reference_candidate_safe \
+            DurerVerify.Gate.reference_candidate_strict \
+            DurerVerify.Gate.specification_rejects_bad_canary \
+            DurerVerify.Gate.reference_measured_tv_safe \
+            DurerVerify.Gate.specification_rejects_bad_tv_canary \
+            > "$tmp_dir/challenge.export"
+          cat > "$tmp_dir/nanoda_challenge.json" <<EOF
+          {
+            "export_file_path": "$tmp_dir/challenge.export",
+            "use_stdin": false,
+            "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+            "unpermitted_axiom_hard_error": false,
+            "unsafe_permit_all_axioms": false,
+            "nat_extension": true,
+            "string_extension": true
+          }
+          EOF
+          "$BIN_DIR/nanoda_bin" "$tmp_dir/nanoda_challenge.json"
+
+          "$BIN_DIR/lean4export" DurerVerify.MultiRoundEnvelope -- \
+            DurerVerify.MultiRoundEnvelope.multi_round_tv_envelope \
+            DurerVerify.MultiRoundEnvelope.total_tv_le_measured_chain \
+            DurerVerify.MultiRoundEnvelope.measured_three_round_cap \
+            > "$tmp_dir/multiround.export"
+          cat > "$tmp_dir/nanoda_multiround.json" <<EOF
+          {
+            "export_file_path": "$tmp_dir/multiround.export",
+            "use_stdin": false,
+            "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+            "unpermitted_axiom_hard_error": false,
+            "unsafe_permit_all_axioms": false,
+            "nat_extension": true,
+            "string_extension": true
+          }
+          EOF
+          "$BIN_DIR/nanoda_bin" "$tmp_dir/nanoda_multiround.json"
+          echo "MULTI_KERNEL_REPLAY_OK"

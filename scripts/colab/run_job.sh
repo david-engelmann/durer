@@ -263,13 +263,14 @@ print(json.dumps(out))
 PY
     ;;
   retention)
-    # Retention battery for one model or adapter: NAME, and optionally MODEL, ADAPTER.
-    # gsm8k (500 test rows) and code_pytest (all 40). Pair runs with `durer.train.arms evals`.
+    # Retention battery for one model or adapter: NAME, and optionally MODEL, ADAPTER, TASKS.
+    # Default: gsm8k (500 test rows) and code_pytest (all 40). Pass TASKS="gsm8k code_pytest code_mbpp"
+    # to include the 500-problem MBPP coding battery (PR-078b). Pair runs with `durer.train.arms evals`.
     ADAPTER_ARGS=()
     if [ -n "${ADAPTER:-}" ]; then
       ADAPTER_ARGS=(--adapter-type lora --adapter "$ADAPTER")
     fi
-    for RTASK in gsm8k code_pytest; do
+    for RTASK in ${TASKS:-gsm8k code_pytest}; do
       RLIMIT=500
       if [ "$RTASK" = code_pytest ]; then
         RLIMIT=40

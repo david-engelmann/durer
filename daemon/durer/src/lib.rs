@@ -55,7 +55,8 @@ pub use error::DurerError;
 pub use loop_core::{
     FinalCheckpointInfo, LoopLedger, SelectedCheckpoint, build_selection_report,
     collect_certificate_file_hashes, evaluate_certificate_envelope, final_info,
-    float_to_rational_expr, generate_solution_lean, select_checkpoint, utc_now_rfc3339,
+    float_to_rational_expr, generate_solution_lean, select_checkpoint, select_checkpoint_by_tv,
+    utc_now_rfc3339,
 };
 pub use mech_safety::{
     DEFAULT_MAX_FISHER_IGS, DEFAULT_MIN_CIRCUIT_CPR, DeltaCrosscoderReport, EapIgReport,

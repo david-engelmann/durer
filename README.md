@@ -63,7 +63,7 @@ Durer trains a small open-weight model with reinforcement learning on one task t
 | 15 Lean modules on Mathlib `v4.36.0`, no `sorry`, axioms audited, including the multi-round drift envelope | Checked in CI |
 | `durer-commitd`: dual-signature commits, Merkle ledger, signed adapter receipts | Tested; smoke-tested on Linux against a mock vLLM |
 | `durer-edge`: MCP and OpenAI-compatible proxy pinned to a committed adapter | Tested against mocks |
-| Replay on the `nanoda` and `lean4lean` kernels | Interface only: Durer verifies signed reports from them, but CI runs neither kernel |
+| Replay on the `nanoda`, `lean4lean`, and `con-ron` kernels | `lean.yml` replays `DurerVerify.Challenge` and `DurerVerify.MultiRoundEnvelope` through `lean4lean`, `con-ron`, and `lean4export` + `nanoda_bin` (pinned `v4.36.0` commits); Rust also verifies signed external attestations (`drypoint` v0.2.0) |
 | `verl` sparse-delta sync into vLLM | Wire format and plugin only; never run with `verl` |
 | Landlock and seccomp sandbox, Firecracker Ring 3 on Kubernetes | Sandbox tested; not yet run on Linux 6.7+ hardware or a real cluster |
 | SPIFFE between nodes | Policy type only; there is no network listener |

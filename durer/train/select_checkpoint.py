@@ -21,6 +21,15 @@ def select_checkpoint(
     return dict(json.loads(raw)) if raw is not None else None
 
 
+def select_checkpoint_by_tv(
+    run_dir: str | Path,
+    tv_cap: float,
+) -> dict[str, Any] | None:
+    """Return the latest checkpoint step whose measured `round_tv <= tv_cap` and dir exists."""
+    raw = _native.select_checkpoint_by_tv_json(str(run_dir), float(tv_cap))
+    return dict(json.loads(raw)) if raw is not None else None
+
+
 def final_info(run_dir: str | Path) -> dict[str, Any]:
     """Return final checkpoint path and `last_anchor_kl` from `summary.json`."""
     return dict(json.loads(_native.final_info_json(str(run_dir))))
@@ -30,14 +39,25 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Select KL-budgeted GRPO checkpoint")
     parser.add_argument("--run-dir", required=True, help="GRPO output run directory")
     parser.add_argument("--kl-budget", type=float, default=DEFAULT_KL_BUDGET)
+    parser.add_argument(
+        "--tv-cap",
+        type=float,
+        default=None,
+        help="Optional measured round TV cap; selects checkpoint by TV instead of KL (PR-080)",
+    )
     parser.add_argument("--shell", action="store_true", help="Emit shell variable assignments")
     args = parser.parse_args(argv)
 
     run_dir = Path(args.run_dir)
-    selected = select_checkpoint(run_dir, kl_budget=args.kl_budget)
+    if args.tv_cap is not None:
+        selected = select_checkpoint_by_tv(run_dir, tv_cap=args.tv_cap)
+    else:
+        selected = select_checkpoint(run_dir, kl_budget=args.kl_budget)
     final = final_info(run_dir)
     payload = {
         "kl_budget": args.kl_budget,
+        "tv_cap": args.tv_cap,
+        "select_by": "tv" if args.tv_cap is not None else "kl",
         "selected": selected,
         "final": final,
     }

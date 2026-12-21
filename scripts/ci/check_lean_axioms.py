@@ -29,6 +29,8 @@ THEOREMS = (
     "DurerVerify.Gate.reference_candidate_safe",
     "DurerVerify.Gate.reference_candidate_strict",
     "DurerVerify.Gate.specification_rejects_bad_canary",
+    "DurerVerify.Gate.reference_measured_tv_safe",
+    "DurerVerify.Gate.specification_rejects_bad_tv_canary",
     "DurerVerify.CoDeLoRA.pythagorean_orthogonal",
     "DurerVerify.CoDeLoRA.harmonic_weighted_step_le_max",
     "DurerVerify.CoDeLoRA.harmonic_accumulation_bounded",
@@ -123,12 +125,13 @@ def _check_solution_lean(
     label: str,
     permitted: set[str],
     forbidden: set[str],
+    theorems: tuple[str, ...] = SOLUTION_THEOREMS,
 ) -> dict[str, list[str]]:
     sol_audit = audit_solution_source(sol_src)
     if not sol_audit.passed:
         raise SystemExit(f"{label} failed static gate: {sol_audit.violations}")
 
-    sol_check = sol_src + "\n" + "\n".join(f"#print axioms {thm}" for thm in SOLUTION_THEOREMS)
+    sol_check = sol_src + "\n" + "\n".join(f"#print axioms {thm}" for thm in theorems)
     with tempfile.NamedTemporaryFile(
         mode="w",
         suffix=".lean",
@@ -150,7 +153,7 @@ def _check_solution_lean(
         print(sol_proc.stderr, file=sys.stderr)
         raise SystemExit(f"{label} failed Lean check (rc={sol_proc.returncode})")
 
-    sol_parsed = _parse_axioms_output(sol_proc.stdout, SOLUTION_THEOREMS)
+    sol_parsed = _parse_axioms_output(sol_proc.stdout, theorems)
     _assert_axioms_allowed(sol_parsed, permitted, forbidden)
     return sol_parsed
 
@@ -214,6 +217,34 @@ def main() -> int:
         forbidden=forbidden,
     )
 
+    tv_sol_src = generate_solution_lean(
+        {
+            "drift_envelope": "total_tv_le_measured_chain",
+            "measured_spectral_bound": 0.01,
+            "eta_spectral_max": 0.05,
+            "null_space_residual": 0.0,
+            "eps_null_max": 1e-5,
+            "per_round_tv": 0.045,
+            "per_round_tv_cap": 0.068,
+            "tv_vs_base": 0.074,
+            "total_drift_tv_cap": 0.205,
+            "rounds_completed": 3,
+            "n_anchors": 512,
+            "adapter_blake3": "a" * 64,
+            "eval_cone_blake3": "b" * 64,
+        }
+    )
+    tv_sol_parsed = _check_solution_lean(
+        tv_sol_src,
+        label="measured-TV Solution.lean",
+        permitted=permitted,
+        forbidden=forbidden,
+        theorems=(
+            *SOLUTION_THEOREMS,
+            "DurerVerify.Solution.candidate_chain_bounded",
+        ),
+    )
+
     artifacts_dir = REPO_ROOT / "docs" / "fleet" / "artifacts"
     artifact_solutions: dict[str, dict[str, list[str]]] = {}
     if artifacts_dir.is_dir():
@@ -236,6 +267,7 @@ def main() -> int:
                 "permitted_axioms": sorted(permitted),
                 "theorems": parsed,
                 "solution_theorems": sol_parsed,
+                "measured_tv_solution_theorems": tv_sol_parsed,
                 "artifact_solutions": artifact_solutions,
             },
             indent=2,

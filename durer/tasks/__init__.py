@@ -11,8 +11,10 @@ from durer.tasks.azr_synth import (
     synthesize_azr_sql_examples,
 )
 from durer.tasks.base import JsonlTask, Task, apply_chat_prompt, count_generated_tokens
+from durer.tasks.code_mbpp import CodeMBPPTask
 from durer.tasks.code_pytest import CodePytestTask
 from durer.tasks.gsm8k import GSM8KTask
+from durer.tasks.spider import SpiderText2SQLTask
 from durer.tasks.text2sql import Text2SQLTask
 
 TASK_REGISTRY: dict[str, Task] = {}
@@ -55,12 +57,33 @@ register_task(
         worlds=8,
     )
 )
+# Sealed final exam (PR-079): the ~2,330 clean rows no prior run has read
+# (478 leftover train-pool rows + 1,852 upstream test rows past the first 1,000).
+register_task(
+    Text2SQLTask(
+        name="text2sql_final_exam",
+        dev_size=2000,
+        anchor_size=512,
+        heldout_size=35_000,
+        test_size=0,
+        drop_vacuous=True,
+        drop_wrong_references=True,
+        worlds=8,
+        final_exam=True,
+        skip_upstream_test=1000,
+        sealed=True,
+    )
+)
+register_task(SpiderText2SQLTask())
 register_task(CodePytestTask())
+register_task(CodeMBPPTask())
 
 __all__ = [
+    "CodeMBPPTask",
     "CodePytestTask",
     "GSM8KTask",
     "JsonlTask",
+    "SpiderText2SQLTask",
     "SyntheticArithmeticTask",
     "TASK_REGISTRY",
     "Task",

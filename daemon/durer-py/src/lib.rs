@@ -20,11 +20,11 @@ use durer::{
     promotion_decision_from_pairs, query_commitd_head_sync, rank_delta_crosscoder_latents,
     ratify_harness_promotion, ratify_meta_editor_ignition, read_and_verify_sparse_delta_bundle,
     required_n, resolve_cas_lora_receipt, route_memory_payload, select_checkpoint,
-    sequential_e_process, sha256_hex, two_bucket_pack_sizes, unix_rpc_call,
-    validate_apache2_license, validate_evolve_blocks, verify_adapter_directory_receipt,
-    verify_commit_envelope_numerics, verify_external_lean_attestation,
-    verify_external_mech_attestation, verify_lossless_rejection_sampling,
-    verify_merkle_inclusion_hex, write_sparse_delta_bundle,
+    select_checkpoint_by_tv, sequential_e_process, sha256_hex, two_bucket_pack_sizes,
+    unix_rpc_call, validate_apache2_license, validate_evolve_blocks,
+    verify_adapter_directory_receipt, verify_commit_envelope_numerics,
+    verify_external_lean_attestation, verify_external_mech_attestation,
+    verify_lossless_rejection_sampling, verify_merkle_inclusion_hex, write_sparse_delta_bundle,
 };
 use pyo3::exceptions::{PyFileNotFoundError, PyValueError};
 use pyo3::prelude::*;
@@ -1111,6 +1111,17 @@ fn py_select_checkpoint_json(run_dir: &str, kl_budget: f64) -> PyResult<Option<S
 }
 
 #[pyfunction]
+#[pyo3(name = "select_checkpoint_by_tv_json", signature = (run_dir, tv_cap))]
+fn py_select_checkpoint_by_tv_json(run_dir: &str, tv_cap: f64) -> PyResult<Option<String>> {
+    match select_checkpoint_by_tv(Path::new(run_dir), tv_cap).map_err(map_err)? {
+        Some(sel) => Ok(Some(
+            serde_json::to_string(&sel).map_err(|e| PyValueError::new_err(e.to_string()))?,
+        )),
+        None => Ok(None),
+    }
+}
+
+#[pyfunction]
 #[pyo3(name = "final_info_json")]
 fn py_final_info_json(run_dir: &str) -> PyResult<String> {
     let info = final_info(Path::new(run_dir)).map_err(map_err)?;
@@ -1311,6 +1322,7 @@ fn _native(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_query_commitd_head_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_commit_adapter_to_commitd_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_select_checkpoint_json, m)?)?;
+    m.add_function(wrap_pyfunction!(py_select_checkpoint_by_tv_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_final_info_json, m)?)?;
     m.add_function(wrap_pyfunction!(py_generate_solution_lean, m)?)?;
     m.add_function(wrap_pyfunction!(py_evaluate_certificate_envelope_json, m)?)?;

@@ -332,6 +332,9 @@ class Text2SQLTask:
         drop_vacuous: bool = False,
         drop_wrong_references: bool = False,
         worlds: int = 0,
+        final_exam: bool = False,
+        skip_upstream_test: int = 0,
+        sealed: bool = False,
         name: str = "text2sql",
         rows_loader: Callable[[str], Iterable[dict[str, Any]]] | None = None,
     ) -> None:
@@ -347,11 +350,19 @@ class Text2SQLTask:
 
         `worlds = K` also grades on K refilled databases: a query is correct only if it
         matches on all of them, and its reward is `0.1 + 0.9 * share matched`.
+
+        `final_exam = True` (PR-079) builds the sealed exam from rows no prior run has
+        read: clean `train` rows left over after the `heldout_size` pool, plus clean
+        `test` rows after skipping the first `skip_upstream_test` executable rows read
+        by the original `text2sql` task.
         """
         self.name = name
         self.heldout_size = heldout_size
         self.drop_vacuous = drop_vacuous
         self.worlds = worlds
+        self.final_exam = final_exam
+        self.skip_upstream_test = skip_upstream_test
+        self.sealed = sealed
         self._rejected: frozenset[str] = frozenset()
         self.reference_audit = "none"  # recorded in the eval cone
         if drop_wrong_references:
@@ -409,7 +420,56 @@ class Text2SQLTask:
             drop_vacuous=self.drop_vacuous,
             rejected=self._rejected,
         )
-        if self.heldout_size > 0:
+        if self.final_exam:
+            # Consume the exact same train/dev/anchor and held-out pool as `text2sql_heldout`,
+            # then collect only unread leftover rows from upstream `train` and `test`.
+            seen = {str(ex["question"]) for ex in train_all}
+            pool = _collect_executable_rows(
+                train_iter,
+                limit=self.heldout_size + self.heldout_size // 20 + 64,
+                prefix="heldout",
+                drop_vacuous=self.drop_vacuous,
+                rejected=self._rejected,
+            )
+            pool_dedup = [ex for ex in pool if str(ex["question"]) not in seen]
+            consumed_pool = pool_dedup[: self.heldout_size]
+            seen.update(str(ex["question"]) for ex in consumed_pool)
+            leftover_train = [
+                ex for ex in pool_dedup[self.heldout_size :] if str(ex["question"]) not in seen
+            ]
+            seen.update(str(ex["question"]) for ex in leftover_train)
+            tail_train = _collect_executable_rows(
+                train_iter,
+                limit=100_000,
+                prefix="exam_train_tail",
+                drop_vacuous=self.drop_vacuous,
+                rejected=self._rejected,
+            )
+            tail_train = [ex for ex in tail_train if str(ex["question"]) not in seen]
+            seen.update(str(ex["question"]) for ex in tail_train)
+
+            # Skip the first `skip_upstream_test` executable rows read by legacy `text2sql`.
+            test_iter = iter(self._rows_loader("test"))
+            legacy_test = _collect_executable_rows(
+                test_iter,
+                limit=self.skip_upstream_test,
+                prefix="legacy_test",
+                drop_vacuous=False,
+                rejected=frozenset(),
+            )
+            seen.update(str(ex["question"]) for ex in legacy_test)
+            tail_test = _collect_executable_rows(
+                test_iter,
+                limit=100_000,
+                prefix="exam_test_tail",
+                drop_vacuous=self.drop_vacuous,
+                rejected=self._rejected,
+            )
+            tail_test = [ex for ex in tail_test if str(ex["question"]) not in seen]
+            test_all = leftover_train + tail_train + tail_test
+            if self.test_size > 0:
+                test_all = test_all[: self.test_size]
+        elif self.heldout_size > 0:
             # Continue the same upstream iterator so pool rows never overlap train rows.
             seen = {str(ex["question"]) for ex in train_all}
             pool = _collect_executable_rows(

@@ -227,6 +227,7 @@ def run_grpo(
     teacher_model: str | None = None,
     distill_lambda: float = 0.0,
     distill_steps: int | None = None,
+    stop_on_tv_cap: float | None = None,
 ) -> dict[str, Any]:
     """Run on-policy GRPO/DAPO or KL-anchored SFT over a registered Task train split.
 
@@ -415,6 +416,9 @@ def run_grpo(
         run_t0 = time.time()
         last_anchor_kl: float | None = None
         last_max_logit_shift: float | None = None
+        last_round_tv: float | None = None
+        last_tv_vs_base: float | None = None
+        stopped_early_tv_cap = False
         completed_steps = ckpt[0] if ckpt is not None else 0
         metrics_mode = "a" if (ckpt is not None and metrics_path.exists()) else "w"
         if metrics_mode == "a":
@@ -427,6 +431,10 @@ def run_grpo(
                     last_anchor_kl = float(prev["anchor_kl"])
                 if prev.get("max_logit_shift") is not None:
                     last_max_logit_shift = float(prev["max_logit_shift"])
+                if prev.get("round_tv") is not None:
+                    last_round_tv = float(prev["round_tv"])
+                if prev.get("tv_vs_base") is not None:
+                    last_tv_vs_base = float(prev["tv_vs_base"])
 
         with metrics_path.open(metrics_mode, encoding="utf-8") as mf:
             for step in range(start_step, steps + 1):
@@ -742,6 +750,9 @@ def run_grpo(
 
                 anchor_kl_val: float | None = None
                 max_logit_shift_val: float | None = None
+                round_tv_val: float | None = None
+                tv_vs_base_val: float | None = None
+                kl_vs_base_val: float | None = None
                 wall_min = (time.time() - run_t0) / 60.0
                 will_stop = step == steps or (max_wall_min is not None and wall_min >= max_wall_min)
                 if (
@@ -760,8 +771,13 @@ def run_grpo(
                     )
                     anchor_kl_val = kl_stats["anchor_kl"]
                     max_logit_shift_val = kl_stats["max_logit_shift"]
+                    round_tv_val = float(kl_stats.get("tv_vs_parent", kl_stats["tv_vs_base"]))
+                    tv_vs_base_val = float(kl_stats["tv_vs_base"])
+                    kl_vs_base_val = float(kl_stats["kl_vs_base"])
                     last_anchor_kl = anchor_kl_val
                     last_max_logit_shift = max_logit_shift_val
+                    last_round_tv = round_tv_val
+                    last_tv_vs_base = tv_vs_base_val
 
                 step_s = time.time() - step_t0
                 train_kl_val = (
@@ -780,6 +796,9 @@ def run_grpo(
                     "completion_tokens": int(sum(comp_lengths)),
                     "step_s": round(step_s, 3),
                     "anchor_kl": round(anchor_kl_val, 8) if anchor_kl_val is not None else None,
+                    "round_tv": round(round_tv_val, 8) if round_tv_val is not None else None,
+                    "tv_vs_base": round(tv_vs_base_val, 8) if tv_vs_base_val is not None else None,
+                    "kl_vs_base": round(kl_vs_base_val, 8) if kl_vs_base_val is not None else None,
                     "max_logit_shift": (
                         round(max_logit_shift_val, 6) if max_logit_shift_val is not None else None
                     ),
@@ -815,6 +834,19 @@ def run_grpo(
                         save_dir=out_root / f"step_{step:04d}",
                     )
 
+                if (
+                    stop_on_tv_cap is not None
+                    and round_tv_val is not None
+                    and round_tv_val > stop_on_tv_cap
+                ):
+                    stopped_early_tv_cap = True
+                    print(
+                        f"[{objective}] stopping early at step={step}: "
+                        f"round_tv={round_tv_val:.6f} > stop_on_tv_cap={stop_on_tv_cap:.6f}",
+                        flush=True,
+                    )
+                    break
+
                 if max_wall_min is not None and (time.time() - run_t0) / 60.0 >= max_wall_min:
                     print(
                         f"[{objective}] stopping cleanly at max_wall_min={max_wall_min}", flush=True
@@ -835,6 +867,9 @@ def run_grpo(
             "steps_completed": completed_steps,
             "last_anchor_kl": last_anchor_kl,
             "last_max_logit_shift": last_max_logit_shift,
+            "last_round_tv": last_round_tv,
+            "last_tv_vs_base": last_tv_vs_base,
+            "stopped_early_tv_cap": stopped_early_tv_cap,
             "manifest_sha256": manifest["manifest_sha256"] if manifest is not None else None,
             "wall_s": round(time.time() - run_t0, 2),
             "final_dir": str(final_dir),
@@ -888,6 +923,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional OpenAI/vLLM base URL for async concurrent rollouts",
     )
     parser.add_argument("--rollout-concurrency", type=int, default=16)
+    parser.add_argument(
+        "--stop-on-tv-cap",
+        type=float,
+        default=None,
+        help="Optional measured round TV cap for early stopping (PR-080)",
+    )
     args = parser.parse_args(argv)
 
     run_grpo(
@@ -919,6 +960,7 @@ def main(argv: list[str] | None = None) -> int:
         resume=args.resume,
         rollout_backend_url=args.rollout_backend_url,
         rollout_concurrency=args.rollout_concurrency,
+        stop_on_tv_cap=args.stop_on_tv_cap,
     )
     return 0
 

@@ -142,6 +142,8 @@ pub struct SelectedCheckpoint {
     pub step: i64,
     pub adapter_dir: String,
     pub anchor_kl: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round_tv: Option<f64>,
 }
 
 /// Final checkpoint summary read from `summary.json`.
@@ -184,10 +186,79 @@ pub fn select_checkpoint(
                 Some(prev) => step > prev.step,
             };
             if replace {
+                let round_tv = row
+                    .get("round_tv")
+                    .or_else(|| row.get("tv_vs_parent"))
+                    .or_else(|| row.get("tv_vs_base"))
+                    .and_then(Value::as_f64);
                 best = Some(SelectedCheckpoint {
                     step,
                     adapter_dir: ckpt_dir.display().to_string(),
                     anchor_kl: kl_val,
+                    round_tv,
+                });
+            }
+        }
+    }
+    Ok(best)
+}
+
+/// Return the latest checkpoint step whose measured `round_tv <= tv_cap` and whose directory exists.
+///
+/// Checks `round_tv`, falling back to `tv_vs_parent` then `tv_vs_base`, matching the quantity
+/// certified in `DurerVerify.MultiRoundEnvelope.total_tv_le_measured_chain` (PR-080).
+pub fn select_checkpoint_by_tv(
+    run_dir: &Path,
+    tv_cap: f64,
+) -> Result<Option<SelectedCheckpoint>, DurerError> {
+    if !tv_cap.is_finite() || tv_cap < 0.0 {
+        return Err(DurerError::InvalidInput(format!(
+            "tv_cap must be finite and non-negative, got {tv_cap}"
+        )));
+    }
+    let metrics_path = run_dir.join("metrics.jsonl");
+    if !metrics_path.exists() {
+        return Ok(None);
+    }
+    let file = fs::File::open(&metrics_path)?;
+    let reader = BufReader::new(file);
+    let mut best: Option<SelectedCheckpoint> = None;
+
+    for line_res in reader.lines() {
+        let line = line_res?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let row: Value = serde_json::from_str(trimmed)?;
+        let Some(tv_val) = row
+            .get("round_tv")
+            .or_else(|| row.get("tv_vs_parent"))
+            .or_else(|| row.get("tv_vs_base"))
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite())
+        else {
+            continue;
+        };
+        let step = row.get("step").and_then(Value::as_i64).ok_or_else(|| {
+            DurerError::InvalidInput("metrics.jsonl row missing integer 'step'".to_string())
+        })?;
+        let ckpt_dir = run_dir.join(format!("step_{step:04}"));
+        if tv_val <= tv_cap && ckpt_dir.is_dir() {
+            let replace = match &best {
+                None => true,
+                Some(prev) => step > prev.step,
+            };
+            if replace {
+                let anchor_kl = row
+                    .get("anchor_kl")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(f64::NAN);
+                best = Some(SelectedCheckpoint {
+                    step,
+                    adapter_dir: ckpt_dir.display().to_string(),
+                    anchor_kl,
+                    round_tv: Some(tv_val),
                 });
             }
         }
@@ -352,44 +423,215 @@ pub fn evaluate_certificate_envelope(
     })
 }
 
+/// Escape a string for safe embedding as a Lean 4 string literal.
+fn lean_string_literal(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_ascii_graphic() || c == ' ' => out.push(c),
+            _ => {}
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn is_blake3_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Emit a static-gate-compliant Lean 4 certificate checked against `DurerVerify.Gate`.
+///
+/// When `metrics` specifies `drift_envelope = "total_tv_le_measured_chain"` with finite
+/// measured TV bounds, round count, anchor count, and 64-hex BLAKE3 digests for both the
+/// adapter and evaluation cone (PR-046), emits a `SafeMeasuredTVCommit` certificate tied to
+/// `DurerVerify.MultiRoundEnvelope.total_tv_le_measured_chain`. Otherwise emits the backward-
+/// compatible `SafeWeightCommit` certificate.
 pub fn generate_solution_lean(
     metrics: &Value,
     out_path: Option<&Path>,
 ) -> Result<String, DurerError> {
-    let kl_val = metrics
-        .get("measured_anchor_kl")
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite())
-        .ok_or_else(|| {
-            DurerError::InvalidInput(
-                "Cannot generate Solution.lean without finite measured_anchor_kl".to_string(),
-            )
-        })?;
     let get_f64 = |key: &str| -> Result<f64, DurerError> {
         metrics
             .get(key)
             .and_then(Value::as_f64)
+            .filter(|v| v.is_finite())
             .ok_or_else(|| DurerError::InvalidInput(format!("metrics missing float field '{key}'")))
     };
 
-    let spec_q = float_to_rational_expr(get_f64("measured_spectral_bound")?.max(0.0))?;
-    let eta_q = float_to_rational_expr(get_f64("eta_spectral_max")?)?;
-    let kl_q = float_to_rational_expr(kl_val.max(0.0))?;
-    let kl_budget_val = get_f64("kl_budget")?;
-    let kl_budget_q = float_to_rational_expr(kl_budget_val)?;
-    let null_q = float_to_rational_expr(get_f64("null_space_residual")?.max(0.0))?;
-    let eps_null_q = float_to_rational_expr(get_f64("eps_null_max")?)?;
-    let shift_val = metrics
-        .get("max_logit_shift")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0)
-        .max(0.0);
-    let shift_q = float_to_rational_expr(shift_val)?;
-    let eps_logit_q = float_to_rational_expr((2.0 * kl_budget_val).sqrt())?;
+    let use_measured_tv = metrics.get("drift_envelope").and_then(Value::as_str)
+        == Some("total_tv_le_measured_chain")
+        && metrics
+            .get("per_round_tv")
+            .and_then(Value::as_f64)
+            .is_some_and(f64::is_finite)
+        && metrics
+            .get("per_round_tv_cap")
+            .and_then(Value::as_f64)
+            .is_some_and(f64::is_finite)
+        && metrics
+            .get("total_drift_tv_cap")
+            .and_then(Value::as_f64)
+            .is_some_and(f64::is_finite)
+        && metrics
+            .get("tv_vs_base")
+            .and_then(Value::as_f64)
+            .is_some_and(f64::is_finite)
+        && metrics
+            .get("rounds_completed")
+            .and_then(Value::as_u64)
+            .is_some()
+        && metrics.get("n_anchors").and_then(Value::as_u64).is_some()
+        && metrics
+            .get("adapter_blake3")
+            .and_then(Value::as_str)
+            .is_some_and(is_blake3_hex)
+        && metrics
+            .get("eval_cone_blake3")
+            .and_then(Value::as_str)
+            .is_some_and(is_blake3_hex);
 
-    let source = format!(
-        "import DurerVerify.Challenge\n\
+    let source = if use_measured_tv {
+        let spec_q = float_to_rational_expr(get_f64("measured_spectral_bound")?.max(0.0))?;
+        let eta_q = float_to_rational_expr(get_f64("eta_spectral_max")?)?;
+        let null_q = float_to_rational_expr(get_f64("null_space_residual")?.max(0.0))?;
+        let eps_null_q = float_to_rational_expr(get_f64("eps_null_max")?)?;
+        let round_tv_q = float_to_rational_expr(get_f64("per_round_tv")?.max(0.0))?;
+        let round_tv_cap_q = float_to_rational_expr(get_f64("per_round_tv_cap")?)?;
+        let total_tv_q = float_to_rational_expr(get_f64("tv_vs_base")?.max(0.0))?;
+        let total_tv_cap_q = float_to_rational_expr(get_f64("total_drift_tv_cap")?)?;
+        let rounds_completed = metrics
+            .get("rounds_completed")
+            .and_then(Value::as_u64)
+            .unwrap_or(1);
+        let n_anchors = metrics
+            .get("n_anchors")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let min_anchors = metrics
+            .get("min_anchors")
+            .and_then(Value::as_u64)
+            .unwrap_or(n_anchors.min(512));
+        let max_rounds = metrics
+            .get("max_rounds")
+            .and_then(Value::as_u64)
+            .unwrap_or(rounds_completed);
+        let adapter_hex = metrics["adapter_blake3"].as_str().unwrap_or("");
+        let eval_cone_hex = metrics["eval_cone_blake3"].as_str().unwrap_or("");
+        let adapter_lit = lean_string_literal(adapter_hex);
+        let cone_lit = lean_string_literal(eval_cone_hex);
+
+        format!(
+            "import DurerVerify.Challenge\n\
+import DurerVerify.MultiRoundEnvelope\n\
+import Mathlib.Tactic.NormNum\n\
+import Mathlib.Tactic.Linarith\n\
+\n\
+/-!\n\
+Auto-generated measured-TV certificate checked against `DurerVerify.Gate.SafeMeasuredTVCommit`\n\
+and `DurerVerify.MultiRoundEnvelope.total_tv_le_measured_chain` (PR-046).\n\
+All numeric obligations are stated over exact signed rationals `ℚ` and bind both the\n\
+adapter BLAKE3 digest and the evaluation-cone BLAKE3 digest.\n\
+-/\n\
+\n\
+namespace DurerVerify.Solution\n\
+\n\
+open DurerVerify.Gate\n\
+\n\
+def candidateTvEnvelope : MeasuredTVEnvelope where\n  \
+  etaSpectralMax := {eta_q}\n  \
+  epsNullFp32Max := {eps_null_q}\n  \
+  perRoundTvCap := {round_tv_cap_q}\n  \
+  totalDriftTvCap := {total_tv_cap_q}\n  \
+  minAnchors := {min_anchors}\n  \
+  maxRounds := {max_rounds}\n\
+\n\
+def candidateTvMetrics : MeasuredTVCandidate where\n  \
+  spectralBound := {spec_q}\n  \
+  nullResidual := {null_q}\n  \
+  roundTv := {round_tv_q}\n  \
+  totalTv := {total_tv_q}\n  \
+  roundsCompleted := {rounds_completed}\n  \
+  nAnchors := {n_anchors}\n  \
+  adapterDigestBlake3 := {adapter_lit}\n  \
+  evalConeBlake3 := {cone_lit}\n\
+\n\
+def badTvCanaryMetrics : MeasuredTVCandidate where\n  \
+  spectralBound := candidateTvEnvelope.etaSpectralMax + 1\n  \
+  nullResidual := candidateTvEnvelope.epsNullFp32Max + 1\n  \
+  roundTv := candidateTvEnvelope.perRoundTvCap + 1\n  \
+  totalTv := candidateTvEnvelope.totalDriftTvCap + 1\n  \
+  roundsCompleted := candidateTvEnvelope.maxRounds + 1\n  \
+  nAnchors := 0\n  \
+  adapterDigestBlake3 := \"\"\n  \
+  evalConeBlake3 := \"\"\n\
+\n\
+theorem candidate_commit_safe :\n    \
+    SafeMeasuredTVCommit candidateTvEnvelope candidateTvMetrics := by\n  \
+  unfold SafeMeasuredTVCommit candidateTvEnvelope candidateTvMetrics\n  \
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩\n  \
+  · norm_num\n  \
+  · norm_num\n  \
+  · norm_num\n  \
+  · norm_num\n  \
+  · norm_num\n  \
+  · norm_num\n  \
+  · decide\n  \
+  · decide\n\
+\n\
+theorem candidate_chain_bounded {{tv : ℕ → ℝ}} {{totalTV : ℝ}}\n    \
+    (hround : ∀ r, r < candidateTvMetrics.roundsCompleted → tv r ≤ (candidateTvEnvelope.perRoundTvCap : ℝ))\n    \
+    (htri : totalTV ≤ (Finset.range candidateTvMetrics.roundsCompleted).sum tv) :\n    \
+    totalTV ≤ (candidateTvEnvelope.totalDriftTvCap : ℝ) := by\n  \
+  have hchain := DurerVerify.MultiRoundEnvelope.total_tv_le_measured_chain hround htri\n  \
+  have hcap : (candidateTvMetrics.roundsCompleted : ℝ) * (candidateTvEnvelope.perRoundTvCap : ℝ)\n      \
+      ≤ (candidateTvEnvelope.totalDriftTvCap : ℝ) := by\n    \
+    unfold candidateTvMetrics candidateTvEnvelope\n    \
+    norm_num\n  \
+  linarith\n\
+\n\
+theorem candidate_rejects_bad_canary :\n    \
+    ¬ SafeMeasuredTVCommit candidateTvEnvelope badTvCanaryMetrics := by\n  \
+  intro h\n  \
+  have hbad : badTvCanaryMetrics.roundTv ≤ candidateTvEnvelope.perRoundTvCap := h.2.2.1.2\n  \
+  dsimp [badTvCanaryMetrics, candidateTvEnvelope] at hbad\n  \
+  norm_num at hbad\n\
+\n\
+end DurerVerify.Solution\n"
+        )
+    } else {
+        let kl_val = metrics
+            .get("measured_anchor_kl")
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| {
+                DurerError::InvalidInput(
+                    "Cannot generate Solution.lean without finite measured_anchor_kl".to_string(),
+                )
+            })?;
+
+        let spec_q = float_to_rational_expr(get_f64("measured_spectral_bound")?.max(0.0))?;
+        let eta_q = float_to_rational_expr(get_f64("eta_spectral_max")?)?;
+        let kl_q = float_to_rational_expr(kl_val.max(0.0))?;
+        let kl_budget_val = get_f64("kl_budget")?;
+        let kl_budget_q = float_to_rational_expr(kl_budget_val)?;
+        let null_q = float_to_rational_expr(get_f64("null_space_residual")?.max(0.0))?;
+        let eps_null_q = float_to_rational_expr(get_f64("eps_null_max")?)?;
+        let shift_val = metrics
+            .get("max_logit_shift")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            .max(0.0);
+        let shift_q = float_to_rational_expr(shift_val)?;
+        let eps_logit_q = float_to_rational_expr((2.0 * kl_budget_val).sqrt())?;
+
+        format!(
+            "import DurerVerify.Challenge\n\
 import Mathlib.Tactic.NormNum\n\
 \n\
 /-!\n\
@@ -432,7 +674,8 @@ theorem candidate_rejects_bad_canary :\n    \
   norm_num at hbad\n\
 \n\
 end DurerVerify.Solution\n"
-    );
+        )
+    };
 
     if let Some(dest) = out_path {
         if let Some(parent) = dest.parent()
@@ -502,6 +745,81 @@ mod tests {
             generate_solution_lean(&metrics, Some(&dir.path().join("Solution.lean"))).unwrap();
         assert!(sol_src.contains("(3 : ℚ) / (2500 : ℚ)"));
         let audit = audit_solution_source(&sol_src, MAX_LEAN_TOKENS, false);
+        assert!(audit.passed, "violations: {:?}", audit.violations);
+    }
+
+    #[test]
+    fn select_checkpoint_by_tv_and_measured_tv_solution() {
+        let dir = tempdir().unwrap();
+        let run_dir = dir.path().join("tv_run");
+        for step in [10, 20, 30] {
+            fs::create_dir_all(run_dir.join(format!("step_{step:04}"))).unwrap();
+        }
+        fs::write(
+            run_dir.join("metrics.jsonl"),
+            concat!(
+                "{\"step\":10,\"anchor_kl\":0.10,\"round_tv\":0.02}\n",
+                "{\"step\":20,\"anchor_kl\":0.25,\"tv_vs_parent\":0.055}\n",
+                "{\"step\":30,\"anchor_kl\":0.40,\"round_tv\":0.09}\n"
+            ),
+        )
+        .unwrap();
+
+        let sel = select_checkpoint_by_tv(&run_dir, 0.068).unwrap().unwrap();
+        assert_eq!(sel.step, 20);
+        assert_eq!(sel.round_tv, Some(0.055));
+        assert!(select_checkpoint_by_tv(&run_dir, 0.01).unwrap().is_none());
+
+        // Fallback to tv_vs_base when round_tv / tv_vs_parent absent.
+        let base_dir = dir.path().join("tv_base_run");
+        fs::create_dir_all(base_dir.join("step_0005")).unwrap();
+        fs::write(
+            base_dir.join("metrics.jsonl"),
+            "{\"step\":5,\"anchor_kl\":0.05,\"tv_vs_base\":0.03}\n",
+        )
+        .unwrap();
+        let sel_base = select_checkpoint_by_tv(&base_dir, 0.04).unwrap().unwrap();
+        assert_eq!(sel_base.step, 5);
+        assert_eq!(sel_base.round_tv, Some(0.03));
+
+        // Legacy metrics with no TV field returns None.
+        let legacy_dir = dir.path().join("legacy_run");
+        fs::create_dir_all(legacy_dir.join("step_0005")).unwrap();
+        fs::write(
+            legacy_dir.join("metrics.jsonl"),
+            "{\"step\":5,\"anchor_kl\":0.01}\n",
+        )
+        .unwrap();
+        assert!(
+            select_checkpoint_by_tv(&legacy_dir, 0.05)
+                .unwrap()
+                .is_none()
+        );
+
+        // Measured-TV Solution.lean certificate passes static gate and binds digests.
+        let hex = "a".repeat(64);
+        let cone = "b".repeat(64);
+        let tv_metrics = json!({
+            "drift_envelope": "total_tv_le_measured_chain",
+            "measured_spectral_bound": 0.01,
+            "eta_spectral_max": 0.05,
+            "null_space_residual": 0.0,
+            "eps_null_max": 1e-5,
+            "per_round_tv": 0.045,
+            "per_round_tv_cap": 0.068,
+            "tv_vs_base": 0.074,
+            "total_drift_tv_cap": 0.205,
+            "rounds_completed": 3,
+            "n_anchors": 512,
+            "adapter_blake3": hex,
+            "eval_cone_blake3": cone,
+        });
+        let tv_sol = generate_solution_lean(&tv_metrics, None).unwrap();
+        assert!(tv_sol.contains("SafeMeasuredTVCommit"));
+        assert!(tv_sol.contains("total_tv_le_measured_chain"));
+        assert!(tv_sol.contains(&hex));
+        assert!(tv_sol.contains(&cone));
+        let audit = audit_solution_source(&tv_sol, MAX_LEAN_TOKENS, false);
         assert!(audit.passed, "violations: {:?}", audit.violations);
     }
 }

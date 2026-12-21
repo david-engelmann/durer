@@ -75,6 +75,12 @@ def _inspect_adapter_spectral_bound(adapter_dir: Path) -> float:
     return 0.0
 
 
+def canonical_adapter_digest(file_hashes: dict[str, str]) -> str:
+    """Compute a deterministic BLAKE3 hex digest over sorted adapter file hashes."""
+    canonical = json.dumps(file_hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return str(_native.blake3_hex(canonical))
+
+
 def measure_certificate_metrics(
     adapter_dir: str | Path,
     *,
@@ -84,6 +90,7 @@ def measure_certificate_metrics(
     eta_spectral_max: float = 0.05,
     null_space_residual: float = 0.0,
     eps_null_max: float = 1e-5,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Measure quantitative adapter norms and drift bounds via compiled Rust."""
     ad_dir = Path(adapter_dir)
@@ -100,7 +107,13 @@ def measure_certificate_metrics(
         float(null_space_residual),
         float(eps_null_max),
     )
-    return dict(json.loads(payload_json))
+    metrics = dict(json.loads(payload_json))
+    metrics["adapter_blake3"] = canonical_adapter_digest(file_hashes)
+    if extra:
+        for key, value in extra.items():
+            if value is not None:
+                metrics[key] = value
+    return metrics
 
 
 def generate_solution_lean(
