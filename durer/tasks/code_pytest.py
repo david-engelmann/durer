@@ -505,11 +505,22 @@ def is_python_correct(
     return ok
 
 
+VACUOUS_PYTHON_PROBES: tuple[str, ...] = (
+    "```python\ndef solve(*args, **kwargs):\n    return None\n```",
+    "```python\ndef solve(*args, **kwargs):\n    return 0\n```",
+    "```python\ndef solve(*args, **kwargs):\n    return 1\n```",
+    "```python\ndef solve(*args, **kwargs):\n    return True\n```",
+    "```python\ndef solve(*args, **kwargs):\n    return ''\n```",
+    "```python\ndef solve(*args, **kwargs):\n    return []\n```",
+)
+
+
 class CodePytestTask:
     """Sandboxed Python coding + assertion Task plugin (`code_pytest`)."""
 
     name: str = "code_pytest"
     max_new_tokens: int = 256
+    vacuity_probes: tuple[str, ...] = VACUOUS_PYTHON_PROBES
 
     def __init__(
         self,

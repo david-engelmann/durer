@@ -179,3 +179,41 @@ def test_measured_tv_certificate_binds_digests_and_chain(tmp_path: Path) -> None
     assert cone_hex in sol_src
     audit = audit_solution_source(sol_src)
     assert audit.passed, audit.violations
+
+    metrics_path = tmp_path / "certificate_metrics.json"
+    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+    promo_path = tmp_path / "promotion.json"
+    promo_path.write_text(json.dumps({"eval_cone_blake3": cone_hex}) + "\n", encoding="utf-8")
+    sol_path = tmp_path / "Solution.lean"
+    verify_args = [
+        "verify-certificate",
+        "--metrics",
+        str(metrics_path),
+        "--solution",
+        str(sol_path),
+        "--adapter-dir",
+        str(ad_dir),
+        "--promotion",
+        str(promo_path),
+    ]
+    assert cli.main(verify_args) == 0
+
+    # Tampered eval cone must fail closed.
+    bad_promo = tmp_path / "bad_promo.json"
+    bad_promo.write_text(json.dumps({"eval_cone_blake3": "f" * 64}) + "\n", encoding="utf-8")
+    assert (
+        cli.main(
+            [
+                "verify-certificate",
+                "--metrics",
+                str(metrics_path),
+                "--promotion",
+                str(bad_promo),
+            ]
+        )
+        == 1
+    )
+
+    # Tampered adapter weight file must fail closed.
+    (ad_dir / "tinylora.json").write_text("{}", encoding="utf-8")
+    assert cli.main(verify_args) == 1

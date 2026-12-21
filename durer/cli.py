@@ -176,6 +176,15 @@ def build_parser() -> argparse.ArgumentParser:
     report_parser.add_argument("--run-dir", type=Path, required=True, help="Run or artifact dir")
     report_parser.add_argument("--out", type=Path, default=None, help="Optional output HTML path")
 
+    verify_cert_parser = sub.add_parser(
+        "verify-certificate",
+        help="Offline verify certificate metrics, Solution.lean, adapter hashes, and eval cone",
+    )
+    verify_cert_parser.add_argument("--metrics", type=Path, required=True)
+    verify_cert_parser.add_argument("--solution", type=Path, default=None)
+    verify_cert_parser.add_argument("--adapter-dir", type=Path, default=None)
+    verify_cert_parser.add_argument("--promotion", type=Path, default=None)
+
     package_parser = sub.add_parser(
         "package-adapter",
         help="Build a shareable folder (adapter, evidence, model card). Uploads nothing",
@@ -342,6 +351,65 @@ def main(argv: list[str] | None = None) -> int:
         html_path = generate_html_report(args.run_dir, out_html=args.out)
         print(json.dumps({"report_html": str(html_path)}, indent=2))
         return 0
+
+    if args.command == "verify-certificate":
+        from durer import _native
+        from durer.prover_agent.static_gate import audit_solution_source
+        from durer.train.certificate import canonical_adapter_digest
+
+        errors: list[str] = []
+        metrics = json.loads(args.metrics.read_text(encoding="utf-8"))
+        if metrics.get("envelope_pass") is not True:
+            errors.append("certificate_metrics.json has envelope_pass != true")
+
+        is_measured_tv = metrics.get("drift_envelope") == "total_tv_le_measured_chain"
+        if is_measured_tv:
+            if float(metrics.get("per_round_tv", 1e9)) > float(
+                metrics.get("per_round_tv_cap", -1.0)
+            ):
+                errors.append("per_round_tv exceeds per_round_tv_cap")
+            if float(metrics.get("tv_vs_base", 1e9)) > float(
+                metrics.get("total_drift_tv_cap", -1.0)
+            ):
+                errors.append("tv_vs_base exceeds total_drift_tv_cap")
+
+        if args.adapter_dir is not None:
+            actual_files = dict(_native.hash_adapter_directory(str(args.adapter_dir)))
+            expected_files = metrics.get("adapter_files_blake3")
+            if isinstance(expected_files, dict) and actual_files != expected_files:
+                errors.append("adapter_files_blake3 mismatch against adapter_dir")
+            actual_digest = canonical_adapter_digest(actual_files)
+            expected_digest = metrics.get("adapter_blake3")
+            if expected_digest is not None and actual_digest != expected_digest:
+                errors.append("adapter_blake3 mismatch against adapter_dir")
+
+        if args.solution is not None:
+            sol_src = args.solution.read_text(encoding="utf-8")
+            audit = audit_solution_source(sol_src)
+            if not audit.passed:
+                errors.append(f"Solution.lean failed static gate: {audit.violations}")
+            if "SafeMeasuredTVCommit" in sol_src:
+                for key in ("adapter_blake3", "eval_cone_blake3"):
+                    val = metrics.get(key)
+                    if val and str(val) not in sol_src:
+                        errors.append(f"Solution.lean missing bound {key}: {val}")
+
+        if args.promotion is not None:
+            promo = json.loads(args.promotion.read_text(encoding="utf-8"))
+            m_cone = metrics.get("eval_cone_blake3")
+            p_cone = promo.get("eval_cone_blake3")
+            if m_cone and p_cone and str(m_cone) != str(p_cone):
+                errors.append("eval_cone_blake3 mismatch between metrics and promotion.json")
+
+        payload = {
+            "status": "verified" if not errors else "failed",
+            "measured_tv": is_measured_tv,
+            "adapter_blake3": metrics.get("adapter_blake3"),
+            "eval_cone_blake3": metrics.get("eval_cone_blake3"),
+            "errors": errors,
+        }
+        print(json.dumps(payload, indent=2))
+        return 0 if not errors else 1
 
     if args.command == "package-adapter":
         from durer.publish import build_adapter_package

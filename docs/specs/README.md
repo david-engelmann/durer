@@ -25,4 +25,5 @@ All engineering documents under `docs/specs/` enforce single-direction traceabil
 | [ADR-0007](ADR/ADR-0007-ban-best-effort-landlock-and-nat-monus.md) | Ban `--best-effort` Landlock fallbacks and `ℕ` monus subtraction | `ADR-0007` |
 | [ADR-0008](ADR/ADR-0008-paired-2sigma-gsme-and-ignition-gate.md) | Paired 2σ `GSME` gate and 2.5σ meta-editor ignition threshold | `ADR-0008` |
 | [ADR-0009](ADR/ADR-0009-adapter-attestation.md) | Cryptographic Ed25519 attestation & `durer-commitd` receipts for trained adapters | `ADR-0009` |
+| [ADR-0010](ADR/ADR-0010-certificates-with-teeth.md) | Measured-TV `v2` commit certificates with adapter & eval-cone BLAKE3 binding (`PR-046`) | `ADR-0010` |
 | [ADR-0011](ADR/ADR-0011-per-round-drift-budget.md) | Per-round drift budget with a measured-TV cap (Amendment 1: the ×32 budget and the hot schedule) | `ADR-0011` |

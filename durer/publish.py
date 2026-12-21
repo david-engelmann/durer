@@ -137,6 +137,52 @@ def build_adapter_package(
         files=files,
     )
     (out / "README.md").write_text(card, encoding="utf-8")
+    # PR-075: Emit multi-LoRA serving configs for vLLM and Ray Serve LLM beside adapter/evidence.
+    slug = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in name.lower()).strip("-")
+    slug = slug or "durer-adapter"
+    base_model = str(config["base_model_name_or_path"])
+    serving_dir = out / "serving"
+    serving_dir.mkdir()
+    vllm_cfg = {
+        "schema": "durer-vllm-multilora-v1",
+        "base_model": base_model,
+        "lora_name": slug,
+        "lora_path": "adapter",
+        "model_ref": f"{base_model}:{slug}",
+        "cli_args": [
+            base_model,
+            "--enable-lora",
+            "--lora-modules",
+            f"{slug}=./adapter",
+        ],
+        "receipt_present": all((out / "adapter" / f).is_file() for f in RECEIPT_FILES),
+        "eval_cone_blake3": promo.get("eval_cone_blake3"),
+        "resolver_entrypoint": "durer.sync_plugins.vllm_lora_receipt_resolver",
+    }
+    (serving_dir / "vllm_multilora.json").write_text(
+        json.dumps(vllm_cfg, indent=2) + "\n", encoding="utf-8"
+    )
+    ray_yaml = "\n".join(
+        [
+            "# Ray Serve LLM multi-LoRA deployment template (PR-075)",
+            "applications:",
+            "  - name: durer_multilora",
+            "    route_prefix: /",
+            "    import_path: ray.serve.llm:build_openai_app",
+            "    args:",
+            "      llm_configs:",
+            "        - model_loading_config:",
+            f"            model_id: {base_model}",
+            f"            model_source: {base_model}",
+            "          lora_config:",
+            "            dynamic_lora_loading_path: ./adapter",
+            "            max_num_adapters_per_replica: 8",
+            "          # Expected adapter slug: " + slug,
+            f"          # Receipt verified: {str(pubkey is not None).lower()}",
+            "",
+        ]
+    )
+    (serving_dir / "ray_serve_llm.yaml").write_text(ray_yaml, encoding="utf-8")
     if pubkey is not None:
         certificate = out / "evidence" / "certificate.json"
         verify_adapter_directory_receipt(

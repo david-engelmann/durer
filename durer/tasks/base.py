@@ -7,7 +7,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-from durer.train.splits import apply_split_manifest, build_split_manifest
+from durer.train.splits import (
+    apply_split_manifest,
+    build_split_manifest,
+    load_split_manifest,
+)
 
 
 @runtime_checkable
@@ -126,6 +130,8 @@ class JsonlTask:
         max_new_tokens: int = 256,
         dev_size: int = 100,
         anchor_size: int = 32,
+        manifest_path: str | Path | None = None,
+        test_slices_path: str | Path | None = None,
     ) -> None:
         self.name = name
         self.train_path = Path(train_path)
@@ -138,8 +144,57 @@ class JsonlTask:
         self.max_new_tokens = max_new_tokens
         self.dev_size = dev_size
         self.anchor_size = anchor_size
+        self.manifest_path = Path(manifest_path) if manifest_path is not None else None
+        self.test_slices_path = Path(test_slices_path) if test_slices_path is not None else None
+
+    @classmethod
+    def from_hardground_export(
+        cls,
+        export_dir: str | Path,
+        *,
+        verifier: Callable[[dict[str, Any], str], bool],
+        extractor: Callable[[str], str | None] | None = None,
+        system_instruction: str = (
+            "Solve the task accurately and concisely. Follow the requested output format."
+        ),
+        prompt_key: str = "question",
+        answer_key: str = "answer",
+        max_new_tokens: int = 256,
+    ) -> JsonlTask:
+        """Load a `hardground export --format durer` directory with verified split manifest.
+
+        Reads `split_manifest.json`, `train_pool.jsonl`, and `test_pool.jsonl`, failing closed
+        if any split IDs overlap (`assert_no_split_leakage`).
+        """
+        root = Path(export_dir)
+        manifest_path = root / "split_manifest.json"
+        train_path = root / "train_pool.jsonl"
+        test_path = root / "test_pool.jsonl"
+        for req in (manifest_path, train_path, test_path):
+            if not req.is_file():
+                raise FileNotFoundError(f"hardground durer export missing {req}")
+        manifest = load_split_manifest(manifest_path)
+        slices_path = root / "test_slices.json"
+        idx_map = manifest["splits_indices"]
+        return cls(
+            name=str(manifest.get("task", root.name)),
+            train_path=train_path,
+            test_path=test_path,
+            verifier=verifier,
+            extractor=extractor,
+            system_instruction=system_instruction,
+            prompt_key=prompt_key,
+            answer_key=answer_key,
+            max_new_tokens=max_new_tokens,
+            dev_size=len(idx_map.get("dev", [])),
+            anchor_size=len(idx_map.get("anchor", [])),
+            manifest_path=manifest_path,
+            test_slices_path=slices_path if slices_path.is_file() else None,
+        )
 
     def split_manifest(self, *, seed: int = 0) -> dict[str, Any]:
+        if self.manifest_path is not None:
+            return load_split_manifest(self.manifest_path)
         train_all = _load_jsonl(self.train_path, self.prompt_key, self.answer_key, "train")
         test_all = _load_jsonl(self.test_path, self.prompt_key, self.answer_key, "test")
         return build_split_manifest(
@@ -154,14 +209,7 @@ class JsonlTask:
     def splits(self, *, seed: int = 0) -> dict[str, list[dict[str, Any]]]:
         train_all = _load_jsonl(self.train_path, self.prompt_key, self.answer_key, "train")
         test_all = _load_jsonl(self.test_path, self.prompt_key, self.answer_key, "test")
-        manifest = build_split_manifest(
-            self.name,
-            train_all,
-            test_all,
-            seed=seed,
-            dev_size=self.dev_size,
-            anchor_size=self.anchor_size,
-        )
+        manifest = self.split_manifest(seed=seed)
         return apply_split_manifest(manifest, train_all, test_all)
 
     def render_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:

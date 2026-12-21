@@ -360,6 +360,10 @@ def test_package_adapter(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert yaml.safe_load(card.split("---")[1])["base_model"] == "m"
     assert "| Accuracy after | 0.5760 |" in card and "no signed receipt" in card
     assert (tmp_path / "p/evidence/Solution.lean").is_file()
+    vllm_meta = json.loads((tmp_path / "p/serving/vllm_multilora.json").read_text())
+    assert vllm_meta["schema"] == "durer-vllm-multilora-v1"
+    assert vllm_meta["model_ref"] == "m:demo"
+    assert (tmp_path / "p/serving/ray_serve_llm.yaml").is_file()
     # Refused: not empty, no receipt to verify, not promoted.
     assert cli.main([*args, str(tmp_path / "p"), "--evidence-dir", str(evidence)]) == 1
     signed = [*args, str(tmp_path / "q"), "--evidence-dir", str(evidence), "--pubkey", "00" * 32]

@@ -13,6 +13,7 @@ from typing import Any
 from durer.tasks.base import apply_chat_prompt
 from durer.tasks.code_pytest import (
     SYSTEM_INSTRUCTION,
+    VACUOUS_PYTHON_PROBES,
     extract_python_code,
     is_python_correct,
 )
@@ -58,6 +59,7 @@ class CodeMBPPTask:
 
     name: str = "code_mbpp"
     max_new_tokens: int = 256
+    vacuity_probes: tuple[str, ...] = VACUOUS_PYTHON_PROBES
 
     def __init__(
         self,

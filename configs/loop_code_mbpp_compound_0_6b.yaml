@@ -1,0 +1,60 @@
+# PR-048: Second task family compounding on sandboxed Python coding (`code_mbpp`, 500 test rows)
+# using PR-079 (dev-gated rounds + one final test cert), PR-080 (TV-targeted checkpoint selection),
+# vacuity probe, and PR-046 measured-TV Lean certificates.
+run_id: pr048_compound_0_6b_code_mbpp_lora_r8
+out_root: runs/loop
+model: Qwen/Qwen3-0.6B
+task: code_mbpp
+adapter_type: lora
+rounds: 3
+seeds: [0, 1, 2]
+split_seed: 0
+dev_limit: 90
+test_limit: 500
+anchor_size: 10
+eval_batch_size: 64
+eval_max_new_tokens: 256
+certificate: lean
+vacuity_probe:
+  enabled: true
+  examples: 60
+train:
+  objective: rft
+  optimizer: adam
+  rank: 8
+  lr: 0.00008
+  kl_beta: 0.05
+  steps: 40
+  prompts_per_step: 8
+  group_size: 8
+  max_new_tokens: 256
+  temperature: 1.0
+  micro_batch: 4
+  rollout_batch_size: 32
+  min_kept_groups: 4
+  max_resample_rounds: 3
+  kl_every: 10
+  save_every: 10
+  stop_on_tv_cap: true
+gate:
+  mode: hybrid
+  z_threshold: 2.0
+  evalue_alpha: 0.01
+  kl_budget: 0.430336
+  select_kl_margin: 0.85
+  min_n: 30
+  anchor_limit: 10
+  anchor_max_new_tokens: 64
+  drift_policy: per_round
+  per_round_tv_cap: 0.068
+  total_drift_tv_cap: 0.205
+  select_by: tv
+  select_tv_margin: 0.90
+  round_eval_split: dev
+retention:
+  max_drop: 0.05
+  z_loss: 1.645
+  tasks:
+    - task: gsm8k
+      split: test
+      limit: 500
