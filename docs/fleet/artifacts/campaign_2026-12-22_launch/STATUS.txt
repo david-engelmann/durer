@@ -11,3 +11,7 @@
 2026-12-22 21:08 START live-vllm-smoke (try 1)
 2026-12-22 21:08 START live-vllm-smoke (try 2)
 2026-12-22 21:08 FAIL  live-vllm-smoke (see campaign-launch/live-vllm-smoke.log)
+2026-12-22 21:35 CAMPAIGN_FINISHED: 2 steps done. Results: durer-runs/durer-results.zip
+2026-12-22 21:42 === session start: NVIDIA L4
+2026-12-22 21:42 START live-vllm-smoke (try 1)
+2026-12-22 21:47 DONE  live-vllm-smoke (4 min)

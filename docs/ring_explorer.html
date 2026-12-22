@@ -342,14 +342,14 @@ a:hover { text-decoration: underline; }
     r0: {
       title: "Ring 0: Commit Control Plane (TCB)",
       uid: "UID 10000 · mode 0600 keyring · PR_SET_NO_NEW_PRIVS",
-      badge: "TESTED (MOCK vLLM)",
-      badgeClass: "p-amber",
+      badge: "LIVE L4 + vLLM VERIFIED",
+      badgeClass: "p-green",
       desc: "The immutable trusted computing base. durer-commitd is the only process permitted to sign Ed25519 commit receipts, append to the RFC-6962 BLAKE3 Merkle ledger, and call vLLM weight-reload endpoints.",
       kvs: [
         { k: "Components", v: "durer-commitd, durer-sandbox, Challenge.lean" },
         { k: "Auth Channel", v: "AF_UNIX /run/durer/commitd.sock + SO_PEERCRED" },
         { k: "Storage", v: "Content-addressed BLAKE3 CAS + Merkle log" },
-        { k: "Hardware Status", v: "1,000 fault-injected cycles; mock vLLM on Linux" }
+        { k: "Hardware Status", v: "Live vLLM 0.35.0 on L4 (809 ms hot-swap); 1,000 fault cycles" }
       ],
       invariants: [
         "Requires dual Ed25519 witness signatures (LeanParanoid + MechEval) before staging any adapter.",

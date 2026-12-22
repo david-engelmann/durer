@@ -201,7 +201,7 @@ pytest -v -rs
 | Paired gate (`z >= 2` / e-value), exact McNemar &amp; sign-test retention, TV caps, 8-DB SQL grader | **Run on GPU** (`text2sql_heldout`) |
 | 15 Lean `4.36.0` modules (`Challenge`, `MultiRoundEnvelope`, `SafeMeasuredTVCommit`, zero `sorry`) | **Checked in CI** (`lean4_official`, `lean4lean`, `con-ron`, `nanoda_bin`) |
 | Per-adapter `Solution.lean` certificates | Certify *measured* metrics &amp; digests under caps (not arbitrary future inputs); 6 archived `v1` certs compile in CI |
-| `durer-commitd` dual-signature Merkle ledger &amp; `durer-edge` MCP/OpenAI proxy | **Tested** (1,000 fault-injected cycles; mock vLLM on Linux) |
+| `durer-commitd` dual-signature Merkle ledger &amp; live `vLLM` hot-swap | **Verified live on GPU** (`vllm 0.35.0` on NVIDIA L4, **`809 ms`** `/pause?mode=keep` → LoRA load → `/resume`, `durer_06b_r3` served, `status: verified`; 1,000 fault-injected cycles) |
 | `durer-sandbox` Landlock / `seccomp-bpf` confinement (`PR-003`) | **Verified live in CI** on Linux `7.0.0` (`landlock_abi=8`, `EACCES` canary, `seccomp-bpf`, `--best-effort` exit `2`); `kata-fc` cluster pending |
 | `verl` sparse-delta sync, SPIFFE policy, PVG live adversary, DAPO/SFT on GPU | **Interface / CPU / wire format only** |
 | `Qwen3-8B` and larger models | Evaluated (`67.35%` dev, `66.70%` sealed 2,330-row test); not yet trained |

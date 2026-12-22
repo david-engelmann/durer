@@ -1,13 +1,14 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-22T21:20:00Z"
+updated_utc: "2026-12-22T21:50:00Z"
 repo: "https://github.com/david-engelmann/durer"
 default_branch: main
 git_object_format: sha256
-current_phase: "v1.0.0 Released + Sealed Final Exam Complete (2026-12-22): Qwen3-1.7B 59.14% -> 64.55% (+5.41 pts, z=6.72, TV=0.0483) vs Qwen3-8B 66.70% (71.6% gap closed at 1.86x tok/s); PR-044 packages verified in Drive; PR-003 Part B live vLLM smoke queued for rerun with uv venv + PEFT dir staging"
+current_phase: "v1.0.0 Released + Sealed Final Exam + Live vLLM Verified (2026-12-22): Qwen3-1.7B 59.14% -> 64.55% (+5.41 pts, z=6.72, TV=0.0483) vs Qwen3-8B 66.70%; PR-003 DONE (CI landlock_abi=8 + live vLLM 0.35.0 809 ms L4 hot-swap); PR-044 signed packages verified in Drive"
 completed_prs:
   - PR-001
   - PR-002
+  - PR-003
   - PR-004
   - PR-005
   - PR-006
@@ -59,10 +60,9 @@ completed_prs:
   - PR-078b
   - PR-079
   - PR-080
-remaining_ops_prs:
-  - PR-003 (Part A VERIFIED in CI on Linux 7.0.0-1021-aws: landlock_abi=8, canary=EACCES_OK, seccomp-bpf exec, --best-effort exit 2; Part B live GPU vLLM smoke fixed for Colab Python 3.13 uv venv + PEFT dir staging and queued for rerun)
+remaining_ops_prs: []
 open_roadmap_prs:
-  - "PR-043..PR-049 Track L (PR-042, PR-043, PR-045, PR-046, PR-079 done; PR-044 signed packages verified in Drive, awaiting HF Hub upload; PR-047 met on one seed; PR-049 1.7B final exam done 59.14%->64.55%, 8B training pending; PR-048 second task family pending)"
+  - "PR-043..PR-049 Track L (PR-042, PR-043, PR-045, PR-046, PR-079, PR-003 done; PR-044 signed packages verified in Drive, awaiting HF Hub upload; PR-047 met on one seed; PR-049 1.7B final exam done 59.14%->64.55%, 8B training pending; PR-048 second task family pending)"
   - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
   - "PR-054..PR-070 experiments (PR-053, PR-077, PR-078, PR-078b, PR-079, PR-080 done; see Suggested Sequencing)"
   - "PR-071..PR-076 Ray/Anyscale compatibility backends"
@@ -83,7 +83,7 @@ Where the project stands, the repository's build invariants, and the checks to r
 
 1. Read this file, [`ROADMAP.md`](ROADMAP.md) and [`specs/README.md`](specs/README.md).
 2. Run `git status -s` and `git log -n 5 --oneline`.
-3. `v1.0.0` is tagged and live on PyPI (`durer 1.0.0`), crates.io (`durer`, `durer-commitd`, `durer-sandbox`), and GitHub Releases. The sealed 2,330-row final exam completed on 2026-12-22 (`TRAINING_RESULTS.md` §13). Open work is `PR-003` Part B (live GPU `vLLM` smoke), `PR-044` (HF Hub upload of the two verified Drive packages), `PR-048` (second task family), and `PR-049` (`8B` training rung). Background reading: [`fleet/JEV_116_DIGEST.md`](fleet/JEV_116_DIGEST.md) and [`fleet/RAY_ECOSYSTEM.md`](fleet/RAY_ECOSYSTEM.md).
+3. `v1.0.0` is tagged and live on PyPI (`durer 1.0.0`), crates.io (`durer`, `durer-commitd`, `durer-sandbox`), and GitHub Releases. The sealed 2,330-row final exam (`TRAINING_RESULTS.md` §13) and live Linux/GPU `vLLM` smoke (`PR-003`, `LINUX_VLLM_SMOKE_LOG.md`) both completed on 2026-12-22. Open work is `PR-044` (HF Hub upload of the two verified Drive packages), `PR-048` (second task family), `PR-049` (`8B` training rung), and optional `kata-fc` K8s smoke. Background reading: [`fleet/JEV_116_DIGEST.md`](fleet/JEV_116_DIGEST.md) and [`fleet/RAY_ECOSYSTEM.md`](fleet/RAY_ECOSYSTEM.md).
 4. Run `make launch-check` before any release tag or cluster deployment (section 3).
 
 ---
