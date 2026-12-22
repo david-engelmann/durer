@@ -24,7 +24,7 @@
   <a href="https://david-engelmann.github.io/durer/ring_explorer.html">Four-Ring &amp; Ecosystem Explorer</a>
 </p>
 
-**Durer** treats RL training as untrusted code: a candidate adapter is promoted only after winning a paired statistical test against its parent, passing a measured total-variation (TV) drift check on 512 fixed anchors, retaining unrelated skills, and carrying a `Lean 4.36.0` certificate and Ed25519 Merkle receipt signed by a separate Ring-0 Rust daemon. `main` carries pre-release **`1.0.0`**; PyPI and crates.io currently ship `0.5.0` (predating `text2sql_heldout`, measured-TV certificates, and the runs below).
+**Durer** treats RL training as untrusted code: a candidate adapter is promoted only after winning a paired statistical test against its parent, passing a measured total-variation (TV) drift check on 512 fixed anchors, retaining unrelated skills, and carrying a `Lean 4.36.0` certificate and Ed25519 Merkle receipt signed by a separate Ring-0 Rust daemon.
 
 ---
 
@@ -129,7 +129,7 @@ Every component works standalone and interoperates through frozen `v1.0` cryptog
 | Repository | Version | Role | Frozen Wire Contract |
 | :--- | :--- | :--- | :--- |
 | [`hardground`](https://github.com/david-engelmann/hardground) | `v1.0.0` | Hardened evals: 8-world SQL vacuity filtering, bundled `rusqlite`, slice locking, e-values, DSSE receipts | `eval_cone_blake3`, `test_slices.json` |
-| **`durer`** | `main` (`1.0.0`) | Four-ring gated compounding RL, Rust `durer-commitd` / `durer-sandbox`, Lean `4.36.0` measured-TV proofs | `SafeMeasuredTVCommit`, `.receipt.sig` |
+| **`durer`** | `v1.0.0` | Four-ring gated compounding RL, Rust `durer-commitd` / `durer-sandbox`, Lean `4.36.0` measured-TV proofs | `SafeMeasuredTVCommit`, `.receipt.sig` |
 | [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker HTML5 cards, `K-FAC` / `EAP-IG` | `DURER-MECH-EVAL-V1\0` |
 | [`drypoint`](https://github.com/david-engelmann/drypoint) | `v0.3.0` | Standalone paranoid Lean multi-kernel attestor supporting `MultiRoundEnvelope` &amp; measured-TV proofs | `durer-lean-paranoid-v1` |
 
@@ -137,37 +137,37 @@ Every component works standalone and interoperates through frozen `v1.0` cryptog
 
 ## Install &amp; 60-Second Quickstart
 
-PyPI and crates.io currently ship `0.5.0`; install from source to reproduce `text2sql_heldout`, measured-TV certificates, and `durer package-adapter` (on macOS 14, Darwin `< 24`, `torch` is capped `< 2.15` due to an MPS crash in `2.15.0`).
+Install `v1.0.0` directly from PyPI and crates.io (on macOS 14, Darwin `< 24`, `torch` is capped `< 2.15` due to an MPS crash in `2.15.0`):
 
 ```bash
-# Source install (Python 3.12 + Rust Ring-0 workspace)
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -e ".[dev,train]"
+# Python package + PyTorch training extras, and Rust Ring-0 daemons
+pip install "durer[train]"
+cargo install durer-commitd durer-sandbox
 
 # 1. Size your paired test set before spending GPU time
-.venv/bin/python -m durer.train.power --p0 0.60 --n 500
+python -m durer.train.power --p0 0.60 --n 500
 
 # 2. Run the gated loop offline, then execute a smoke run
-.venv/bin/durer loop --config configs/loop_smoke.yaml --dry-run
-.venv/bin/durer loop --config configs/loop_smoke.yaml --resume
+durer loop --config configs/loop_smoke.yaml --dry-run
+durer loop --config configs/loop_smoke.yaml --resume
 
 # 3. Verify a Lean measured-TV certificate & adapter digests offline
-.venv/bin/durer verify-certificate --metrics certificate_metrics.json --solution Solution.lean --adapter-dir ./adapter
+durer verify-certificate --metrics certificate_metrics.json --solution Solution.lean --adapter-dir ./adapter
 
 # 4. Package a promoted adapter with vLLM Multi-LoRA & Ray Serve configs
-.venv/bin/durer package-adapter --adapter ./adapter --out ./serving_bundle
+durer package-adapter --adapter ./adapter --out ./serving_bundle
 
 # Unattended Colab GPU queue (zero manual Drive upload)
 CONFIG=configs/loop_text2sql_compound_hot.yaml bash scripts/colab/run_job.sh loop-compound
 ```
 
 <details>
-<summary><strong>Published 0.5.0 install, Docker Compose, Kubernetes &amp; local verification commands</strong></summary>
+<summary><strong>Source install, Docker Compose, Kubernetes &amp; local verification commands</strong></summary>
 
 ```bash
-# Published 0.5.0 packages (predates text2sql_heldout & measured-TV certs)
-pip install "durer[train]"
-cargo install durer-commitd durer-sandbox
+# Source install (Python 3.12 + Rust Ring-0 workspace)
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -e ".[dev,train]"
 
 # Optional Lean 4 REPL (PyPI `pantograph` is an unrelated canvas package)
 pip install "pantograph @ git+https://github.com/lenianiva/PyPantograph@a098035e29f7910a627b8440145b51246ec38484"

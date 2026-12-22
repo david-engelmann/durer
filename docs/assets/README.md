@@ -12,6 +12,7 @@ python3 scripts/generate_assets.py --only compounding-dev-accuracy
 | Asset | Shows | Source |
 | :--- | :--- | :--- |
 | `durer-banner.jpg` | Panoramic hero banner (3200×1120): Durer polyhedron inside four calibrated security rings | `scripts/generate_assets.py` |
+| `durer-social-preview.png` | GitHub Social Preview image (2560×1280, exact 2:1 ratio) for `v1.0.0` | `scripts/generate_assets.py --only social` |
 | `money-shot-dashboard.png` | Framed 2× capture of the live Compounding & Scale Dashboard | [`docs/compounding_demo.html`](../compounding_demo.html) |
 | `money-shot-certificate.png` | Framed 2× capture of the live Lean 4.36.0 Certificate Inspector | [`docs/certificate_demo.html`](../certificate_demo.html) |
 | `money-shot-rings.png` | Framed 2× capture of the live Four-Ring & Ecosystem Explorer | [`docs/ring_explorer.html`](../ring_explorer.html) |

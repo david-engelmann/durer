@@ -1158,6 +1158,62 @@ def build_banner(chrome: str) -> None:
         print(f"wrote docs/assets/{out_jpg.name} (3200x1120 JPEG)")
 
 
+def build_social_preview(chrome: str) -> None:
+    """Render a crisp 1280x640 GitHub Social Preview PNG (exact 2:1 ratio)."""
+    pills = ["1.7B Blaze 66.4%", "4-Kernel Lean 4.36", "Rust Ring-0", "MIT"]
+    pill_html = "".join(
+        f'<span style="display:inline-block;padding:6px 14px;border-radius:999px;'
+        f"border:1px solid #334155;background:rgba(15,23,42,0.85);color:#cbd5e1;"
+        f'font-family:{MONO};font-size:14px;font-weight:500;">{escape(p)}</span>'
+        for p in pills
+    )
+    html = (
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        "html,body{margin:0;padding:0;width:1280px;height:640px;overflow:hidden;"
+        "background:radial-gradient(circle at 22% 50%,#12253f 0%,#0b1220 45%,#070b14 100%);"
+        f"font-family:{SANS};}}"
+        ".wrap{position:relative;width:1280px;height:640px;display:flex;align-items:center;}"
+        ".grid-bg{position:absolute;inset:0;opacity:0.09;"
+        "background-image:linear-gradient(#94a3b8 1px,transparent 1px),"
+        "linear-gradient(90deg,#94a3b8 1px,transparent 1px);background-size:36px 36px;}"
+        ".left{position:relative;z-index:2;width:490px;height:560px;flex-shrink:0;}"
+        ".right{position:relative;z-index:2;flex:1;padding-left:14px;padding-right:64px;}"
+        ".kicker{color:#f59e0b;font-size:14px;font-weight:700;letter-spacing:0.18em;"
+        "text-transform:uppercase;margin-bottom:14px;}"
+        ".title{color:#f8fafc;font-size:88px;font-weight:800;letter-spacing:-0.04em;"
+        "line-height:0.96;margin:0;}"
+        ".ver{display:inline-block;margin-left:14px;padding:6px 14px;border-radius:999px;"
+        "font-size:20px;font-weight:700;color:#fcd34d;vertical-align:middle;"
+        "background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.45);"
+        f"font-family:{MONO};letter-spacing:0;}}"
+        ".rule{width:120px;height:5px;border-radius:999px;margin:22px 0;background:"
+        "linear-gradient(90deg,#f59e0b 0%,#22d3ee 55%,#10b981 100%);}"
+        ".sub{color:#cbd5e1;font-size:23px;line-height:1.35;margin-bottom:26px;}"
+        ".pills{display:flex;flex-wrap:wrap;gap:10px;}"
+        "</style></head><body><div class='wrap'><div class='grid-bg'></div>"
+        "<div class='left'>"
+        "<svg viewBox='0 0 580 560' width='490' height='560' xmlns='http://www.w3.org/2000/svg'>"
+        "<defs><radialGradient id='sGlow' cx='50%' cy='50%' r='45%'>"
+        "<stop offset='0%' stop-color='#f59e0b' stop-opacity='0.24'/>"
+        "<stop offset='52%' stop-color='#22d3ee' stop-opacity='0.08'/>"
+        "<stop offset='100%' stop-color='#070b14' stop-opacity='0'/>"
+        "</radialGradient></defs>"
+        "<circle cx='290' cy='280' r='245' fill='url(#sGlow)'/>"
+        f"{_durer_emblem_svg()}</svg></div>"
+        "<div class='right'>"
+        "<div class='kicker'>Proof-Carrying Recursive Self-Improvement</div>"
+        "<h1 class='title'>Durer<span class='ver'>v1.0.0</span></h1>"
+        "<div class='rule'></div>"
+        "<div class='sub'>Compounding Gated RL &middot; Lean 4.36 Proofs<br>"
+        "Four-Ring Rust Control Plane</div>"
+        f"<div class='pills'>{pill_html}</div>"
+        "</div></div></body></html>"
+    )
+    out_png = ASSETS_DIR / "durer-social-preview.png"
+    _render_html_to_png(html, out_png, 1280, 640, chrome)
+    print(f"wrote docs/assets/{out_png.name} (2560x1280)")
+
+
 def _capture_framed_dashboard(
     html_file: Path,
     url_label: str,
@@ -1273,9 +1329,11 @@ def main(argv: list[str] | None = None) -> int:
     chrome = os.environ.get("CHROME", DEFAULT_CHROME)
     if not args.no_png and args.only in (None, "banner"):
         build_banner(chrome)
+    if not args.no_png and args.only in (None, "social"):
+        build_social_preview(chrome)
     if not args.no_png and args.only in (None, "shots"):
         build_shots(chrome)
-    if args.only in ("banner", "shots"):
+    if args.only in ("banner", "social", "shots"):
         return 0
     for name, by_theme in build_all().items():
         if args.only and name != args.only:

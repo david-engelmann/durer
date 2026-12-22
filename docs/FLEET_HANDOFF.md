@@ -4,7 +4,7 @@ updated_utc: "2026-12-22T00:55:00Z"
 repo: "https://github.com/david-engelmann/durer"
 default_branch: main
 git_object_format: sha256
-current_phase: "Road to Launch (updated 2026-12-22): PR-001..PR-041 on main; campaign-scale COMPLETE (1.7B blaze 0.6635 dev, 0.6B R4 hot 0.5975 dev, r4_rescue rejected); GitHub Pages live at https://david-engelmann.github.io/durer/; PR-003 and PR-043/044/048/049 remain"
+current_phase: "v1.0.0 Released (2026-12-22): PR-001..PR-043, PR-045..PR-047, PR-050..PR-051, PR-053, PR-055, PR-077..PR-080 on main; campaign-scale COMPLETE (1.7B blaze 0.6635 dev, 0.6B R4 hot 0.5975 dev, r4_rescue rejected); GitHub Pages live at https://david-engelmann.github.io/durer/; post-launch: PR-003, PR-044, PR-048, PR-049"
 completed_prs:
   - PR-001
   - PR-002
@@ -47,6 +47,7 @@ completed_prs:
   - PR-040
   - PR-041
   - PR-042
+  - PR-043
   - PR-045
   - PR-046
   - PR-050
@@ -67,8 +68,8 @@ open_roadmap_prs:
   - "PR-071..PR-076 Ray/Anyscale compatibility backends"
 ci_status: "green on main"
 published_versions:
-  crates_io: "0.5.0 (durer, durer-commitd, durer-sandbox) via zero-secret OIDC Trusted Publishing; 1.0.0 staged on main awaiting tag sign-off"
-  pypi: "0.5.0 (durer) via zero-secret OIDC Trusted Publishing; 1.0.0 staged on main awaiting tag sign-off"
+  crates_io: "1.0.0 (durer, durer-commitd, durer-sandbox) via zero-secret OIDC Trusted Publishing"
+  pypi: "1.0.0 (durer) via zero-secret OIDC Trusted Publishing"
 release_notes: "Zero-secret OIDC Trusted Publishing is configured for both PyPI (GitHub environment `pypi`, `pypa/gh-action-pypi-publish`) and crates.io (`durer`, `durer-commitd`, `durer-sandbox`; GitHub environment `crates`, `rust-lang/crates-io-auth-action`). release.yml is idempotent (skips already-published versions)."
 ---
 

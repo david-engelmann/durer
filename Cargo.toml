@@ -13,5 +13,6 @@ exclude = ["daemon/durer-py"]
 version = "1.0.0"
 edition = "2024"
 license = "MIT"
+homepage = "https://david-engelmann.github.io/durer/"
 repository = "https://github.com/david-engelmann/durer"
 authors = ["David Engelmann"]
