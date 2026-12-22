@@ -236,6 +236,10 @@ case "$JOB" in
     # The fourth queue: 1.7B at the hot schedule and breaking saturation (campaign_scale.sh).
     OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign_scale.sh
     ;;
+  campaign-launch)
+    # Big-launch queue: PR-049/079 1.7B compound + 2,330-row final exam + PR-044 packages + live vLLM smoke.
+    OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign_launch.sh
+    ;;
   drift)
     # Anchor KL and TV drift of one adapter (ADAPTER) from its base model (MODEL), on the
     # gate's 512 anchors. With PARENT, also from that adapter (`tv_vs_parent`).
@@ -450,7 +454,7 @@ PY
           find grpo -type f \
             \( -name 'metrics.jsonl' -o -name 'summary.json' -o -name 'selection.json' -o -path '*/final/*.json' \)
         fi
-        for DIR in loop soup eval-dev confirm campaign campaign-drift campaign-push campaign-scale retention drift; do
+        for DIR in loop soup eval-dev confirm campaign campaign-drift campaign-push campaign-scale campaign-launch final-exam packages retention drift; do
           if [ -d "$DIR" ]; then
             find "$DIR" -type f \( -name '*.json' -o -name '*.jsonl' -o -name '*.txt' -o -name '*.log' -o -name 'Solution.lean' -o -name 'durer.receipt.sig' \)
           fi

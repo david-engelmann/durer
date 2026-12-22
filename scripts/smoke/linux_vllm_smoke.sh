@@ -13,7 +13,7 @@ echo "[1/5] Kernel & OS info"
 uname -a
 
 echo "[2/5] Running durer-sandbox self-check (requires Linux kernel >= 6.7 / Landlock ABI >= 4)"
-durer-sandbox self-check
+durer-sandbox self-check --canary-path /etc/durer-landlock-canary
 
 echo "[3/5] Checking vLLM health endpoint at ${VLLM_URL}"
 curl -fsS "${VLLM_URL}/health" >/dev/null

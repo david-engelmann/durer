@@ -50,6 +50,32 @@ jobs:
         run: |
           cargo package -p durer --no-verify --allow-dirty
           cargo package -p durer-sandbox --no-verify --allow-dirty
+      - name: Verify live Linux Ring-0 Landlock ABI >= 4 & seccomp confinement (PR-003)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          set -euo pipefail
+          uname -a
+          cargo build --release --locked -p durer-sandbox
+          ./target/release/durer-sandbox self-check --canary-path /etc/durer-landlock-canary
+          RO_ARGS=()
+          for d in /usr /lib /lib64 /bin /etc; do
+            if [ -d "$d" ]; then
+              RO_ARGS+=(--ro "$d")
+            fi
+          done
+          mkdir -p /tmp/durer-ci-rw
+          rm -f /tmp/durer-ci-outside-canary
+          ./target/release/durer-sandbox exec \
+            "${RO_ARGS[@]}" \
+            --rw /tmp/durer-ci-rw \
+            --canary-path /tmp/durer-ci-outside-canary \
+            -- /bin/true
+          set +e
+          ./target/release/durer-sandbox --best-effort self-check --canary-path /etc/durer-landlock-canary
+          RC=$?
+          set -e
+          test "${RC}" -eq 2
+          echo "LIVE_LINUX_RING0_CONFINEMENT_OK"
 
   python:
     name: Python Suite, E2E & Wheel (${{ matrix.os }})
