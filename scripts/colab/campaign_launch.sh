@@ -311,7 +311,6 @@ PY
 run_live_vllm_smoke() {
   set -euo pipefail
   local log="$STATE/LIVE_VLLM_SMOKE.log"
-  local bin_dir="$LOCAL/durer-ring0-bin"
   local work="$LOCAL/vllm-smoke"
   rm -rf "$work"
   mkdir -p "$work/keys" "$work/cas"
@@ -319,13 +318,22 @@ run_live_vllm_smoke() {
     echo "=== [1/5] Kernel & GPU ==="
     uname -a
     nvidia-smi -L
-    echo "=== [2/5] Installing vLLM into isolated venv ==="
-    python -m venv "$LOCAL/vllm-venv"
-    "$LOCAL/vllm-venv/bin/pip" install -q --upgrade pip
-    "$LOCAL/vllm-venv/bin/pip" install -q vllm
-    echo "=== [3/5] Starting live vLLM server (Qwen/Qwen3-0.6B + --enable-lora) ==="
-    VLLM_ALLOW_RUNTIME_LORA_UPDATING=True "$LOCAL/vllm-venv/bin/vllm" serve Qwen/Qwen3-0.6B \
+    echo "=== [2/5] Building durer-commitd from source & installing vLLM via uv ==="
+    export PATH="$HOME/.cargo/bin:$PATH"
+    if ! command -v cargo >/dev/null 2>&1; then
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+      export PATH="$HOME/.cargo/bin:$PATH"
+    fi
+    cargo build --release --package durer-commitd
+    local commitd_bin="$PWD/target/release/durer-commitd"
+    pip install -q uv
+    rm -rf "$LOCAL/vllm-venv"
+    uv venv --python 3.12 "$LOCAL/vllm-venv"
+    uv pip install --python "$LOCAL/vllm-venv/bin/python" vllm
+    echo "=== [3/5] Starting live vLLM server (Qwen/Qwen3-0.6B + --enable-lora + dev mode) ==="
+    VLLM_SERVER_DEV_MODE=1 VLLM_ALLOW_RUNTIME_LORA_UPDATING=True "$LOCAL/vllm-venv/bin/vllm" serve Qwen/Qwen3-0.6B \
       --enable-lora \
+      --max-lora-rank 16 \
       --max-model-len 2048 \
       --gpu-memory-utilization 0.55 \
       --port 8000 > "$work/vllm.log" 2>&1 &
@@ -337,14 +345,18 @@ run_live_vllm_smoke() {
       if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then break; fi
       sleep 2
     done
-    curl -fsS http://127.0.0.1:8000/health >/dev/null
+    if ! curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
+      echo "ERROR: vLLM failed to pass /health; tailing vllm.log:"
+      tail -n 60 "$work/vllm.log" || true
+      exit 1
+    fi
     echo "vLLM /health OK"
 
     echo "=== [4/5] Starting durer-commitd & running signed transactional LoRA commit ==="
-    "$bin_dir/durer-commitd" keygen --out-dir "$work/keys"
+    "$commitd_bin" keygen --out-dir "$work/keys"
     local pubkey
     pubkey="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["ring0_pubkey_hex"])' "$work/keys/keyring.pub.json")"
-    "$bin_dir/durer-commitd" serve \
+    "$commitd_bin" serve \
       --socket "$work/commitd.sock" \
       --vllm-url http://127.0.0.1:8000 \
       --cas-dir "$work/cas" \
@@ -354,7 +366,7 @@ run_live_vllm_smoke() {
     commitd_pid=$!
     for _ in $(seq 1 50); do [ -S "$work/commitd.sock" ] && break; sleep 0.1; done
 
-    python - "$work" "$R3_06B" <<'PY'
+    if ! python - "$work" "$R3_06B" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -381,12 +393,22 @@ rec, path = commit_adapter_to_commitd(
 )
 print(json.dumps(rec, indent=2))
 PY
+    then
+      echo "ERROR: transactional commit failed; tailing commitd.log and vllm.log:"
+      tail -n 60 "$work/commitd.log" || true
+      tail -n 40 "$work/vllm.log" || true
+      exit 1
+    fi
     python -m durer.cli verify-receipt --pubkey "$pubkey" --cas-dir "$work/cas" --lora-name durer_06b_r3 --model Qwen/Qwen3-0.6B
 
-    echo "=== [5/5] Live /v1/chat/completions check ==="
+    echo "=== [5/5] Live /v1/chat/completions checks (base + loaded LoRA) ==="
     curl -fsS http://127.0.0.1:8000/v1/chat/completions \
       -H "Content-Type: application/json" \
       -d '{"model":"Qwen/Qwen3-0.6B","messages":[{"role":"user","content":"Write SQL to count rows in users."}],"max_tokens":64}'
+    echo ""
+    curl -fsS http://127.0.0.1:8000/v1/chat/completions \
+      -H "Content-Type: application/json" \
+      -d '{"model":"durer_06b_r3","messages":[{"role":"user","content":"Write SQL to count rows in users."}],"max_tokens":64}'
     echo ""
     echo "LIVE_VLLM_SMOKE_OK"
     kill "$commitd_pid" "$vllm_pid" 2>/dev/null || true
@@ -395,10 +417,14 @@ PY
 }
 
 note "=== session start: $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo 'no GPU')"
-preflight_or_exit
+if [ ! -f "$STATE/package-adapters.done" ]; then
+  preflight_or_exit
+fi
 
 reuse_base_dev_1_7b
-step compound-1_7b env CONFIG="$COMPOUND_CFG" "${JOB[@]}" loop-compound
+if [ ! -f "$STATE/final-exam-1_7b.done" ] && [ "${SKIP_COMPOUND:-0}" != "1" ]; then
+  step compound-1_7b env CONFIG="$COMPOUND_CFG" "${JOB[@]}" loop-compound
+fi
 step final-exam-1_7b run_final_exam
 step package-adapters run_package_adapters
 step live-vllm-smoke run_live_vllm_smoke

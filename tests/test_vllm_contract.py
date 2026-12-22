@@ -71,12 +71,13 @@ def _make_vllm_handler(state: _ContractState) -> type[BaseHTTPRequestHandler]:
 
         def do_POST(self) -> None:  # noqa: N802
             body = self._read_json()
-            state.calls.append((self.path, body))
-            if self.path == "/pause":
+            path_only = self.path.split("?", 1)[0]
+            state.calls.append((path_only, body))
+            if path_only == "/pause":
                 assert body == {"mode": "keep"}
                 self._send_json(200, {"status": "paused"})
                 return
-            if self.path == "/v1/load_lora_adapter":
+            if path_only == "/v1/load_lora_adapter":
                 assert body is not None
                 assert {"lora_name", "lora_path", "artifact_digest_hex"} <= set(body.keys())
                 if state.fail_next_lora_load:
@@ -85,7 +86,7 @@ def _make_vllm_handler(state: _ContractState) -> type[BaseHTTPRequestHandler]:
                     return
                 self._send_json(200, {"status": "loaded", "lora_name": body["lora_name"]})
                 return
-            if self.path == "/rollback_weights":
+            if path_only == "/rollback_weights":
                 assert body is not None
                 self._send_json(
                     200,
@@ -95,7 +96,7 @@ def _make_vllm_handler(state: _ContractState) -> type[BaseHTTPRequestHandler]:
                     },
                 )
                 return
-            if self.path == "/resume":
+            if path_only == "/resume":
                 self._send_json(200, {"status": "resumed"})
                 return
             self._send_json(404, {"error": f"unexpected path {self.path}"})
@@ -243,6 +244,65 @@ def test_commitd_vllm_http_contract_clean_commit_and_fail_closed_rollback(tmp_pa
                 "contract_lora", "Qwen/Qwen3-0.6B"
             )
             assert resolved.committed_version == 1
+
+            # 3. PEFT directory layout: when adapter_config.json sits beside
+            # adapter_model.safetensors, commitd stages both and passes the directory path.
+            peft_dir = tmp_path / "peft_src"
+            peft_dir.mkdir()
+            (peft_dir / "adapter_config.json").write_text('{"r": 8}\n', encoding="utf-8")
+            peft_src = peft_dir / "adapter_model.safetensors"
+            peft_src.write_bytes(b"vllm-contract-peft-v1")
+            peft_digest = blake3_hex(peft_src.read_bytes())
+            peft_witnesses = [
+                sign_adapter_witness(
+                    witness_id="lean_witness_1",
+                    role="LeanParanoid",
+                    signing_key=lean_sk,
+                    timescale="Tau1",
+                    target_model="Qwen/Qwen3-0.6B",
+                    base_weight_version=1,
+                    artifact_digest_hex=peft_digest,
+                ),
+                sign_adapter_witness(
+                    witness_id="mech_witness_1",
+                    role="MechEval",
+                    signing_key=mech_sk,
+                    timescale="Tau1",
+                    target_model="Qwen/Qwen3-0.6B",
+                    base_weight_version=1,
+                    artifact_digest_hex=peft_digest,
+                ),
+            ]
+            state.calls.clear()
+            peft_resp = _unix_rpc_call(
+                sock_path,
+                {
+                    "op": "Commit",
+                    "request_id": "contract-peft-2",
+                    "timescale": "Tau1",
+                    "target_model": "Qwen/Qwen3-0.6B",
+                    "base_weight_version": 1,
+                    "artifact_digest_hex": peft_digest,
+                    "payload": {
+                        "kind": "LoraAdapter",
+                        "adapter_id": "peft_lora",
+                        "source_path": str(peft_src),
+                    },
+                    "witnesses": peft_witnesses,
+                },
+            )
+            assert peft_resp["status"] == "Committed"
+            assert peft_resp["committed_version"] == 2
+            peft_load_body = state.calls[1][1]
+            assert peft_load_body is not None
+            staged_dir = Path(peft_load_body["lora_path"])
+            assert staged_dir.is_dir()
+            assert (staged_dir / "adapter_config.json").is_file()
+            assert (staged_dir / "adapter_model.safetensors").is_file()
+            peft_resolved = DurerLoRAReceiptResolver(ring0_pk_hex, cas_dir).resolve_lora(
+                "peft_lora", "Qwen/Qwen3-0.6B"
+            )
+            assert peft_resolved.committed_version == 2
     finally:
         if commitd_proc is not None:
             commitd_proc.terminate()

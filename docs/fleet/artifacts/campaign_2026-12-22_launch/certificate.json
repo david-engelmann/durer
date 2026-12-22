@@ -1,0 +1,29 @@
+{
+  "adapter_dir": "/content/drive/MyDrive/durer-runs/loop/exp_ladder_1_7b_blaze/seed_0/round_01/train/step_0060",
+  "adapter_files_blake3": {
+    "README.md": "feec9b36f865fd0436449da5d3835cc3d1549153dd024525a5b0622e18787b9a",
+    "adapter_config.json": "bb46829cd5e4182cd6f7f72a9152bd3329ee1dd99a667ae8fcea763023a32ad8",
+    "adapter_model.safetensors": "db734e5dd0fc4965b1b33e608eb12dc62f0173a8e2391f9b45f778e93e519858"
+  },
+  "envelope_pass": false,
+  "eps_null_max": 1e-05,
+  "eta_spectral_max": 0.05,
+  "kl_budget": 0.430336,
+  "kl_pass": true,
+  "kl_upper_from_logit_shift": 413.28125,
+  "max_logit_shift": 28.75,
+  "measured_anchor_kl": 0.30032403,
+  "measured_spectral_bound": 0.41796509,
+  "null_space_pass": true,
+  "null_space_residual": 0.0,
+  "schema": "durer-certificate-metrics-v1",
+  "spectral_pass": false,
+  "adapter_blake3": "06e5c386ec537fcbb1041986310c4b399437940e5611b0f2956f7895feed6653",
+  "drift_envelope": "total_tv_le_measured_chain",
+  "round_tv": 0.048326954141726476,
+  "total_tv": 0.048326954141726476,
+  "per_round_tv_cap": 0.068,
+  "total_drift_tv_cap": 0.205,
+  "rounds_completed": 1,
+  "n_anchors": 512
+}

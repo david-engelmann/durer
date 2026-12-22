@@ -35,6 +35,7 @@ ASSETS_DIR = DOCS_DIR / "assets"
 ARTIFACTS = REPO_ROOT / "docs" / "fleet" / "artifacts"
 PUSH_DIR = ARTIFACTS / "campaign_2026-12-18_push"
 SCALE_DIR = ARTIFACTS / "campaign_2026-12-21_scale"
+LAUNCH_DIR = ARTIFACTS / "campaign_2026-12-22_launch"
 EVAL_8B = ARTIFACTS / "campaign_2026-12-17" / "eval_dev" / "qwen3-8b" / "summary.json"
 LOOP_CONFIG = "loop_text2sql_compound_hot.yaml"
 DEFAULT_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -197,6 +198,20 @@ def load_scale_highlights() -> dict[str, float]:
         "1.7b_hot_s1": float(l17["seeds"]["seed_1"]["cand_dev_acc"]),
         "1.7b_blaze_s0": float(blaze["seeds"]["seed_0"]["cand_dev_acc"]),
         "1.7b_blaze_s1": float(blaze["seeds"]["seed_1"]["cand_dev_acc"]),
+    }
+
+
+def load_launch_final_exam() -> dict[str, float]:
+    """Verified 2026-12-22 sealed 2,330-row final exam accuracies."""
+    b17 = json.loads((LAUNCH_DIR / "final_exam_qwen3_1_7b_base.json").read_text())
+    w17 = json.loads((LAUNCH_DIR / "final_exam_qwen3_1_7b_winner.json").read_text())
+    b8 = json.loads((LAUNCH_DIR / "final_exam_qwen3_8b_base.json").read_text())
+    drift = json.loads((LAUNCH_DIR / "drift_winner_vs_base.json").read_text())
+    return {
+        "1.7b_base": float(b17["accuracy"]),
+        "1.7b_winner": float(w17["accuracy"]),
+        "8b_base": float(b8["accuracy"]),
+        "tv_vs_base": float(drift["tv_vs_base"]),
     }
 
 
@@ -382,6 +397,7 @@ def fig_compounding(
     base: float,
     refs: dict[str, float],
     scale: dict[str, float] | None = None,
+    final_exam: dict[str, float] | None = None,
 ) -> Svg:
     svg = Svg(1040, 650, t)
     finals = {s: [r for r in rounds if r.seed == s and r.promoted][-1] for s in (0, 1)}
@@ -527,13 +543,23 @@ def fig_compounding(
         svg.add(f'<circle cx="{x1 + 18:.1f}" cy="{ly_end - 5:.1f}" r="4.5" fill="{col}"/>')
         svg.text(x1 + 29, ly_end, lbl, size=14, weight=600)
 
-    footer(
-        svg,
-        [
+    if final_exam:
+        b17f = final_exam["1.7b_base"]
+        w17f = final_exam["1.7b_winner"]
+        tv_f = final_exam["tv_vs_base"]
+        footer_lines = [
+            f"LoRA r = 8, hot/blaze schedule, NVIDIA L4. Sealed 2,330-row final exam: "
+            f"1.7B {pct(b17f)} -> {pct(w17f)} (+{(w17f - b17f) * 100:.2f} pts, "
+            f"TV = {tv_f:.4f}).",
+            "Sources: campaign_2026-12-18_push, campaign_2026-12-21_scale & "
+            "campaign_2026-12-22_launch (docs/fleet/artifacts/).",
+        ]
+    else:
+        footer_lines = [
             "LoRA r = 8, hot schedule, NVIDIA L4. Sources: campaign_2026-12-18_push & "
-            "campaign_2026-12-21_scale (docs/fleet/artifacts/)."
-        ],
-    )
+            "campaign_2026-12-21_scale (docs/fleet/artifacts/).",
+        ]
+    footer(svg, footer_lines)
     return svg
 
 
@@ -1160,7 +1186,7 @@ def build_banner(chrome: str) -> None:
 
 def build_social_preview(chrome: str) -> None:
     """Render a crisp 1280x640 GitHub Social Preview PNG (exact 2:1 ratio)."""
-    pills = ["1.7B Blaze 66.4%", "4-Kernel Lean 4.36", "Rust Ring-0", "MIT"]
+    pills = ["1.7B Sealed 64.5% (+5.4)", "4-Kernel Lean 4.36", "Rust Ring-0", "MIT"]
     pill_html = "".join(
         f'<span style="display:inline-block;padding:6px 14px;border-radius:999px;'
         f"border:1px solid #334155;background:rgba(15,23,42,0.85);color:#cbd5e1;"
@@ -1303,11 +1329,16 @@ def build_all() -> dict[str, dict[str, Svg]]:
     base = load_base_dev()
     refs = load_reference_dev()
     scale = load_scale_highlights() if (SCALE_DIR / "r4_hot.json").exists() else None
+    final_exam = (
+        load_launch_final_exam()
+        if (LAUNCH_DIR / "final_exam_qwen3_1_7b_winner.json").exists()
+        else None
+    )
     cap = config_value(LOOP_CONFIG, "total_drift_tv_cap")
     out: dict[str, dict[str, Svg]] = {}
     for th in (LIGHT, DARK):
         out.setdefault("compounding-dev-accuracy", {})[th.name] = fig_compounding(
-            th, rounds, base, refs, scale=scale
+            th, rounds, base, refs, scale=scale, final_exam=final_exam
         )
         out.setdefault("paired-test-reads", {})[th.name] = fig_paired_reads(th, rounds)
         out.setdefault("drift-vs-cap", {})[th.name] = fig_drift(th, rounds, cap=cap)

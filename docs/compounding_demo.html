@@ -250,7 +250,7 @@ tr:hover td { background: rgba(56,189,248,0.06); }
         <span><strong>Task:</strong> <code>text2sql_heldout</code> (8-DB SQLite)</span>
         <span><strong>Models:</strong> <code>Qwen3-0.6B</code> &amp; <code>Qwen3-1.7B</code> (Apache-2.0)</span>
         <span><strong>Hardware:</strong> NVIDIA L4 (bf16 LoRA r=8)</span>
-        <span><strong>Campaigns:</strong> 2026-12-18 + 2026-12-21</span>
+        <span><strong>Campaigns:</strong> 2026-12-18 + 2026-12-21 + 2026-12-22</span>
       </div>
     </div>
     <div class="pill-row">
@@ -292,7 +292,7 @@ tr:hover td { background: rgba(56,189,248,0.06); }
   <section class="section card">
     <div class="card-head">
       <div>
-        <h2>Paired Test Wins vs. Losses (Six Fresh 1,750-Row Slices &middot; 971 Won / 367 Lost &middot; Pooled z = 16.5)</h2>
+        <h2>Paired Test Wins vs. Losses (Sealed 2,330-Row Exam + Six Fresh 1,750-Row Slices)</h2>
         <div class="card-sub">Rows where only the candidate succeeded (emerald) vs. only the parent succeeded (rose). Every slice was read once.</div>
       </div>
     </div>
@@ -332,7 +332,7 @@ tr:hover td { background: rgba(56,189,248,0.06); }
 
   <footer class="nav-foot">
     <span><a href="index.html">Showcase Hub</a> &middot; <a href="certificate_demo.html">Lean 4 Certificate Inspector</a> &middot; <a href="ring_explorer.html">Four-Ring Explorer</a></span>
-    <span>Zero external CDNs &middot; Data: docs/fleet/artifacts/campaign_2026-12-18_push &amp; campaign_2026-12-21_scale</span>
+    <span>Zero external CDNs &middot; Data: docs/fleet/artifacts/campaign_2026-12-18_push, 2026-12-21_scale &amp; 2026-12-22_launch</span>
   </footer>
 </div>
 
@@ -343,14 +343,15 @@ tr:hover td { background: rgba(56,189,248,0.06); }
 var CAMPAIGN_DATA = {
   generated_from: [
     "docs/fleet/artifacts/campaign_2026-12-18_push",
-    "docs/fleet/artifacts/campaign_2026-12-21_scale"
+    "docs/fleet/artifacts/campaign_2026-12-21_scale",
+    "docs/fleet/artifacts/campaign_2026-12-22_launch"
   ],
   kpis: [
-    { cls: "k-green", label: "1.7B Blaze (1 Round)", val: "66.4%", sub: "+5.60 pts s0 · 85% of 8B gap" },
+    { cls: "k-green", label: "1.7B Sealed Exam (n=2330)", val: "64.55%", sub: "+5.41 pts · z=6.72 · 72% of 8B gap" },
     { cls: "k-amber", label: "0.6B Peak Dev (R4 Greedy)", val: "59.8%", sub: "+16.6 pts vs 43.2% · 69% of 8B gap" },
     { cls: "k-blue", label: "0.6B 3-Round + 8-Vote", val: "59.7%", sub: "+16.5 pts · 279.8 tok/row" },
-    { cls: "k-cyan", label: "1.7B Blaze TV Drift", val: "0.046", sub: "67% of 0.068 round cap" },
-    { cls: "k-violet", label: "Pinsker Looseness", val: "9.2x", sub: "1.7B blaze TV 0.0456 vs 0.420" },
+    { cls: "k-cyan", label: "Final Exam TV Drift", val: "0.048", sub: "71% of 0.068 round cap (512 anch)" },
+    { cls: "k-violet", label: "Pinsker Looseness", val: "8.0x", sub: "final exam TV 0.0483 vs 0.3875" },
     { cls: "k-green", label: "Lean 4.36 Kernels", val: "4 / 4", sub: "lean4 · l4l · con-ron · nanoda" }
   ],
   refs: {
@@ -380,6 +381,7 @@ var CAMPAIGN_DATA = {
     ]
   },
   pinsker: [
+    { label: "1.7B final exam (512)", tv: 0.0483, kl: 0.3003 },
     { label: "1.7B hot (s1)", tv: 0.0195, kl: 0.0582 },
     { label: "1.7B blaze (s1)", tv: 0.0456, kl: 0.3528 },
     { label: "0.6B drift_x32 (s0)", tv: 0.0227, kl: 0.0700 },
@@ -390,6 +392,7 @@ var CAMPAIGN_DATA = {
     { label: "0.6B R4 hot s1", tv: 0.0741, kl: 0.4980 }
   ],
   pairs: [
+    { label: "1.7B · Sealed", wins: 242, losses: 116, delta: 5.41, z: 6.72, outcome: "promoted (p=2.5e-11)" },
     { label: "s0 · Round 1", wins: 241, losses: 58, delta: 10.46, z: 10.94, outcome: "promoted" },
     { label: "s0 · Round 2", wins: 131, losses: 64, delta: 3.83, z: 4.83, outcome: "promoted" },
     { label: "s0 · Round 3", wins: 97, losses: 66, delta: 1.77, z: 2.43, outcome: "promoted" },
@@ -417,6 +420,9 @@ var CAMPAIGN_DATA = {
     { model: "Qwen3-1.7B", run: "ladder_1_7b_hot s1", split: "dev (2000)", acc: 63.80, delta: 3.05, z: 2.21, tv: 0.0195, kl: 0.0582, status: "retention pass" },
     { model: "Qwen3-1.7B", run: "ladder_1_7b_blaze s0 (4x LR)", split: "dev (2000)", acc: 66.35, delta: 5.60, z: 4.06, tv: null, kl: null, status: "retention pass" },
     { model: "Qwen3-1.7B", run: "ladder_1_7b_blaze s1 (4x LR)", split: "dev (2000)", acc: 65.15, delta: 4.40, z: 3.16, tv: 0.0456, kl: 0.3528, status: "retention pass" },
+    { model: "Qwen3-1.7B", run: "base (final exam)", split: "sealed (2330)", acc: 59.14, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "baseline" },
+    { model: "Qwen3-1.7B", run: "winner (blaze s0)", split: "sealed (2330)", acc: 64.55, delta: 5.41, z: 6.72, tv: 0.0483, kl: 0.3003, status: "promoted" },
+    { model: "Qwen3-8B", run: "base reference (4.7x vs 1.7B)", split: "sealed (2330)", acc: 66.70, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "reference" },
     { model: "Qwen3-8B", run: "base reference (13x size)", split: "dev (2000)", acc: 67.35, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "reference" }
   ]
 };
@@ -642,7 +648,7 @@ var CAMPAIGN_DATA = {
     var rows = CAMPAIGN_DATA.pairs;
     var rowH = 34;
     var W = 1120, H = 42 + rows.length * rowH;
-    var cx = 330, scale = 1.65;
+    var cx = 365, scale = 1.55;
     var svg = el("svg", { viewBox: "0 0 " + W + " " + H });
 
     svg.appendChild(el("text", { x: cx - 10, y: 18, fill: "#fda4af", "font-size": 11, "text-anchor": "end", "font-weight": 700 }, "LOST"));

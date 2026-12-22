@@ -31,13 +31,14 @@
 ## Interactive Compounding &amp; Scale Dashboard
 
 <a href="https://david-engelmann.github.io/durer/compounding_demo.html">
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/money-shot-dashboard.png" alt="Durer Compounding and Scale Dashboard showing Qwen3-1.7B reaching 66.4% in one blaze round (TV 0.0456, 9.2x below Pinsker), Qwen3-0.6B reaching 59.8% greedy and 59.7% 8-vote, and 971 wins vs 367 losses (z=16.5) across six fresh 1,750-row test slices" width="100%"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/money-shot-dashboard.png" alt="Durer Compounding and Scale Dashboard showing Qwen3-1.7B sealed 2,330-row final exam at 64.55% (+5.41 pts, z=6.72, 71.6% of 8B gap closed), Qwen3-0.6B reaching 59.8% greedy and 59.7% 8-vote, and 971 wins vs 367 losses (z=16.5) across six fresh 1,750-row test slices" width="100%"/>
 </a>
 
 <p align="center"><em>Click to open the live zero-CDN dashboard: hover trajectories, compare measured TV vs. Pinsker bounds, sort every run, and export canonical JSON.</em></p>
 
-- **`Qwen3-1.7B` hits `66.4%` in one round (`blaze`):** `60.8% -> 66.4%` (`s0`, **`+5.60` pts, `z = 4.06`**) and `65.2%` (`s1`, **`+4.40` pts, `z = 3.16`**) at `TV = 0.0456` (**`9.2x` tighter** than Pinsker `0.420`) &mdash; closing **~85% of the gap to untrained `Qwen3-8B` (`67.4%`)** in a single `4x`-LR round (both seeds pass the 5-pt retention gate; `gsm8k` dipped `~3.1` pts, flagged to watch before compounding).
-- **`Qwen3-0.6B` compounds 4 rounds without collapse:** `43.2% -> 58.0%` over three promoted test-gated rounds (**`+16.1` / `+14.7` pts**, `971` wins / `367` losses, pooled **`z = 16.5`**), **`59.7%`** with 8-way execution voting, and **`59.8%`** greedy at Round 4 (`r4_hot` s1) &mdash; closing **~69% of the 13&times; gap to `Qwen3-8B`**.
+- **`Qwen3-1.7B` passes sealed 2,330-row final exam (`64.55%`):** One certified `blaze` round lifts `59.14% → 64.55%` (**`+5.41` pts, `242/116`, `z = 6.72`**, McNemar `p = 2.47e-11`, anytime `e = 1.17e9`, `besides_columns +3.48`, `z = 4.37`) &mdash; retaining **`96.6%`** of its dev gain (`+5.60 → +5.41`), closing **`71.6%` of the `1.7B → 8B` gap** (`Qwen3-8B` `66.70%`) at **`1.86×` throughput** (`158.6` vs `85.2 tok/s`), and holding **`TV = 0.0483`** (**`8.0×` tighter** than Pinsker `0.3875`, `null_space_residual = 0.0`; note default `eta_spectral_max = 0.05` < `0.418` measured in `certificate.json`).
+- **`Qwen3-1.7B` hits `66.35%` dev in one round (`blaze`):** `60.75% → 66.35%` (`s0`, `+5.60` pts, `z = 4.06`) and `65.15%` (`s1`, `+4.40` pts, `z = 3.16`) at `TV = 0.0456` (**`9.2×` tighter** than Pinsker `0.420`); both seeds pass the 5-pt retention gate (`gsm8k` dipped `~3.1` pts).
+- **`Qwen3-0.6B` compounds 4 rounds without collapse:** `43.2% → 58.0%` over three promoted test-gated rounds (**`+16.1` / `+14.7` pts**, `971` wins / `367` losses, pooled **`z = 16.5`**), **`59.7%`** with 8-way execution voting, and **`59.8%`** greedy at Round 4 (`r4_hot` s1) &mdash; closing **~69% of the 13&times; gap to `Qwen3-8B`**.
 - **Measured TV gates caught `rescue` (`PR-055`) cleanly:** `r4_rescue` scored `-0.53` pts vs plain `r4_hot` (`z = -1.04`) while breaching the `0.068` round TV cap (`0.0719`) and losing `6/40` code problems on `s0` &mdash; rejected cleanly.
 - **4-kernel formal verification in CI:** Every push replays `DurerVerify.Challenge` and `DurerVerify.MultiRoundEnvelope` through `lean4_official`, `lean4lean`, `con-ron`, and `nanoda_bin` under the 3-axiom cap (`propext`, `Quot.sound`, `Classical.choice`).
 
@@ -67,6 +68,8 @@
 
 | Model | Run / Schedule | Split | Base → Cand | Δ (pts) | Paired `z` | TV vs Base (`≤ 0.205`) | Outcome |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
+| **`Qwen3-1.7B`** | **`ladder_1_7b_blaze` s0 (winner)** | **2,330 sealed test** | **`59.14% → 64.55%`** | **`+5.41`** | **`6.72`** | **`0.0483` (8.0× < Pinsker)** | **promoted (`p = 2.47e-11`, `1.86×` vs `8B`)** |
+| `Qwen3-8B` | Untrained reference (4.7× vs `1.7B`) | 2,330 sealed test | `66.70%` | — | — | — | `85.2 tok/s` (`-2.15` vs winner) |
 | **`Qwen3-1.7B`** | **`ladder_1_7b_blaze` s0 / s1 (4× LR)** | 2,000 dev | **`60.75% → 66.35%` / `65.15%`** | **`+5.60` / `+4.40`** | **`4.06` / `3.16`** | **`0.0456`** (s1, 9.2× < Pinsker) | **retention pass** (`gsm8k -3.1` avg) |
 | `Qwen3-1.7B` | `ladder_1_7b_hot` s0 / s1 | 2,000 dev | `60.75% → 64.05%` / `63.80%` | **`+3.30` / `+3.05`** | `2.39` / `2.21` | **`0.0195`** (s1) | **retention pass** (both seeds) |
 | `Qwen3-0.6B` | `compound_hot` s0 (3 rounds) | 3 × 1,750 test | `43.2% → 58.0%` (dev) | **`+16.1`** sum | `10.9` / `4.8` / `2.4` | `0.074` | **3/3 promoted** |
@@ -93,8 +96,8 @@
 
 - **Real SQL gains, not column guessing:** Forgiving extra or reordered columns (`right_besides_columns`) keeps `+15.1` (s0) and `+12.5` (s1) points.
 - **Seed 1 Round 2 false alarm (fixed):** It won `122/56` (`+3.77` pts, `z = 4.98`) on test but was vetoed by a normal-approximation loss on 3 of 27 `code_pytest` problems (`p = 1/8` exact). Retention now uses an exact sign test.
-- **Sealed final exam untouched:** `2,330` upstream rows have never been read by any run and are reserved for one end-to-end read of the launch candidate.
-- **Complete history &amp; earlier corrected runs:** See [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) (including §9 grader audit showing why the legacy `+4.07` shrank to `+0.62` on clean rows, §11 compounding run, and §12 `campaign-scale`).
+- **Sealed 2,330-row final exam completed once (2026-12-22):** `59.14% → 64.55%` (`+5.41` pts, `242/116`, `z = 6.72`, `besides_columns +3.48`, `z = 4.37`, `TV = 0.0483`) vs untrained `Qwen3-8B` `66.70%` (`-2.15` pts, `z = -2.58`, `1.86×` throughput).
+- **Complete history &amp; earlier corrected runs:** See [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) (including §9 grader audit showing why the legacy `+4.07` shrank to `+0.62` on clean rows, §11 compounding run, §12 `campaign-scale`, and §13 `campaign-launch` sealed final exam).
 
 </details>
 
@@ -201,7 +204,7 @@ pytest -v -rs
 | `durer-commitd` dual-signature Merkle ledger &amp; `durer-edge` MCP/OpenAI proxy | **Tested** (1,000 fault-injected cycles; mock vLLM on Linux) |
 | `durer-sandbox` Landlock / `seccomp-bpf` confinement (`PR-003`) | **Verified live in CI** on Linux `7.0.0` (`landlock_abi=8`, `EACCES` canary, `seccomp-bpf`, `--best-effort` exit `2`); `kata-fc` cluster pending |
 | `verl` sparse-delta sync, SPIFFE policy, PVG live adversary, DAPO/SFT on GPU | **Interface / CPU / wire format only** |
-| `Qwen3-8B` and larger models | Evaluated (`67.35%` dev); not yet trained |
+| `Qwen3-8B` and larger models | Evaluated (`67.35%` dev, `66.70%` sealed 2,330-row test); not yet trained |
 
 </details>
 

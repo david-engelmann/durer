@@ -1,0 +1,13 @@
+2026-12-22 16:18 === session start: NVIDIA L4
+2026-12-22 16:18 START preflight
+2026-12-22 16:25 PREFLIGHT_OK. The long run is starting; it is safe to leave it alone.
+2026-12-22 16:25 START compound-1_7b (try 1)
+2026-12-22 20:25 TIMEOUT compound-1_7b after 4h; not retried
+2026-12-22 20:25 FAIL  compound-1_7b (see campaign-launch/compound-1_7b.log)
+2026-12-22 20:25 START final-exam-1_7b (try 1)
+2026-12-22 21:07 DONE  final-exam-1_7b (42 min)
+2026-12-22 21:07 START package-adapters (try 1)
+2026-12-22 21:08 DONE  package-adapters (0 min)
+2026-12-22 21:08 START live-vllm-smoke (try 1)
+2026-12-22 21:08 START live-vllm-smoke (try 2)
+2026-12-22 21:08 FAIL  live-vllm-smoke (see campaign-launch/live-vllm-smoke.log)

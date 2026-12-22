@@ -1,0 +1,30 @@
+{
+  "task": "text2sql_final_exam",
+  "model": "Qwen/Qwen3-8B",
+  "adapter": {
+    "type": "none",
+    "path": null
+  },
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "runtime": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "datasets": "5.2.0",
+    "safetensors": "0.8.0"
+  },
+  "n": 2330,
+  "accuracy": 0.6669527896995708,
+  "wall_s": 907.891,
+  "tokens_per_s": 85.15,
+  "truncated_frac": 0.0,
+  "split": "test",
+  "limit": 2330,
+  "seed": 0,
+  "manifest_sha256": "c8e55132e6ee545a4ba47f2c765e74114d83fad6bd4a85c6437ae696044da51e",
+  "legacy_exclude_tail": 0,
+  "vote_n": 1,
+  "tokens_per_row": 33.2
+}

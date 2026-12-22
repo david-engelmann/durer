@@ -105,7 +105,7 @@ impl VllmTxCoordinator {
         cas_dir: &Path,
     ) -> Result<String, DurerError> {
         // Phase 1: Pause EngineCore in keep mode.
-        let pause_url = format!("{}/pause", self.vllm_base_url);
+        let pause_url = format!("{}/pause?mode=keep", self.vllm_base_url);
         let pause_resp = self
             .client
             .post(&pause_url)
@@ -207,6 +207,20 @@ impl VllmTxCoordinator {
         std::fs::write(&staged_adapter, &payload_bytes)
             .map_err(|e| format!("failed to stage LoRA adapter: {e}"))?;
 
+        let lora_load_path = if let Some(cfg_src) = src
+            .parent()
+            .map(|p| p.join("adapter_config.json"))
+            .filter(|p| p.is_file())
+        {
+            std::fs::copy(&cfg_src, target_dir.join("adapter_config.json"))
+                .map_err(|e| format!("failed to stage adapter_config.json: {e}"))?;
+            std::fs::write(target_dir.join("adapter_model.safetensors"), &payload_bytes)
+                .map_err(|e| format!("failed to stage adapter_model.safetensors: {e}"))?;
+            target_dir.to_string_lossy().into_owned()
+        } else {
+            staged_adapter.to_string_lossy().into_owned()
+        };
+
         let receipt = StagedLoraReceipt {
             adapter_id: adapter_id.to_string(),
             artifact_digest_hex: req.artifact_digest_hex.clone(),
@@ -228,7 +242,7 @@ impl VllmTxCoordinator {
             .post(&url)
             .json(&LoadLoraReq {
                 lora_name: adapter_id,
-                lora_path: &staged_adapter.to_string_lossy(),
+                lora_path: &lora_load_path,
                 artifact_digest_hex: &req.artifact_digest_hex,
             })
             .send()

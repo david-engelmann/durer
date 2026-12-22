@@ -1,0 +1,16 @@
+{
+  "winner": {
+    "name": "ladder_1_7b_blaze_s0",
+    "dev_acc": 0.6635,
+    "adapter_path": "/content/drive/MyDrive/durer-runs/loop/exp_ladder_1_7b_blaze/seed_0/round_01/train/step_0060",
+    "rounds_completed": 1
+  },
+  "candidates": [
+    {
+      "name": "ladder_1_7b_blaze_s0",
+      "dev_acc": 0.6635,
+      "adapter_path": "/content/drive/MyDrive/durer-runs/loop/exp_ladder_1_7b_blaze/seed_0/round_01/train/step_0060",
+      "rounds_completed": 1
+    }
+  ]
+}

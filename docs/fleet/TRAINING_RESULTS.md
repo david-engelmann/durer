@@ -482,3 +482,35 @@ One unattended 8.8-hour run of [`scripts/colab/campaign_scale.sh`](../../scripts
 - **`Qwen3-0.6B` `exp-r4_rescue` (`PR-055`) is a clean negative result — reject `rescue`:** Paired against plain `exp-r4_hot`, `r4_rescue` scored **`−0.525` pts** (`167 / 188`, `z = −1.039`, `advance_to_test: false`; besides columns `0.0`) while driving **`tv_vs_parent = 0.0719`** — **breaching the `0.068` per-round TV cap** (3.4× more drift than `r4_hot`'s `0.0209`, and `anchor_kl = 0.1975` vs `0.0389`). The `s0` adapter also lost `6` of `40` `code_pytest` problems (`−12.5` pts, `z = −1.98`). Plain on-policy RFT (`r4_hot`) stays the default.
 - **`Qwen3-0.6B` greedy Round 4 matches 3-round 8-vote:** `r4_hot` s1 reached **`0.5975`** (closing **~69% of the 13× gap to `Qwen3-8B`**) at **`tv_vs_base = 0.0741`** (slightly *lower* than Round 3's `0.0743`), matching `compound_hot` s0 R3 + 8-vote (`0.5970`) in a single greedy pass.
 - **Final exam untouched:** The 2,330 sealed upstream rows remain unread and ready for one end-to-end read of the launch candidate (`1.7B blaze` or compounded `1.7B`).
+
+---
+
+## 13. Campaign of 2026-12-22: Sealed 2,330-Row Final Exam, Signed Adapter Packages, and 1.7B Compounding (`campaign-launch`)
+
+Unattended run of [`scripts/colab/campaign_launch.sh`](../../scripts/colab/campaign_launch.sh) on an NVIDIA L4 from `durer_campaign_launch.ipynb` (`2026-12-22 16:18` to `21:08 UTC`). Artifacts: [`artifacts/campaign_2026-12-22_launch/`](artifacts/campaign_2026-12-22_launch/).
+
+### 13.1 Sealed 2,330-Row Final Exam (`text2sql_final_exam`, `manifest_sha256: c8e55132...`)
+
+The single unread 2,330-row upstream final-exam split was evaluated once under greedy decoding (`vote_n = 1`, `0.0%` truncation) on the dev-selected winner (`ladder_1_7b_blaze_s0`, 1 round, `66.35%` dev), untrained `Qwen3-1.7B`, and untrained `Qwen3-8B`:
+
+| Model | Sealed Test Acc (`n = 2,330`) | Paired Δ vs `1.7B` Base | Wins / Losses (`z`) | Besides Cols Δ (`z`) | Throughput |
+| :--- | ---: | ---: | :---: | ---: | ---: |
+| `Qwen/Qwen3-1.7B` base | `59.14%` (`0.591416`) | — | — | — | `257.36 tok/s` |
+| **`Qwen/Qwen3-1.7B` + Durer (`blaze s0`, 1 round)** | **`64.55%` (`0.645494`)** | **`+5.41 pts`** | **`242 / 116` (`6.724`)** | **`+3.48 pts` (`4.366`)** | **`158.64 tok/s`** |
+| `Qwen/Qwen3-8B` base (`4.7×` size) | `66.70%` (`0.666953`) | `+7.55 pts` | — | — | `85.15 tok/s` |
+
+- **Statistical verdict (`promotion.json`):** `promote: true`, McNemar exact `p = 2.47e-11`, `z = 6.722`, anytime martingale `e_value = 1.17e9` (`anytime_p_value = 8.53e-10`).
+- **Paired vs untrained `Qwen3-8B` (`winner_vs_8b_base.json`):** `−2.15 pts` (`164 / 214`, `z = −2.575`; `besides_columns −2.75 pts`, `z = −3.273`). One certified LoRA round closed **`71.6%` of the `1.7B → 8B` gap** while running **`1.86×` faster** (`158.64` vs `85.15 tok/s`).
+- **Zero dev overfitting:** Retained **`96.6%`** of the dev gain (`+5.60 pts` on 2,000 dev rows → `+5.41 pts` on 2,330 sealed test rows).
+- **Anchor drift (512 anchors, `16,072` tokens, `drift_winner_vs_base.json`):** **`TV = 0.0483`** (`≤ 0.068` round cap, **`8.0×` tighter** than Pinsker `sqrt(0.3003/2) = 0.3875`), **`KL = 0.3003 nats`** (`UCB95 = 0.3216`, `≤ 0.430336` budget), `max_logit_shift = 28.75`, `null_space_residual = 0.0`.
+- **Certificate note (`certificate.json`):** `kl_pass: true`, `null_space_pass: true`, and `round_tv = 0.0483 <= 0.068`, while `measured_spectral_bound = 0.4180` exceeded the strict default `eta_spectral_max = 0.05` (`spectral_pass: false`, `envelope_pass: false`).
+
+### 13.2 `compound-1_7b` (`PR-079` 2-Seed × 3-Round)
+
+- Hit the 4-hour step timeout during `seed_1` round 2 (`step 44/60`, `kl = 0.466` at step 40).
+- `seed_0` completed all 3 rounds in `9,215 s` (`2.56 h`), peaking at **`64.25%` dev** (Round 1: `0.6075 → 0.6080`, Round 2: `0.6005 → 0.6425`, Round 3: `0.6005 → 0.6375`) with **`0` promoted rounds** (`active_adapter_path: null`), damped below `ladder_1_7b_blaze_s0` (`66.35%`) by `kl_beta: 0.05`.
+
+### 13.3 Signed Adapter Packages (`PR-044`) & Live `vLLM` Smoke (`PR-003` Part B)
+
+- **`package-adapters` (DONE, <1 min):** Packaged and verified both `durer-qwen3-1.7b-text2sql-v1` and `durer-qwen3-0.6b-text2sql-v1` against live `durer-commitd` (`receipt_verified: true` for both, `PACKAGES_VERIFIED_OK`), stored in `My Drive/durer-runs/packages/`.
+- **`live-vllm-smoke` (FAILED, fixed for rerun):** `python -m venv /content/vllm-venv` hit `ensurepip` exit status `1` on Colab's Python 3.13 image (`Linux 6.6.159+`, NVIDIA L4). Fixed by switching to `uv venv --python 3.12` and staging PEFT directories + `VLLM_SERVER_DEV_MODE=1` in `durer-commitd` (`vllm_tx.rs`) and `campaign_launch.sh`.

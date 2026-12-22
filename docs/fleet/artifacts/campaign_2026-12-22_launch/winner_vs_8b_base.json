@@ -1,0 +1,18 @@
+{
+  "n_rows": 2330,
+  "n_pairs": 2330,
+  "wins": 164,
+  "losses": 214,
+  "delta_pts": -2.146,
+  "se_pts": 0.833,
+  "z": -2.575,
+  "besides_columns": {
+    "n_rows": 2330,
+    "n_pairs": 2330,
+    "wins": 160,
+    "losses": 224,
+    "delta_pts": -2.747,
+    "se_pts": 0.839,
+    "z": -3.273
+  }
+}

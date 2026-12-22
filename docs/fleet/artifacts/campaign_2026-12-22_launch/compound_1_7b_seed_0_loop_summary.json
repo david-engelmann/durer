@@ -1,0 +1,42 @@
+{
+  "run_id": "pr049_compound_1_7b_pr079_text2sql_lora_r8",
+  "out_dir": "/content/drive/MyDrive/durer-runs/loop/pr049_compound_1_7b_pr079_text2sql_lora_r8/seed_0",
+  "ledger_path": "/content/drive/MyDrive/durer-runs/loop/pr049_compound_1_7b_pr079_text2sql_lora_r8/seed_0/ledger.jsonl",
+  "model": "Qwen/Qwen3-1.7B",
+  "task": "text2sql_heldout",
+  "dry_run": false,
+  "certificate": "lean",
+  "gate_mode": "hybrid",
+  "round_eval_split": "dev",
+  "select_by": "tv",
+  "sequential_e_process": null,
+  "rounds_requested": 3,
+  "rounds_completed": 3,
+  "active_adapter_path": null,
+  "active_adapter_type": "none",
+  "final_test_cert": null,
+  "wall_s": 9215.0,
+  "rounds": [
+    {
+      "round": 1,
+      "base_dev_acc": 0.6075,
+      "cand_dev_acc": 0.608,
+      "test_evaluated": false,
+      "promoted": false
+    },
+    {
+      "round": 2,
+      "base_dev_acc": 0.6005,
+      "cand_dev_acc": 0.6425,
+      "test_evaluated": false,
+      "promoted": false
+    },
+    {
+      "round": 3,
+      "base_dev_acc": 0.6005,
+      "cand_dev_acc": 0.6375,
+      "test_evaluated": false,
+      "promoted": false
+    }
+  ]
+}
