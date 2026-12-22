@@ -460,22 +460,25 @@ The pre-registered rule (`arms pick-schedule`) chose **hot**: it beat `drift_x32
 
 ---
 
-## 12. Campaign of 2026-12-21: Scale, Voting, and Round-4 Exploration (`campaign-scale`, In Progress)
+## 12. Campaign of 2026-12-21: Scale, Voting, and Round-4 Exploration (`campaign-scale`, Complete)
 
-Running unattended on an NVIDIA L4 from `durer_campaign.ipynb` (started `2026-12-21 15:58 UTC`; status snapshot at `22:09 UTC` with `exp-r4_rescue` `seed_1` active). Dev-only evaluation (`n = 2,000` held-out `text2sql_heldout` rows, same manifest SHA-256 `72ad2476...`); the 2,330 final-exam rows remain sealed. Artifacts: [`artifacts/campaign_2026-12-21_scale/`](artifacts/campaign_2026-12-21_scale/).
+One unattended 8.8-hour run of [`scripts/colab/campaign_scale.sh`](../../scripts/colab/campaign_scale.sh) on an NVIDIA L4 from `durer_campaign.ipynb` (`2026-12-21 15:58` to `2026-12-22 00:48 UTC`; every planned step completed). Dev-only evaluation (`n = 2,000` held-out `text2sql_heldout` rows, same manifest SHA-256 `72ad2476...`); the 2,330 final-exam rows remain sealed. Artifacts: [`artifacts/campaign_2026-12-21_scale/`](artifacts/campaign_2026-12-21_scale/).
 
 | Model | Run / Arm | Dev (`start → cand`) | Δ (pts) | Wins / Losses (`z`) | Besides cols | TV vs base (`≤ 0.205`) | KL vs base (nats) | Retention (`gsm8k`, `code_pytest`) |
 | :--- | :--- | :--- | ---: | :---: | ---: | ---: | ---: | :--- |
 | `Qwen3-0.6B` | `compound_hot` s0 R3 + **8-vote** | `0.5795 → 0.5970` | **`+1.75`** (`+16.50` vs base) | — | — | `0.0743` | `0.4717` | `0.0` truncated, `279.8` tok/row |
 | `Qwen3-1.7B` | `ladder_1_7b_hot` s0 | `0.6075 → 0.6405` | **`+3.30`** | `415 / 349` (`2.39`) | `+2.55` | — | — | PASS (`−0.2`, `−5.0`) |
 | `Qwen3-1.7B` | `ladder_1_7b_hot` s1 | `0.6075 → 0.6380` | **`+3.05`** | `412 / 351` (`2.21`) | `+2.35` | **`0.0195`** | `0.0582` | PASS (`+2.0`, `+7.5`) |
+| `Qwen3-1.7B` | **`ladder_1_7b_blaze` s0** | `0.6075 → 0.6635` | **`+5.60`** | **`439 / 327` (`4.06`)** | **`+3.80`** (`2.77`) | — | — | PASS (`−3.2`, `0.0`) |
+| `Qwen3-1.7B` | **`ladder_1_7b_blaze` s1** | `0.6075 → 0.6515` | **`+4.40`** | **`433 / 345` (`3.16`)** | **`+3.10`** (`2.26`) | **`0.0456`** | `0.3528` | PASS (`−3.0`, **`+15.0`**) |
 | `Qwen3-0.6B` | `r4_hot` s0 (from s0 R3) | `0.5795 → 0.5910` | `+1.15` | `399 / 376` (`0.83`) | `+1.10` | — | — | PASS (`−2.6`, `−2.5`) |
 | `Qwen3-0.6B` | `r4_hot` s1 (from s0 R3) | `0.5795 → 0.5975` | **`+1.80`** | `392 / 356` (`1.32`) | `+2.10` | **`0.0741`** (`0.0209` vs parent) | `0.4980` | PASS (`+1.4`, `0.0`) |
-| `Qwen3-0.6B` | `r4_rescue` s0 *(s1 running)* | `0.5795 → 0.5960` | **`+1.65`** | — | — | pending | pending | pending |
+| `Qwen3-0.6B` | `r4_rescue` s0 (from s0 R3) | `0.5795 → 0.5960` | `+1.65` | `404 / 371` (`1.19`) | `+2.60` | — | — | `code_pytest −12.5` (`1/6`, `z=−1.98`), `gsm8k +2.0` |
+| `Qwen3-0.6B` | `r4_rescue` s1 (from s0 R3) | `0.5795 → 0.5820` | `+0.25` | `390 / 385` (`0.18`) | `+0.60` | `0.0949` (**`0.0719` vs parent > `0.068`**) | `0.3363` | PASS (`+2.0`, `0.0`) |
 
-Key observations from the completed `campaign-scale` steps:
+### 12.1 Key Findings and Decisions
 
-- **`Qwen3-0.6B` closes ~68–69% of the 13× gap to `Qwen3-8B` (`0.6735`)**: 3-round + 8-vote hits **`0.5970`**, and Round-4 greedy (`r4_hot` s1) hits **`0.5975`** — matching 8-way voting in a single greedy pass with **`tv_vs_base = 0.0741`** (slightly *lower* than Round 3's `0.0743`, and `tv_vs_parent = 0.0209`, 3.25× below the `0.068` cap).
-- **Rescue (`r4_rescue` s0) jumped `+0.50` pts past `r4_hot` s0 (`0.5960` vs `0.5910`)** in a single round from the same R3 checkpoint (`seed_1` still running).
-- **`Qwen3-1.7B` scales cleanly past its ×32 stall**: `ladder_1_7b_hot` gained **`+3.175` mean pts** (`+2.275` vs ×32, `z = 1.70`, `advance_to_test: true`) at **`TV = 0.0195`** — **8.75× tighter** than Pinsker `sqrt(0.0582/2) = 0.171` and 3.5× below the `0.068` per-round cap.
-- **Pinsker gap widens consistently at every scale**: `1.7B hot s1` is `8.75×` below Pinsker (`0.0195` vs `0.1706`); `0.6B r4_hot s1` is `6.74×` below Pinsker (`0.0741` vs `0.4990`).
+- **`Qwen3-1.7B` `ladder_1_7b_blaze` (`4×` hot LR, single round) is the headline scaling breakthrough:** **`0.6075 → 0.6635`** (`s0`, `+5.60` pts, `z = 4.063`) and **`0.6515`** (`s1`, `+4.40` pts, `z = 3.163`) — closing **~85% of the gap to untrained `Qwen3-8B` (`0.6735`) in a single round**. Paired against `ladder_1_7b_x32`, it gained **`+4.10` pts** (`847 / 683`, `z = 3.116`, `advance_to_test: true`; besides columns `+3.00`, `z = 2.296`). Drift stayed at **`TV = 0.0456`** (`1.5×` below the `0.068` per-round cap, **`9.2×` tighter** than Pinsker `sqrt(0.3528/2) = 0.4200`). Both seeds passed the 5-point retention gate (`code_pytest` `0.0` and `+15.0` `6/0`), though **`gsm8k` dipped consistently by `−3.2` and `−3.0` pts** (`z = −1.73` / `−1.58`), marking the practical drift ceiling to monitor before compounding `blaze` further.
+- **`Qwen3-0.6B` `exp-r4_rescue` (`PR-055`) is a clean negative result — reject `rescue`:** Paired against plain `exp-r4_hot`, `r4_rescue` scored **`−0.525` pts** (`167 / 188`, `z = −1.039`, `advance_to_test: false`; besides columns `0.0`) while driving **`tv_vs_parent = 0.0719`** — **breaching the `0.068` per-round TV cap** (3.4× more drift than `r4_hot`'s `0.0209`, and `anchor_kl = 0.1975` vs `0.0389`). The `s0` adapter also lost `6` of `40` `code_pytest` problems (`−12.5` pts, `z = −1.98`). Plain on-policy RFT (`r4_hot`) stays the default.
+- **`Qwen3-0.6B` greedy Round 4 matches 3-round 8-vote:** `r4_hot` s1 reached **`0.5975`** (closing **~69% of the 13× gap to `Qwen3-8B`**) at **`tv_vs_base = 0.0741`** (slightly *lower* than Round 3's `0.0743`), matching `compound_hot` s0 R3 + 8-vote (`0.5970`) in a single greedy pass.
+- **Final exam untouched:** The 2,330 sealed upstream rows remain unread and ready for one end-to-end read of the launch candidate (`1.7B blaze` or compounded `1.7B`).

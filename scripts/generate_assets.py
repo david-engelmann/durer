@@ -187,6 +187,7 @@ def load_scale_highlights() -> dict[str, float]:
     """Verified 2026-12-21 campaign-scale dev accuracies (n=2,000)."""
     vote8 = json.loads((SCALE_DIR / "eval_compound_hot_vote8.json").read_text())
     l17 = json.loads((SCALE_DIR / "ladder_1_7b_hot.json").read_text())
+    blaze = json.loads((SCALE_DIR / "ladder_1_7b_blaze.json").read_text())
     r4 = json.loads((SCALE_DIR / "r4_hot.json").read_text())
     return {
         "0.6b_r3_vote8": float(vote8["accuracy"]),
@@ -194,6 +195,8 @@ def load_scale_highlights() -> dict[str, float]:
         "0.6b_r4_hot_s1": float(r4["seeds"]["seed_1"]["cand_dev_acc"]),
         "1.7b_hot_s0": float(l17["seeds"]["seed_0"]["cand_dev_acc"]),
         "1.7b_hot_s1": float(l17["seeds"]["seed_1"]["cand_dev_acc"]),
+        "1.7b_blaze_s0": float(blaze["seeds"]["seed_0"]["cand_dev_acc"]),
+        "1.7b_blaze_s1": float(blaze["seeds"]["seed_1"]["cand_dev_acc"]),
     }
 
 
@@ -383,12 +386,14 @@ def fig_compounding(
     svg = Svg(1040, 650, t)
     finals = {s: [r for r in rounds if r.seed == s and r.promoted][-1] for s in (0, 1)}
     peak_06 = scale["0.6b_r4_hot_s1"] if scale else finals[0].cand_dev
+    peak_17 = scale["1.7b_blaze_s0"] if scale else refs["Qwen3-1.7B"]
     top = header(
         svg,
-        f"Gated RL took Qwen3-0.6B from {pct(base)} to {pct(peak_06)} and Qwen3-1.7B to 64.1%",
+        f"Gated RL took Qwen3-0.6B to {pct(peak_06)} and Qwen3-1.7B to {pct(peak_17)} "
+        "(vs 67.4% 8B)",
         [
             "Accuracy on the same 2,000 held-out text2sql dev rows. Rounds 1-3 won fresh",
-            "1,750-row test slices; Round 4 and Qwen3-1.7B hot are from campaign-scale (dev).",
+            "1,750-row test slices; Round 4 and Qwen3-1.7B hot/blaze are from campaign-scale.",
         ],
     )
 
@@ -401,8 +406,8 @@ def fig_compounding(
         lx += 132
     if scale:
         svg.line(lx, ly - 5, lx + 24, ly - 5, t.green, width=2.5, cap="round")
-        svg.text(lx + 32, ly, "1.7B hot (1 round)", size=14.5)
-        lx += 186
+        svg.text(lx + 32, ly, "1.7B hot -> blaze (1 round)", size=14.5)
+        lx += 238
     svg.line(lx, ly - 5, lx + 24, ly - 5, t.ink2, width=1.5, dash="6 4")
     svg.text(lx + 32, ly, "Untrained larger Qwen3 baselines", size=14.5)
 
@@ -447,17 +452,31 @@ def fig_compounding(
     svg.dot(xs[0], ys(base), 5, t.ink2)
     svg.text(xs[0] - 12, ys(base) + 5, pct(base), size=14.5, weight=600, anchor="end")
 
-    # Optional Qwen3-1.7B hot single-round lift (Base -> Round 1)
+    # Optional Qwen3-1.7B hot and blaze single-round lifts (Base -> hot -> blaze)
     if scale:
         b17 = refs["Qwen3-1.7B"]
-        c17 = scale["1.7b_hot_s0"]
-        svg.polyline([(xs[0], ys(b17)), (xs[1], ys(c17))], t.green, width=2.75)
+        c17_hot = scale["1.7b_hot_s0"]
+        c17_blaze = scale["1.7b_blaze_s0"]
+        svg.polyline(
+            [(xs[0], ys(b17)), (xs[1], ys(c17_hot)), (xs[2], ys(c17_blaze))], t.green, width=2.75
+        )
         svg.dot(xs[0], ys(b17), 5, t.green)
-        svg.dot(xs[1], ys(c17), 5.5, t.green)
+        svg.dot(xs[1], ys(c17_hot), 5, t.green)
+        svg.dot(xs[2], ys(c17_blaze), 5.5, t.green)
         svg.text(
-            xs[1] + 10,
-            ys(c17) - 9,
-            f"1.7B hot {pct(c17)} (+{(c17 - b17) * 100:.1f})",
+            xs[1],
+            ys(c17_hot) + 20,
+            f"hot {pct(c17_hot)}",
+            size=12.5,
+            weight=600,
+            color=t.green,
+            anchor="middle",
+            halo=True,
+        )
+        svg.text(
+            xs[2] + 10,
+            ys(c17_blaze) + 18,
+            f"1.7B blaze {pct(c17_blaze)} (+{(c17_blaze - b17) * 100:.1f})",
             size=13.5,
             weight=650,
             color=t.green,
@@ -1187,8 +1206,8 @@ def build_shots(chrome: str) -> None:
         "david-engelmann.github.io/durer/compounding_demo.html",
         ASSETS_DIR / "money-shot-dashboard.png",
         win_w=1340,
-        win_h=1185,
-        iframe_h=1200,
+        win_h=1230,
+        iframe_h=1260,
         scroll_y=0,
         chrome=chrome,
     )

@@ -282,7 +282,7 @@ tr:hover td { background: rgba(56,189,248,0.06); }
       <div class="card-head">
         <div>
           <h2>Measured TV vs. Pinsker KL Upper Bound</h2>
-          <div class="card-sub">512 fixed anchor prompts. Measured TV runs 6.3&times; to 8.7&times; below &radic;(KL / 2), unlocking real training gains.</div>
+          <div class="card-sub">512 fixed anchor prompts. Measured TV runs 6.5&times; to 9.2&times; below &radic;(KL / 2), unlocking real training gains.</div>
         </div>
       </div>
       <div class="svg-wrap" id="pinskerChart"></div>
@@ -346,11 +346,11 @@ var CAMPAIGN_DATA = {
     "docs/fleet/artifacts/campaign_2026-12-21_scale"
   ],
   kpis: [
+    { cls: "k-green", label: "1.7B Blaze (1 Round)", val: "66.4%", sub: "+5.60 pts s0 · 85% of 8B gap" },
     { cls: "k-amber", label: "0.6B Peak Dev (R4 Greedy)", val: "59.8%", sub: "+16.6 pts vs 43.2% · 69% of 8B gap" },
     { cls: "k-blue", label: "0.6B 3-Round + 8-Vote", val: "59.7%", sub: "+16.5 pts · 279.8 tok/row" },
-    { cls: "k-green", label: "1.7B Hot Single Round", val: "64.1%", sub: "+3.30 pts (s0) · TV 0.0195" },
-    { cls: "k-cyan", label: "R4 Anchor TV Drift", val: "0.074", sub: "36% of Lean 0.205 cap" },
-    { cls: "k-violet", label: "Pinsker Looseness", val: "8.8x", sub: "1.7B TV 0.0195 vs 0.171" },
+    { cls: "k-cyan", label: "1.7B Blaze TV Drift", val: "0.046", sub: "67% of 0.068 round cap" },
+    { cls: "k-violet", label: "Pinsker Looseness", val: "9.2x", sub: "1.7B blaze TV 0.0456 vs 0.420" },
     { cls: "k-green", label: "Lean 4.36 Kernels", val: "4 / 4", sub: "lean4 · l4l · con-ron · nanoda" }
   ],
   refs: {
@@ -369,18 +369,19 @@ var CAMPAIGN_DATA = {
     s1: [
       { label: "Base", x: 0, acc: 0.4320, delta: 0.0, tv: 0.0, note: "Untrained Qwen3-0.6B" },
       { label: "R1", x: 1, acc: 0.5485, delta: 11.65, tv: 0.0530, note: "Test +10.40 (257/75, z=10.28)" },
-      { label: "R3 (from R1)", x: 3, acc: 0.5765, delta: 14.45, tv: 0.0601, note: "R2 vetoed by old false alarm; R3 +4.29" },
-      { label: "R4 Rescue s0", x: 4, acc: 0.5960, delta: 16.40, tv: null, note: "+0.50 over r4_hot s0 (s1 running)" }
+      { label: "R3 (from R1)", x: 3, acc: 0.5765, delta: 14.45, tv: 0.0601, note: "R2 vetoed by old false alarm; R3 +4.29" }
     ],
     m1_7b: [
       { label: "Base 1.7B", x: 0, acc: 0.6075, delta: 0.0, tv: 0.0, note: "Untrained Qwen3-1.7B" },
       { label: "x32 (s0)", x: 1, acc: 0.6240, delta: 1.65, tv: null, note: "KL 0.0045 (13x less drift than 0.6B)" },
-      { label: "hot (s1)", x: 2, acc: 0.6380, delta: 3.05, tv: 0.0195, note: "Dev 412/351 (z=2.21) · TV 0.0195" },
-      { label: "hot (s0)", x: 3, acc: 0.6405, delta: 3.30, tv: null, note: "Dev 415/349 (z=2.39) · Retention PASS" }
+      { label: "hot (s0)", x: 2, acc: 0.6405, delta: 3.30, tv: null, note: "Dev 415/349 (z=2.39) · Retention PASS" },
+      { label: "blaze (s1)", x: 3, acc: 0.6515, delta: 4.40, tv: 0.0456, note: "Dev 433/345 (z=3.16) · TV 0.0456" },
+      { label: "blaze (s0)", x: 4, acc: 0.6635, delta: 5.60, tv: null, note: "Dev 439/327 (z=4.06) · 85% of 8B gap" }
     ]
   },
   pinsker: [
     { label: "1.7B hot (s1)", tv: 0.0195, kl: 0.0582 },
+    { label: "1.7B blaze (s1)", tv: 0.0456, kl: 0.3528 },
     { label: "0.6B drift_x32 (s0)", tv: 0.0227, kl: 0.0700 },
     { label: "0.6B drift_x32 (s1)", tv: 0.0285, kl: 0.0820 },
     { label: "0.6B drift_x64 (s1)", tv: 0.0349, kl: 0.1370 },
@@ -404,7 +405,8 @@ var CAMPAIGN_DATA = {
     { model: "Qwen3-0.6B", run: "compound_hot s0 R3 + 8-vote", split: "dev (2000)", acc: 59.70, delta: 16.50, z: null, tv: 0.0743, kl: 0.4717, status: "eval pass" },
     { model: "Qwen3-0.6B", run: "r4_hot s0 (from s0 R3)", split: "dev (2000)", acc: 59.10, delta: 1.15, z: 0.83, tv: null, kl: null, status: "retention pass" },
     { model: "Qwen3-0.6B", run: "r4_hot s1 (from s0 R3)", split: "dev (2000)", acc: 59.75, delta: 1.80, z: 1.32, tv: 0.0741, kl: 0.4980, status: "retention pass" },
-    { model: "Qwen3-0.6B", run: "r4_rescue s0 (s1 running)", split: "dev (2000)", acc: 59.60, delta: 1.65, z: null, tv: null, kl: null, status: "dev only" },
+    { model: "Qwen3-0.6B", run: "r4_rescue s0 (PR-055)", split: "dev (2000)", acc: 59.60, delta: 1.65, z: 1.19, tv: null, kl: null, status: "rejected (code -12.5)" },
+    { model: "Qwen3-0.6B", run: "r4_rescue s1 (PR-055)", split: "dev (2000)", acc: 58.20, delta: 0.25, z: 0.18, tv: 0.0949, kl: 0.3363, status: "tv cap veto (0.072)" },
     { model: "Qwen3-0.6B", run: "compound_hot s1 R1", split: "test (1750)", acc: 52.80, delta: 10.40, z: 10.28, tv: 0.0530, kl: 0.2770, status: "promoted" },
     { model: "Qwen3-0.6B", run: "compound_hot s1 R2", split: "test (1750)", acc: 59.20, delta: 3.77, z: 4.98, tv: 0.0581, kl: 0.3383, status: "vetoed (old test)" },
     { model: "Qwen3-0.6B", run: "compound_hot s1 R3 (from R1)", split: "test (1750)", acc: 57.03, delta: 4.29, z: 5.79, tv: 0.0601, kl: 0.3324, status: "promoted" },
@@ -413,6 +415,8 @@ var CAMPAIGN_DATA = {
     { model: "Qwen3-1.7B", run: "ladder_1_7b_x32 s0", split: "dev (2000)", acc: 62.40, delta: 1.65, z: null, tv: null, kl: 0.0045, status: "dev only" },
     { model: "Qwen3-1.7B", run: "ladder_1_7b_hot s0", split: "dev (2000)", acc: 64.05, delta: 3.30, z: 2.39, tv: null, kl: null, status: "retention pass" },
     { model: "Qwen3-1.7B", run: "ladder_1_7b_hot s1", split: "dev (2000)", acc: 63.80, delta: 3.05, z: 2.21, tv: 0.0195, kl: 0.0582, status: "retention pass" },
+    { model: "Qwen3-1.7B", run: "ladder_1_7b_blaze s0 (4x LR)", split: "dev (2000)", acc: 66.35, delta: 5.60, z: 4.06, tv: null, kl: null, status: "retention pass" },
+    { model: "Qwen3-1.7B", run: "ladder_1_7b_blaze s1 (4x LR)", split: "dev (2000)", acc: 65.15, delta: 4.40, z: 3.16, tv: 0.0456, kl: 0.3528, status: "retention pass" },
     { model: "Qwen3-8B", run: "base reference (13x size)", split: "dev (2000)", acc: 67.35, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "reference" }
   ]
 };
@@ -548,8 +552,8 @@ var CAMPAIGN_DATA = {
       var last = g.pts[g.pts.length - 1];
       var lblTxt = (Math.floor(last.acc * 1000 + 0.5 + 1e-9) / 10).toFixed(1) + "%";
       var lx = pad.l + pw + 8;
-      var ly = g.name === "1.7B Ladder" ? sy(last.acc) + 2 : (g.name === "0.6B Seed 0" ? sy(last.acc) + 12 : sy(last.acc) + 26);
-      var tag = g.name === "0.6B Seed 0" ? "0.6B R4 hot " : (g.name === "0.6B Seed 1" ? "0.6B R4 resc " : "1.7B hot ");
+      var tag = g.name === "0.6B Seed 0" ? "0.6B R4 hot " : (g.name === "0.6B Seed 1" ? "0.6B s1 R3 " : "1.7B blaze ");
+      var ly = g.name === "1.7B Ladder" ? sy(last.acc) + 8 : (g.name === "0.6B Seed 0" ? sy(last.acc) + 12 : sy(last.acc) + 18);
       svg.appendChild(el("text", {
         x: lx, y: ly, fill: g.color, "font-size": 10.6, "font-weight": 700,
         "font-family": "ui-monospace, Menlo, monospace"
@@ -670,7 +674,7 @@ var CAMPAIGN_DATA = {
 
   function statusClass(s) {
     if (s.indexOf("promoted") >= 0 || s.indexOf("pass") >= 0) return "b-pass";
-    if (s.indexOf("veto") >= 0) return "b-veto";
+    if (s.indexOf("veto") >= 0 || s.indexOf("reject") >= 0) return "b-veto";
     if (s.indexOf("dev only") >= 0) return "b-warn";
     return "b-ref";
   }

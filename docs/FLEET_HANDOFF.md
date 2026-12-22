@@ -1,10 +1,10 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-21T15:40:00Z"
+updated_utc: "2026-12-22T00:55:00Z"
 repo: "https://github.com/david-engelmann/durer"
 default_branch: main
 git_object_format: sha256
-current_phase: "Road to Launch (re-baselined 2026-12-20): PR-001..PR-041 on main; compounding shown on Qwen3-0.6B (PR-047); PR-003 and the open items of PR-043..PR-080 in docs/ROADMAP.md"
+current_phase: "Road to Launch (updated 2026-12-22): PR-001..PR-041 on main; campaign-scale COMPLETE (1.7B blaze 0.6635 dev, 0.6B R4 hot 0.5975 dev, r4_rescue rejected); GitHub Pages live at https://david-engelmann.github.io/durer/; PR-003 and PR-043/044/048/049 remain"
 completed_prs:
   - PR-001
   - PR-002
@@ -52,6 +52,7 @@ completed_prs:
   - PR-050
   - PR-051
   - PR-053
+  - PR-055
   - PR-077
   - PR-078
   - PR-078b

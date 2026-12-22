@@ -1,0 +1,88 @@
+{
+  "run_id": "exp_r4_rescue",
+  "model": "Qwen/Qwen3-0.6B",
+  "task": "text2sql_heldout",
+  "parent_adapter": "pr077_compound_hot_qwen3_0_6b_text2sql_lora_r8/seed_0/round_03/train/step_0060",
+  "comparison_vs_r4_hot": {
+    "seeds": ["seed_0", "seed_1"],
+    "control": {
+      "gain_over_base_pts": 1.475,
+      "anchor_kl": 0.038949795,
+      "gain_pts_per_millinat": 0.038,
+      "train_wall_min": 45.3
+    },
+    "arm": {
+      "gain_over_base_pts": 0.95,
+      "anchor_kl": 0.197465725,
+      "gain_pts_per_millinat": 0.005,
+      "train_wall_min": 37.8
+    },
+    "paired": {
+      "n_rows": 2000,
+      "n_pairs": 4000,
+      "wins": 167,
+      "losses": 188,
+      "delta_pts": -0.525,
+      "se_pts": 0.505,
+      "z": -1.039
+    },
+    "paired_besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 4000,
+      "wins": 177,
+      "losses": 177,
+      "delta_pts": 0.0,
+      "se_pts": 0.509,
+      "z": 0.0
+    },
+    "advance_to_test": false
+  },
+  "seeds": {
+    "seed_0": {
+      "base_dev_acc": 0.5795,
+      "cand_dev_acc": 0.596,
+      "wall_s": 2538.96,
+      "vs_start": {
+        "n_rows": 2000,
+        "wins": 404,
+        "losses": 371,
+        "delta_pts": 1.65,
+        "se_pts": 1.391,
+        "z": 1.186,
+        "besides_columns": { "wins": 408, "losses": 356, "delta_pts": 2.6, "z": 1.883 }
+      },
+      "retention": {
+        "code_pytest": { "n_rows": 40, "wins": 1, "losses": 6, "delta_pts": -12.5, "z": -1.98 },
+        "gsm8k": { "n_rows": 500, "wins": 50, "losses": 40, "delta_pts": 2.0, "z": 1.055 }
+      }
+    },
+    "seed_1": {
+      "base_dev_acc": 0.5795,
+      "cand_dev_acc": 0.582,
+      "wall_s": 2564.94,
+      "vs_start": {
+        "n_rows": 2000,
+        "wins": 390,
+        "losses": 385,
+        "delta_pts": 0.25,
+        "se_pts": 1.392,
+        "z": 0.18,
+        "besides_columns": { "wins": 390, "losses": 378, "delta_pts": 0.6, "z": 0.433 }
+      },
+      "retention": {
+        "code_pytest": { "n_rows": 40, "wins": 5, "losses": 5, "delta_pts": 0.0, "z": 0.0 },
+        "gsm8k": { "n_rows": 500, "wins": 55, "losses": 45, "delta_pts": 2.0, "z": 1.001 }
+      },
+      "drift": {
+        "kl_vs_base": 0.33630136318057147,
+        "tv_vs_base": 0.0949064350687799,
+        "kl_vs_parent": 0.15290464178851132,
+        "tv_vs_parent": 0.0718653779930721,
+        "anchor_kl_ucb95": 0.15942135030998952,
+        "n_anchors": 512,
+        "max_logit_shift_vs_base": 17.6875,
+        "max_logit_shift_vs_parent": 22.375
+      }
+    }
+  }
+}

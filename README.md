@@ -31,14 +31,14 @@
 ## Interactive Compounding &amp; Scale Dashboard
 
 <a href="https://david-engelmann.github.io/durer/compounding_demo.html">
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/money-shot-dashboard.png" alt="Durer Compounding and Scale Dashboard showing Qwen3-0.6B reaching 59.8% greedy and 59.7% 8-vote, Qwen3-1.7B reaching 64.1% at TV 0.0195 (8.8x below Pinsker), and 971 wins vs 367 losses (z=16.5) across six fresh 1,750-row test slices" width="100%"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/money-shot-dashboard.png" alt="Durer Compounding and Scale Dashboard showing Qwen3-1.7B reaching 66.4% in one blaze round (TV 0.0456, 9.2x below Pinsker), Qwen3-0.6B reaching 59.8% greedy and 59.7% 8-vote, and 971 wins vs 367 losses (z=16.5) across six fresh 1,750-row test slices" width="100%"/>
 </a>
 
 <p align="center"><em>Click to open the live zero-CDN dashboard: hover trajectories, compare measured TV vs. Pinsker bounds, sort every run, and export canonical JSON.</em></p>
 
-- **`Qwen3-0.6B` compounds 4 rounds without collapse:** `43.2% -> 58.0%` over three promoted test-gated rounds (**`+16.1` / `+14.7` pts**, `971` wins / `367` losses, pooled **`z = 16.5`**), **`59.7%`** with 8-way execution voting, and **`59.8%`** greedy at Round 4 (`r4_hot` s1) &mdash; closing **~69% of the gap to untrained `Qwen3-8B` (`67.4%`)**, a model 13&times; larger.
-- **`Qwen3-1.7B` scales cleanly past its &times;32 stall:** `60.8% -> 64.1%` (`s0`, `+3.30` pts, `z = 2.39`) and `63.8%` (`s1`, `+3.05` pts, `z = 2.21`) in a single `hot` round, passing retention on both seeds at **`TV = 0.0195`**.
-- **Measured TV unlocks real training:** Across every scale, mean anchor TV runs **6.3&times; to 8.8&times; below** the Pinsker KL bound `sqrt(KL / 2)`, peaking at `0.074` &mdash; just **36%** of the Lean-checked `0.205` three-round cap.
+- **`Qwen3-1.7B` hits `66.4%` in one round (`blaze`):** `60.8% -> 66.4%` (`s0`, **`+5.60` pts, `z = 4.06`**) and `65.2%` (`s1`, **`+4.40` pts, `z = 3.16`**) at `TV = 0.0456` (**`9.2x` tighter** than Pinsker `0.420`) &mdash; closing **~85% of the gap to untrained `Qwen3-8B` (`67.4%`)** in a single `4x`-LR round (both seeds pass the 5-pt retention gate; `gsm8k` dipped `~3.1` pts, flagged to watch before compounding).
+- **`Qwen3-0.6B` compounds 4 rounds without collapse:** `43.2% -> 58.0%` over three promoted test-gated rounds (**`+16.1` / `+14.7` pts**, `971` wins / `367` losses, pooled **`z = 16.5`**), **`59.7%`** with 8-way execution voting, and **`59.8%`** greedy at Round 4 (`r4_hot` s1) &mdash; closing **~69% of the 13&times; gap to `Qwen3-8B`**.
+- **Measured TV gates caught `rescue` (`PR-055`) cleanly:** `r4_rescue` scored `-0.53` pts vs plain `r4_hot` (`z = -1.04`) while breaching the `0.068` round TV cap (`0.0719`) and losing `6/40` code problems on `s0` &mdash; rejected cleanly.
 - **4-kernel formal verification in CI:** Every push replays `DurerVerify.Challenge` and `DurerVerify.MultiRoundEnvelope` through `lean4_official`, `lean4lean`, `con-ron`, and `nanoda_bin` under the 3-axiom cap (`propext`, `Quot.sound`, `Classical.choice`).
 
 ---
@@ -62,17 +62,18 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/compounding-dev-accuracy-dark.png"/>
-  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/compounding-dev-accuracy-light.png" alt="Dev accuracy of Qwen3-0.6B from 43.2% to 59.8% across four rounds and Qwen3-1.7B from 60.8% to 64.1% in one hot round, against untrained Qwen3-8B at 67.4%" width="100%"/>
+  <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/compounding-dev-accuracy-light.png" alt="Dev accuracy of Qwen3-0.6B from 43.2% to 59.8% across four rounds and Qwen3-1.7B from 60.8% to 66.4% in one blaze round, against untrained Qwen3-8B at 67.4%" width="100%"/>
 </picture>
 
 | Model | Run / Schedule | Split | Base &rarr; Cand | &Delta; (pts) | Paired `z` | TV vs Base (`&le; 0.205`) | Outcome |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
+| **`Qwen3-1.7B`** | **`ladder_1_7b_blaze` s0 / s1 (4&times; LR)** | 2,000 dev | **`60.75% &rarr; 66.35%` / `65.15%`** | **`+5.60` / `+4.40`** | **`4.06` / `3.16`** | **`0.0456`** (s1, 9.2&times; &lt; Pinsker) | **retention pass** (`gsm8k -3.1` avg) |
+| `Qwen3-1.7B` | `ladder_1_7b_hot` s0 / s1 | 2,000 dev | `60.75% &rarr; 64.05%` / `63.80%` | **`+3.30` / `+3.05`** | `2.39` / `2.21` | **`0.0195`** (s1) | **retention pass** (both seeds) |
 | `Qwen3-0.6B` | `compound_hot` s0 (3 rounds) | 3 &times; 1,750 test | `43.2% &rarr; 58.0%` (dev) | **`+16.1`** sum | `10.9` / `4.8` / `2.4` | `0.074` | **3/3 promoted** |
 | `Qwen3-0.6B` | `compound_hot` s1 (R1 + R3) | 2 &times; 1,750 test | `43.2% &rarr; 57.7%` (dev) | **`+14.7`** sum | `10.3` / `5.8` | `0.060` | **2 promoted** (R2 false alarm fixed) |
 | `Qwen3-0.6B` | `compound_hot` s0 R3 + **8-vote** | 2,000 dev | `57.95% &rarr; 59.70%` | **`+16.50`** vs base | &mdash; | `0.074` | **0.0 truncated**, `279.8` tok/row |
 | `Qwen3-0.6B` | `r4_hot` s1 (from s0 R3) | 2,000 dev | `57.95% &rarr; 59.75%` | **`+1.80`** (`+16.55` base) | `1.32` | **`0.074`** (`0.021` parent) | **retention pass** |
-| `Qwen3-0.6B` | `r4_rescue` s0 *(s1 running)* | 2,000 dev | `57.95% &rarr; 59.60%` | **`+1.65`** (`+16.40` base) | &mdash; | pending | `+0.50` over `r4_hot` s0 |
-| `Qwen3-1.7B` | `ladder_1_7b_hot` s0 / s1 | 2,000 dev | `60.75% &rarr; 64.05%` / `63.80%` | **`+3.30` / `+3.05`** | `2.39` / `2.21` | **`0.0195`** (s1) | **retention pass (both seeds)** |
+| `Qwen3-0.6B` | `r4_rescue` s0 / s1 (`PR-055`) | 2,000 dev | `57.95% &rarr; 59.60%` / `58.20%` | `+1.65` / `+0.25` | `1.19` / `0.18` | `0.095` (**`0.072` parent**) | **rejected** (`-0.53` vs `r4_hot`, cap veto) |
 | `Qwen3-8B` | Untrained reference (13&times; size) | 2,000 dev | `67.35%` | &mdash; | &mdash; | &mdash; | reference ceiling |
 
 <picture>

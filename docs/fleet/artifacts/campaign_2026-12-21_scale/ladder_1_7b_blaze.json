@@ -1,0 +1,84 @@
+{
+  "run_id": "exp_ladder_1_7b_blaze",
+  "model": "Qwen/Qwen3-1.7B",
+  "task": "text2sql_heldout",
+  "comparison": {
+    "seeds": ["seed_0", "seed_1"],
+    "control": {
+      "gain_over_base_pts": 0.9,
+      "anchor_kl": 0.005083495,
+      "gain_pts_per_millinat": 0.177,
+      "train_wall_min": 27.6
+    },
+    "arm": {
+      "gain_over_base_pts": 5.0,
+      "anchor_kl": 0.29932048499999997,
+      "gain_pts_per_millinat": 0.017,
+      "train_wall_min": 55.6
+    },
+    "paired": {
+      "n_rows": 2000,
+      "n_pairs": 4000,
+      "wins": 847,
+      "losses": 683,
+      "delta_pts": 4.1,
+      "se_pts": 1.316,
+      "z": 3.116
+    },
+    "paired_besides_columns": {
+      "n_rows": 2000,
+      "n_pairs": 4000,
+      "wins": 812,
+      "losses": 692,
+      "delta_pts": 3.0,
+      "se_pts": 1.306,
+      "z": 2.296
+    },
+    "advance_to_test": true
+  },
+  "seeds": {
+    "seed_0": {
+      "base_dev_acc": 0.6075,
+      "cand_dev_acc": 0.6635,
+      "wall_s": 3914.95,
+      "vs_start": {
+        "n_rows": 2000,
+        "wins": 439,
+        "losses": 327,
+        "delta_pts": 5.6,
+        "se_pts": 1.378,
+        "z": 4.063,
+        "besides_columns": { "wins": 417, "losses": 341, "delta_pts": 3.8, "z": 2.766 }
+      },
+      "retention": {
+        "code_pytest": { "n_rows": 40, "wins": 0, "losses": 0, "delta_pts": 0.0, "z": 0.0 },
+        "gsm8k": { "n_rows": 500, "wins": 35, "losses": 51, "delta_pts": -3.2, "z": -1.73 }
+      }
+    },
+    "seed_1": {
+      "base_dev_acc": 0.6075,
+      "cand_dev_acc": 0.6515,
+      "wall_s": 3626.31,
+      "vs_start": {
+        "n_rows": 2000,
+        "wins": 433,
+        "losses": 345,
+        "delta_pts": 4.4,
+        "se_pts": 1.391,
+        "z": 3.163,
+        "besides_columns": { "wins": 410, "losses": 348, "delta_pts": 3.1, "z": 2.255 }
+      },
+      "retention": {
+        "code_pytest": { "n_rows": 40, "wins": 6, "losses": 0, "delta_pts": 15.0, "z": 2.657 },
+        "gsm8k": { "n_rows": 500, "wins": 38, "losses": 53, "delta_pts": -3.0, "z": -1.576 }
+      },
+      "drift": {
+        "kl_vs_base": 0.3528322163995594,
+        "tv_vs_base": 0.04557692740370291,
+        "anchor_kl_ucb95": 0.37849871087797987,
+        "n_anchors": 512,
+        "max_logit_shift": 33.75
+      }
+    }
+  }
+}
