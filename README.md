@@ -65,15 +65,15 @@
   <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/compounding-dev-accuracy-light.png" alt="Dev accuracy of Qwen3-0.6B from 43.2% to 59.8% across four rounds and Qwen3-1.7B from 60.8% to 66.4% in one blaze round, against untrained Qwen3-8B at 67.4%" width="100%"/>
 </picture>
 
-| Model | Run / Schedule | Split | Base &rarr; Cand | &Delta; (pts) | Paired `z` | TV vs Base (`&le; 0.205`) | Outcome |
+| Model | Run / Schedule | Split | Base → Cand | Δ (pts) | Paired `z` | TV vs Base (`≤ 0.205`) | Outcome |
 | :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| **`Qwen3-1.7B`** | **`ladder_1_7b_blaze` s0 / s1 (4&times; LR)** | 2,000 dev | **`60.75% &rarr; 66.35%` / `65.15%`** | **`+5.60` / `+4.40`** | **`4.06` / `3.16`** | **`0.0456`** (s1, 9.2&times; &lt; Pinsker) | **retention pass** (`gsm8k -3.1` avg) |
-| `Qwen3-1.7B` | `ladder_1_7b_hot` s0 / s1 | 2,000 dev | `60.75% &rarr; 64.05%` / `63.80%` | **`+3.30` / `+3.05`** | `2.39` / `2.21` | **`0.0195`** (s1) | **retention pass** (both seeds) |
-| `Qwen3-0.6B` | `compound_hot` s0 (3 rounds) | 3 &times; 1,750 test | `43.2% &rarr; 58.0%` (dev) | **`+16.1`** sum | `10.9` / `4.8` / `2.4` | `0.074` | **3/3 promoted** |
-| `Qwen3-0.6B` | `compound_hot` s1 (R1 + R3) | 2 &times; 1,750 test | `43.2% &rarr; 57.7%` (dev) | **`+14.7`** sum | `10.3` / `5.8` | `0.060` | **2 promoted** (R2 false alarm fixed) |
-| `Qwen3-0.6B` | `compound_hot` s0 R3 + **8-vote** | 2,000 dev | `57.95% &rarr; 59.70%` | **`+16.50`** vs base | &mdash; | `0.074` | **0.0 truncated**, `279.8` tok/row |
-| `Qwen3-0.6B` | `r4_hot` s1 (from s0 R3) | 2,000 dev | `57.95% &rarr; 59.75%` | **`+1.80`** (`+16.55` base) | `1.32` | **`0.074`** (`0.021` parent) | **retention pass** |
-| `Qwen3-0.6B` | `r4_rescue` s0 / s1 (`PR-055`) | 2,000 dev | `57.95% &rarr; 59.60%` / `58.20%` | `+1.65` / `+0.25` | `1.19` / `0.18` | `0.095` (**`0.072` parent**) | **rejected** (`-0.53` vs `r4_hot`, cap veto) |
+| **`Qwen3-1.7B`** | **`ladder_1_7b_blaze` s0 / s1 (4× LR)** | 2,000 dev | **`60.75% → 66.35%` / `65.15%`** | **`+5.60` / `+4.40`** | **`4.06` / `3.16`** | **`0.0456`** (s1, 9.2× < Pinsker) | **retention pass** (`gsm8k -3.1` avg) |
+| `Qwen3-1.7B` | `ladder_1_7b_hot` s0 / s1 | 2,000 dev | `60.75% → 64.05%` / `63.80%` | **`+3.30` / `+3.05`** | `2.39` / `2.21` | **`0.0195`** (s1) | **retention pass** (both seeds) |
+| `Qwen3-0.6B` | `compound_hot` s0 (3 rounds) | 3 × 1,750 test | `43.2% → 58.0%` (dev) | **`+16.1`** sum | `10.9` / `4.8` / `2.4` | `0.074` | **3/3 promoted** |
+| `Qwen3-0.6B` | `compound_hot` s1 (R1 + R3) | 2 × 1,750 test | `43.2% → 57.7%` (dev) | **`+14.7`** sum | `10.3` / `5.8` | `0.060` | **2 promoted** (R2 false alarm fixed) |
+| `Qwen3-0.6B` | `compound_hot` s0 R3 + **8-vote** | 2,000 dev | `57.95% → 59.70%` | **`+16.50`** vs base | — | `0.074` | **0.0 truncated**, `279.8` tok/row |
+| `Qwen3-0.6B` | `r4_hot` s1 (from s0 R3) | 2,000 dev | `57.95% → 59.75%` | **`+1.80`** (`+16.55` base) | `1.32` | **`0.074`** (`0.021` parent) | **retention pass** |
+| `Qwen3-0.6B` | `r4_rescue` s0 / s1 (`PR-055`) | 2,000 dev | `57.95% → 59.60%` / `58.20%` | `+1.65` / `+0.25` | `1.19` / `0.18` | `0.095` (**`0.072` parent**) | **rejected** (`-0.53` vs `r4_hot`, cap veto) |
 | `Qwen3-8B` | Untrained reference (13&times; size) | 2,000 dev | `67.35%` | &mdash; | &mdash; | &mdash; | reference ceiling |
 
 <picture>
