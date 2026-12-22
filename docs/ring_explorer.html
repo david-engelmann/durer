@@ -396,14 +396,14 @@ a:hover { text-decoration: underline; }
     r3: {
       title: "Ring 3: Micro-Harness & Policy Rollouts",
       uid: "UID 10030+ · ephemeral · unshared PID/IPC/net",
-      badge: "SANDBOX TESTED",
-      badgeClass: "p-cyan",
+      badge: "LINUX 7.0 CI VERIFIED",
+      badgeClass: "p-green",
       desc: "Executes self-modifiable EVOLVE-BLOCK micro-harness logic (AIDE-85 UCB1 bandit, failure memory, GSME archive) and untrusted model-generated code/SQL inside kernel-confined sandboxes.",
       kvs: [
         { k: "Linux Isolation", v: "bwrap + Landlock ABI >= 4 + seccomp-bpf" },
         { k: "Blocked Syscalls", v: "AF_UNIX, socket, ptrace, bpf, io_uring" },
         { k: "Cluster Option", v: "kata-fc Firecracker microVM (deploy/k8s/)" },
-        { k: "Hardware Status", v: "Unit tested; not yet run on Linux 6.7+ cluster" }
+        { k: "Hardware Status", v: "Live CI: Linux 7.0.0, landlock_abi=8, EACCES" }
       ],
       invariants: [
         "No --best-effort fallback: durer-sandbox exits immediately if Landlock ABI < 4 is unavailable.",

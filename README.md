@@ -199,7 +199,7 @@ pytest -v -rs
 | 15 Lean `4.36.0` modules (`Challenge`, `MultiRoundEnvelope`, `SafeMeasuredTVCommit`, zero `sorry`) | **Checked in CI** (`lean4_official`, `lean4lean`, `con-ron`, `nanoda_bin`) |
 | Per-adapter `Solution.lean` certificates | Certify *measured* metrics &amp; digests under caps (not arbitrary future inputs); 6 archived `v1` certs compile in CI |
 | `durer-commitd` dual-signature Merkle ledger &amp; `durer-edge` MCP/OpenAI proxy | **Tested** (1,000 fault-injected cycles; mock vLLM on Linux) |
-| `durer-sandbox` Landlock / seccomp &amp; `kata-fc` Kubernetes manifests | **Sandbox unit-tested**; not yet run on Linux 6.7+ cluster |
+| `durer-sandbox` Landlock / `seccomp-bpf` confinement (`PR-003`) | **Verified live in CI** on Linux `7.0.0` (`landlock_abi=8`, `EACCES` canary, `seccomp-bpf`, `--best-effort` exit `2`); `kata-fc` cluster pending |
 | `verl` sparse-delta sync, SPIFFE policy, PVG live adversary, DAPO/SFT on GPU | **Interface / CPU / wire format only** |
 | `Qwen3-8B` and larger models | Evaluated (`67.35%` dev); not yet trained |
 

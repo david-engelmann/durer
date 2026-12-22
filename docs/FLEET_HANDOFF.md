@@ -60,7 +60,7 @@ completed_prs:
   - PR-079
   - PR-080
 remaining_ops_prs:
-  - PR-003 (live Linux kernel >=6.7 + GPU vLLM cluster run via scripts/smoke/linux_vllm_smoke.sh; Colab L4 host is kernel 6.6.159+ without vllm)
+  - PR-003 (Part A VERIFIED in CI on Linux 7.0.0-1021-aws: landlock_abi=8, canary=EACCES_OK, seccomp-bpf exec, --best-effort exit 2; Part B live GPU vLLM smoke running in campaign-launch on Colab L4)
 open_roadmap_prs:
   - "PR-043..PR-049 Track L (PR-042, PR-045, PR-046 done; PR-047 met on one seed; PR-048/049 next-wave configs ready; next PR-043 tag v1.0.0 and PR-044 adapters after final-exam read)"
   - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
