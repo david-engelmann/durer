@@ -199,6 +199,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--pubkey", default=None, help="Ring-0 public key; also verifies the finished package"
     )
 
+    pub_parser = sub.add_parser(
+        "publish-adapter",
+        help="Validate BLAKE3/Ed25519 receipt and upload a signed adapter package to HF Hub",
+    )
+    pub_parser.add_argument("--package-dir", type=Path, required=True)
+    pub_parser.add_argument("--repo-id", required=True, help="Target HF model repo (user/name)")
+    pub_parser.add_argument("--pubkey", default=None)
+    pub_parser.add_argument("--private", action="store_true")
+    pub_parser.add_argument("--dry-run", action="store_true")
+
     init_task_parser = sub.add_parser(
         "init-task",
         help="Scaffold a starter JSONL dataset and loop YAML configuration for a custom task",
@@ -547,6 +557,19 @@ def main(argv: list[str] | None = None) -> int:
             license_id=args.license,
         )
         print(json.dumps(rec, indent=2))
+        return 0
+
+    if args.command == "publish-adapter":
+        from durer.train.hf_publish import publish_adapter_package
+
+        result = publish_adapter_package(
+            args.package_dir,
+            repo_id=args.repo_id,
+            pubkey_hex=args.pubkey,
+            private=args.private,
+            dry_run=args.dry_run,
+        )
+        print(json.dumps(result, indent=2))
         return 0
 
     if args.command == "trialproof-sweep":
