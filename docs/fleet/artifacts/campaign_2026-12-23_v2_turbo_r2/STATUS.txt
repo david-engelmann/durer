@@ -1,0 +1,11 @@
+2026-12-23 17:24 === session start: NVIDIA L4
+2026-12-23 17:24 START preflight
+2026-12-23 17:30 PREFLIGHT_OK. The long run is starting; it is safe to leave it alone.
+2026-12-23 17:30 START v2-cispo-1_7b (try 1)
+2026-12-23 18:17 DONE  v2-cispo-1_7b (47 min)
+2026-12-23 18:17 START v2-sdpo-1_7b (try 1)
+2026-12-23 18:48 DONE  v2-sdpo-1_7b (30 min)
+2026-12-23 18:48 START v2-eval-and-cert (try 1)
+2026-12-23 19:18 START v2-eval-and-cert (try 2)
+2026-12-23 19:23 FAIL  v2-eval-and-cert (see campaign-v2-turbo-r2/v2-eval-and-cert.log)
+2026-12-23 19:53 CAMPAIGN_FINISHED: 2 steps done. Results: durer-runs/durer-results.zip

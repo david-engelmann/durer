@@ -310,6 +310,29 @@ def evaluate_task(
         wall_s = time.time() - t0
         n_total = len(examples)
         new_tokens_final = total_tokens - resumed_tokens
+        manifest_sha = manifest["manifest_sha256"] if manifest is not None else None
+        if resume and not pending and summary_path.is_file():
+            try:
+                prev = json.loads(summary_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                prev = None
+            if (
+                isinstance(prev, dict)
+                and prev.get("task") == task.name
+                and prev.get("model") == model_id
+                and prev.get("n") == n_total
+                and prev.get("split") == split
+                and prev.get("limit") == limit
+                and prev.get("seed") == seed
+                and prev.get("manifest_sha256") == manifest_sha
+                and prev.get("vote_n", 1) == vote_n
+                and prev.get("repair_turns", 0) == repair_turns
+            ):
+                print(
+                    f"EVAL_OK task={task.name} accuracy={prev['accuracy']:.4f} "
+                    f"wall_s={prev['wall_s']} (resumed complete)"
+                )
+                return prev
         summary = {
             "task": task.name,
             "model": model_id,
@@ -325,7 +348,7 @@ def evaluate_task(
             "split": split,
             "limit": limit,
             "seed": seed,
-            "manifest_sha256": manifest["manifest_sha256"] if manifest is not None else None,
+            "manifest_sha256": manifest_sha,
             "legacy_exclude_tail": legacy_exclude_tail,
             "vote_n": vote_n,
             "repair_turns": repair_turns,

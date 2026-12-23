@@ -1,0 +1,60 @@
+[eval] 896/2000 acc=0.6395 tok/s=124.0
+[eval] 960/2000 acc=0.6344 tok/s=125.6
+[eval] 1024/2000 acc=0.6309 tok/s=120.2
+[eval] 1088/2000 acc=0.6278 tok/s=121.8
+[eval] 1152/2000 acc=0.6293 tok/s=117.6
+[eval] 1216/2000 acc=0.6258 tok/s=116.8
+[eval] 1280/2000 acc=0.6258 tok/s=114.2
+[eval] 1344/2000 acc=0.6228 tok/s=115.3
+[eval] 1408/2000 acc=0.6236 tok/s=114.8
+[eval] 1472/2000 acc=0.6243 tok/s=116.3
+[eval] 1536/2000 acc=0.6237 tok/s=117.1
+[eval] 1600/2000 acc=0.6269 tok/s=116.1
+[eval] 1664/2000 acc=0.6256 tok/s=116.9
+[eval] 1728/2000 acc=0.6238 tok/s=114.7
+[eval] 1792/2000 acc=0.6233 tok/s=114.6
+[eval] 1856/2000 acc=0.6191 tok/s=115.4
+[eval] 1920/2000 acc=0.6167 tok/s=114.0
+[eval] 1984/2000 acc=0.6139 tok/s=114.3
+[eval] 2000/2000 acc=0.6145 tok/s=114.1
+EVAL_OK task=text2sql_heldout accuracy=0.6145 wall_s=702.588
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 5884.50it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+Traceback (most recent call last):
+  File "<stdin>", line 34, in <module>
+AttributeError: 'Text2SQLTask' object has no attribute 'load_split'
+
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 5480.29it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] resumed 2000/2000 completed rows
+EVAL_OK task=text2sql_heldout accuracy=0.6005 wall_s=0.044
+
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 6974.47it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] resumed 2000/2000 completed rows
+EVAL_OK task=text2sql_heldout accuracy=0.6055 wall_s=0.046
+
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 5425.96it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] resumed 2000/2000 completed rows
+EVAL_OK task=text2sql_heldout accuracy=0.6145 wall_s=0.044
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 5789.97it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+Traceback (most recent call last):
+  File "<stdin>", line 34, in <module>
+AttributeError: 'Text2SQLTask' object has no attribute 'load_split'

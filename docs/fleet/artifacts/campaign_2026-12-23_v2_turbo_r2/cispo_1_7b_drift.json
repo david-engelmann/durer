@@ -1,0 +1,18 @@
+{
+  "kl_vs_base": 0.31028384139150755,
+  "tv_vs_base": 0.04076344417588903,
+  "max_logit_shift_vs_base": 35.5,
+  "n_anchor_tokens": 16072.0,
+  "anchor_kl": 0.31028384139150755,
+  "anchor_kl_ucb95": 0.3355980490933447,
+  "n_anchors": 512.0,
+  "max_logit_shift": 35.5,
+  "kl_upper_from_logit_shift": 630.125,
+  "task": "text2sql_heldout",
+  "model": "Qwen/Qwen3-1.7B",
+  "adapter_type": "lora",
+  "adapter_path": "/content/drive/MyDrive/durer-runs/v2-turbo-r2/cispo_1_7b/train/final",
+  "parent_adapter_path": null,
+  "device": "cuda",
+  "dtype": "torch.bfloat16"
+}

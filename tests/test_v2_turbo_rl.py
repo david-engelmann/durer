@@ -315,3 +315,19 @@ def test_v2_turbo_config_dry_run(tmp_path: Path) -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_campaign_v2_turbo_script_has_valid_eval_cone_split_loader() -> None:
+    script_path = REPO_ROOT / "scripts" / "colab" / "campaign_v2_turbo.sh"
+    text = script_path.read_text(encoding="utf-8")
+    assert "task.load_split(" not in text
+    assert "split_manifest_and_splits" in text
+    assert "select_split_examples" in text
+    proc = subprocess.run(
+        ["bash", "-n", str(script_path)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout

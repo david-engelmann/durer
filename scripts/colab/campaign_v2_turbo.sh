@@ -185,6 +185,7 @@ from durer.tasks import get_task
 from durer.tasks.eval_cone import build_eval_cone
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
 from durer.train.kl import measure_adapter_anchor_kl
+from durer.train.splits import select_split_examples
 
 ad, drift_out, cert_dir, dev_dir = (
     Path(sys.argv[1]),
@@ -193,16 +194,19 @@ ad, drift_out, cert_dir, dev_dir = (
     Path(sys.argv[4]),
 )
 cert_dir.mkdir(parents=True, exist_ok=True)
-drift = measure_adapter_anchor_kl(
-    model_id="Qwen/Qwen3-1.7B",
-    adapter_type="lora",
-    adapter_path=str(ad),
-    task_name="text2sql_heldout",
-    anchor_limit=512,
-    max_new_tokens=64,
-    seed=0,
-)
-drift_out.write_text(json.dumps(drift, indent=2) + "\n", encoding="utf-8")
+if drift_out.is_file() and drift_out.stat().st_size > 0:
+    drift = json.loads(drift_out.read_text(encoding="utf-8"))
+else:
+    drift = measure_adapter_anchor_kl(
+        model_id="Qwen/Qwen3-1.7B",
+        adapter_type="lora",
+        adapter_path=str(ad),
+        task_name="text2sql_heldout",
+        anchor_limit=512,
+        max_new_tokens=64,
+        seed=0,
+    )
+    drift_out.write_text(json.dumps(drift, indent=2) + "\n", encoding="utf-8")
 tv_base = float(drift.get("tv_vs_base", 0.0))
 cone_file = dev_dir / "eval_cone.json"
 if cone_file.is_file():
@@ -211,11 +215,17 @@ else:
     task = get_task("text2sql_heldout")
     summary_path = dev_dir / "summary.json"
     summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {}
-    rows = task.load_split("dev", limit=2000, seed=0)
+    manifest_sha = summary.get("manifest_sha256")
+    if hasattr(task, "split_manifest_and_splits"):
+        manifest, all_splits = task.split_manifest_and_splits(seed=0)
+        manifest_sha = manifest_sha or manifest.get("manifest_sha256")
+    else:
+        all_splits = task.splits(seed=0)
+    rows = select_split_examples(all_splits["dev"], limit=2000, seed=0)
     cone = str(
         build_eval_cone(
             task,
-            manifest_sha256=summary.get("manifest_sha256"),
+            manifest_sha256=manifest_sha,
             test_rows=rows,
             eval_config={"split": "dev", "limit": 2000, "seed": 0},
         )["blake3"]

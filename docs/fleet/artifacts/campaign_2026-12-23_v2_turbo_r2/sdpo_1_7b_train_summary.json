@@ -1,0 +1,26 @@
+{
+  "task": "text2sql_heldout",
+  "model": "Qwen/Qwen3-1.7B",
+  "adapter_type": "lora",
+  "objective": "sdpo",
+  "optimizer": "muon_ogd",
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "runtime": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "datasets": "5.2.0",
+    "safetensors": "0.8.0"
+  },
+  "steps_completed": 60,
+  "last_anchor_kl": 0.2831983940315038,
+  "last_max_logit_shift": 25.609375,
+  "last_round_tv": 0.032833767590126205,
+  "last_tv_vs_base": 0.032833767590126205,
+  "stopped_early_tv_cap": false,
+  "manifest_sha256": "72ad2476f6943ee618bb9a057b9e478eba7f47dbd32f11eb2a29d95ba88794ea",
+  "wall_s": 1792.96,
+  "final_dir": "/content/drive/MyDrive/durer-runs/v2-turbo-r2/sdpo_1_7b/train/final"
+}

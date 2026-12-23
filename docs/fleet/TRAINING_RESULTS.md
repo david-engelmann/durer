@@ -546,3 +546,25 @@ One unattended run of [`scripts/colab/campaign_v2_turbo.sh`](../../scripts/colab
 2. **Orphan `VLLM::EngineCore` holding port `8000` (`v2-cispo-1_7b` try 2):** Killing only `vllm_pid` left the child holding `8,814 MiB` VRAM (`OSError: Address already in use`). **Fixed:** spawn with `setsid` and clean up via `cleanup_vllm()` (process-group kill + `pkill` + health wait) before start and on `RETURN`.
 3. **`sdpo_1_7b` over-step collapse (`KL = 1.1729 nats`, `−9.75 pts`):** Two compounding causes: (a) `build_self_teacher_prompt()` appended retrospective teacher context *after* `task.render_prompt()`, corrupting the chat-template assistant prefix, and (b) `lr=2.8e-4, sdpo_beta=1.0, kl_beta=0.005` was ~3.5× too hot for `rank=16` `MuonOGD`. **Fixed:** inject teacher context into the *user* message copy before `task.render_prompt()` (`durer/train/sdpo.py`) and recalibrate `campaign_v2_turbo.sh` (`v2-sdpo-1_7b`: `lr=8e-5, kl_beta=0.05, sdpo_beta=0.25`; `v2-cispo-1_7b`: `lr=1e-4, kl_beta=0.02`).
 4. **`build_eval_cone()` unexpected kwarg `'split'` (`v2-eval-and-cert`):** `campaign_v2_turbo.sh` called `build_eval_cone(task, split="dev", ...)` instead of reading `eval_cone.json` or passing `(task, manifest_sha256=..., test_rows=..., eval_config=...)`. **Fixed:** updated `campaign_v2_turbo.sh` to match the real signature and verified syntax with `bash -n`.
+
+---
+
+## 15. Campaign of 2026-12-23 (Run 2): `campaign-v2-turbo-r2` (`PR-081`–`PR-085`, `PR-088`)
+
+Unattended run of [`scripts/colab/campaign_v2_turbo.sh`](../../scripts/colab/campaign_v2_turbo.sh) on Colab **NVIDIA L4** (`17:24–19:53 UTC`, isolated under `My Drive/durer-runs/campaign-v2-turbo-r2/` and `My Drive/durer-runs/v2-turbo-r2/`; verbatim artifacts archived under [`artifacts/campaign_2026-12-23_v2_turbo_r2/`](artifacts/campaign_2026-12-23_v2_turbo_r2/)). Both 60-step training arms completed cleanly and saved `final/adapter_model.safetensors` to Drive; `v2-eval-and-cert` completed `base_dev`, `cispo_1_7b_dev`, `cispo_1_7b_dev_repair1`, and `cispo_1_7b_drift.json`, then stopped at the `eval_cone` snippet (`AttributeError: 'Text2SQLTask' object has no attribute 'load_split'`).
+
+### 15.1 Exact Measurements (`text2sql_heldout`, `dev`, `n=2,000`, `manifest 72ad2476…`)
+
+| Arm | Steps (`stopped_early`) | Train Wall (s) | Train Anchor KL | Train TV | Dev (`repair=0`) | Dev (`repair=1`) | Δ vs Base | 512-Anchor KL (UCB95) | 512-Anchor TV | Max Logit Shift |
+| :--- | :---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Qwen/Qwen3-1.7B` base | — | — | — | — | **`60.05%`** | — | — | `0.0000` | `0.0000` | `0.00` |
+| `v2-cispo-1_7b` (`lr=1e-4, kl_beta=0.02`, live vLLM LoRA sync) | `60/60` (`false`) | `2,549.68` | `0.1831` | `0.0353` | **`60.55%`** | **`61.45%`** | **`+0.50` / `+1.40 pts`** | `0.3103` (`0.3356`) | **`0.0408`** | `35.5` |
+| `v2-sdpo-1_7b` (`lr=8e-5, kl_beta=0.05, sdpo_beta=0.25`, fixed prompt) | `60/60` (`false`) | `1,792.96` | **`0.2832`** | **`0.0328`** | *pending* | *pending* | *pending* | *pending* | *pending* | `25.61` (train) |
+
+*(Note: `cispo_1_7b_dev` + `repair1` completed in `wall_s=702.588` on try 1, then try 2 resumed 2000/2000 rows and overwrote `summary.json` with `wall_s=0.044`, `tokens_per_s=0.0`, and `repaired_count=0`. Fixed in `durer/train/eval_gsm8k.py` to preserve prior summary metadata when `pending` is empty.)*
+
+### 15.2 Key Findings & Next Step
+- **Live `vllm==0.35.0` `/v1/load_lora_adapter` hot-swap (`PR-081`) works end-to-end across 60 steps:** `v2-cispo-1_7b` ran cleanly on try 1 (`47 min` total) with zero JSON/port crashes.
+- **`v2-sdpo-1_7b` drift is under control after prompt fix + recalibration (`PR-084`):** Compared with Run 1 (`KL=1.1729`, `TV=0.0787`, `max_logit_shift=49.55`, early stop), Run 2 finished all 60 steps (`stopped_early_tv_cap: false`) at **`4.1×` lower KL (`0.2832`)**, **`2.4×` lower TV (`0.0328`)**, and **`1.9×` lower logit shift (`25.61`)**.
+- **`repair_turns=1` (`PR-085`) gives a consistent free lift on the stronger adapter too:** On `v2-cispo-1_7b`, 1 runtime-error repair turn lifted `text2sql_heldout` dev from **`60.55%` → `61.45%`** (**`+0.90 pts`**, `tokens_per_row: 37.8 → 40.1`, `truncated_frac: 0.0015 → 0.0005`).
+- **One-line fix applied for remaining evals:** `scripts/colab/campaign_v2_turbo.sh` now uses `split_manifest_and_splits(seed=0)` + `select_split_examples(all_splits["dev"], limit=2000, seed=0)` instead of `task.load_split(...)`, and skips re-running `measure_adapter_anchor_kl()` if `drift_out` already exists. Because both trained adapters and `cispo` evals/drift are already in `My Drive/durer-runs/v2-turbo-r2/`, resuming only `v2-eval-and-cert` produces `cispo_1_7b_cert` (`Solution.lean`), `sdpo_1_7b` dev + `repair1` + drift + cert, paired `promotion.json`, `*_trialproof.json`, and external `Spider` scores without retraining.
