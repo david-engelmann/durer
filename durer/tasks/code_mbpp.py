@@ -14,6 +14,7 @@ from durer.tasks.base import apply_chat_prompt
 from durer.tasks.code_pytest import (
     SYSTEM_INSTRUCTION,
     VACUOUS_PYTHON_PROBES,
+    audit_python_ast,
     extract_python_code,
     is_python_correct,
     run_sandboxed_python_tests,
@@ -169,6 +170,15 @@ class CodeMBPPTask:
 
     def is_correct(self, example: dict[str, Any], completion: str) -> bool:
         return is_python_correct(example, completion, timeout_s=self.timeout_s)
+
+    def execution_error(self, example: dict[str, Any], completion: str) -> str | None:
+        """Return runtime-only extraction or AST/Syntax error (no hidden test leakage)."""
+        _ = example
+        code = extract_python_code(completion)
+        if not code:
+            return "No Python solution found inside a ```python ... ``` block."
+        ok, err = audit_python_ast(code)
+        return None if ok else (err or "SyntaxError")[:240]
 
     def feedback(self, example: dict[str, Any], completion: str) -> str | None:
         """Return concise sandbox failure diagnostics for `SDPO` (`PR-084`)."""

@@ -466,3 +466,107 @@ def serve_edge_http(
 def export_portable_skill_md(name: str, description: str, body: str) -> str:
     """One-way shim exporter emitting SKILL.md with `disable-model-invocation: true` guard."""
     return str(_native.export_portable_skill_md(name, description, body))
+
+
+class AdaptiveExecutionRouter:
+    """Inference-time compute router (`PR-090`): greedy -> repair -> execution-clustered vote."""
+
+    def __init__(self, backend: Any, task: Any) -> None:
+        self.backend = backend
+        self.task = task
+
+    def infer(
+        self,
+        example: dict[str, Any],
+        *,
+        model: str,
+        max_tokens: int = 256,
+        repair_turns: int = 1,
+        vote_n: int = 1,
+        min_agreement: float = 0.6,
+        temperature: float = 0.7,
+    ) -> dict[str, Any]:
+        """Run 1 fast greedy pass, repairing only failing executions and voting if requested."""
+        from durer.train.eval_gsm8k import execution_vote
+        from durer.train.multiturn import format_repair_prompt
+
+        sys_prompt = getattr(self.task, "system_instruction", None)
+        if sys_prompt is None and "SYSTEM_INSTRUCTION" in type(self.task).__dict__:
+            sys_prompt = str(type(self.task).__dict__["SYSTEM_INSTRUCTION"])
+        err_fn = getattr(self.task, "execution_error", None)
+
+        first = self.backend.generate_batch(
+            [str(example["question"])],
+            model=model,
+            n=1,
+            max_tokens=max_tokens,
+            temperature=0.0,
+            system_prompt=sys_prompt,
+        )[0][0]
+        turns_used = 1
+        cur = first
+        cur_err = err_fn(example, cur) if callable(err_fn) else None
+
+        for _ in range(max(int(repair_turns), 0)):
+            if cur_err is None:
+                break
+            r_prompt = format_repair_prompt(
+                _SimplePromptTok(),
+                self.task,
+                example,
+                prev_completion=cur,
+                error_text=cur_err,
+            )
+            cur = self.backend.generate_batch(
+                [r_prompt],
+                model=model,
+                n=1,
+                max_tokens=max_tokens,
+                temperature=0.0,
+            )[0][0]
+            turns_used += 1
+            cur_err = err_fn(example, cur) if callable(err_fn) else None
+
+        voted = False
+        agreement = 1.0 if cur_err is None else 0.0
+        if (
+            (cur_err is not None or vote_n > 1)
+            and vote_n > 1
+            and hasattr(self.task, "execution_key")
+        ):
+            candidates = self.backend.generate_batch(
+                [str(example["question"])],
+                model=model,
+                n=int(vote_n),
+                max_tokens=max_tokens,
+                temperature=float(temperature),
+                system_prompt=sys_prompt,
+            )[0]
+            win_idx, agreement = execution_vote(self.task, example, candidates)
+            cur = candidates[win_idx]
+            cur_err = err_fn(example, cur) if callable(err_fn) else None
+            voted = True
+            turns_used += 1
+
+        return {
+            "completion": cur,
+            "turns_used": turns_used,
+            "voted": voted,
+            "agreement": round(float(agreement), 4),
+            "confident": agreement >= float(min_agreement) and cur_err is None,
+            "execution_ok": cur_err is None,
+            "error": cur_err,
+        }
+
+
+class _SimplePromptTok:
+    def apply_chat_template(
+        self,
+        msgs: list[dict[str, str]],
+        *,
+        tokenize: bool = False,
+        add_generation_prompt: bool = True,
+        enable_thinking: bool = False,
+    ) -> str:
+        _ = tokenize, add_generation_prompt, enable_thinking
+        return "\n".join(str(m["content"]) for m in msgs)

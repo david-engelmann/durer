@@ -205,6 +205,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     init_task_parser.add_argument("--name", required=True, help="Short slug for the custom task")
     init_task_parser.add_argument("--out", type=Path, required=True, help="Target output directory")
+
+    tp_parser = sub.add_parser(
+        "trialproof-export",
+        help="Export a canonical trialproof-run-v1 malleability record from Durer artifacts",
+    )
+    tp_parser.add_argument("--base-summary", type=Path, required=True)
+    tp_parser.add_argument("--cand-summary", type=Path, required=True)
+    tp_parser.add_argument("--promotion", type=Path, default=None)
+    tp_parser.add_argument("--drift", type=Path, default=None)
+    tp_parser.add_argument("--receipt", type=Path, default=None)
+    tp_parser.add_argument("--ref-summary", type=Path, default=None)
+    tp_parser.add_argument("--suite", default="suite-v1")
+    tp_parser.add_argument("--out", type=Path, required=True)
     return parser
 
 
@@ -483,6 +496,22 @@ def main(argv: list[str] | None = None) -> int:
                 indent=2,
             )
         )
+        return 0
+
+    if args.command == "trialproof-export":
+        from durer.trialproof import export_trialproof_record
+
+        rec = export_trialproof_record(
+            base_summary_path=args.base_summary,
+            cand_summary_path=args.cand_summary,
+            out_path=args.out,
+            promotion_path=args.promotion,
+            drift_path=args.drift,
+            receipt_path=args.receipt,
+            ref_summary_path=args.ref_summary,
+            suite=args.suite,
+        )
+        print(json.dumps(rec, indent=2))
         return 0
 
     parser.print_help()

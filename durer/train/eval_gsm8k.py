@@ -55,6 +55,7 @@ def evaluate_task(
     split_seed: int | None = None,
     vote_n: int = 1,
     vote_temperature: float = 0.8,
+    repair_turns: int = 0,
 ) -> dict[str, Any]:
     """Run batched greedy task evaluation and write `eval.jsonl` + `summary.json`.
 
@@ -148,6 +149,7 @@ def evaluate_task(
         t0 = time.time()
         n_correct = 0
         n_truncated = 0
+        repaired_total = 0
         total_tokens = 0
         existing_rows: list[dict[str, Any]] = []
         done_idxs: set[int] = set()
@@ -205,6 +207,10 @@ def evaluate_task(
                 del enc, gen
                 sync_and_free(device)
 
+                batch_texts: list[str] = []
+                batch_toks: list[int] = []
+                batch_truncs: list[bool] = []
+                batch_agrees: list[float] = []
                 for i, ex in enumerate(batch):
                     samples = []
                     for comp_ids in gen_cpu[i * vote_n : (i + 1) * vote_n, prompt_len:].tolist():
@@ -219,7 +225,55 @@ def evaluate_task(
                         else (0, 1.0)
                     )
                     comp_text, _, truncated = samples[winner]
-                    n_tok = sum(n for _, n, _ in samples)
+                    batch_texts.append(comp_text)
+                    batch_toks.append(sum(n for _, n, _ in samples))
+                    batch_truncs.append(truncated)
+                    batch_agrees.append(agreement)
+
+                if repair_turns > 0:
+                    from durer.train.multiturn import apply_eval_repair_turns
+
+                    def _repair_gen(
+                        repair_prompts: list[str],
+                        *,
+                        _model: Any = model,
+                    ) -> list[tuple[str, int, bool]]:
+                        r_enc = tok(repair_prompts, padding=True, return_tensors="pt").to(device)
+                        r_plen = int(r_enc["input_ids"].shape[1])
+                        with torch.no_grad():
+                            r_gen = _model.generate(
+                                **r_enc,
+                                max_new_tokens=resolved_max_new_tokens,
+                                use_cache=True,
+                                do_sample=False,
+                            )
+                        r_cpu = r_gen.cpu()
+                        del r_enc, r_gen
+                        sync_and_free(device)
+                        out: list[tuple[str, int, bool]] = []
+                        for rj in range(len(repair_prompts)):
+                            r_ids = r_cpu[rj, r_plen:].tolist()
+                            rn, rcut = count_generated_tokens(
+                                r_ids, tok.eos_token_id, tok.pad_token_id
+                            )
+                            out.append((tok.decode(r_ids[:rn], skip_special_tokens=True), rn, rcut))
+                        return out
+
+                    batch_texts, n_rep, batch_toks, batch_truncs = apply_eval_repair_turns(
+                        task=task,
+                        examples=batch,
+                        completions=batch_texts,
+                        repair_turns=repair_turns,
+                        generate_fn=_repair_gen,
+                        tok=tok,
+                        truncated_flags=batch_truncs,
+                        token_counts=batch_toks,
+                    )
+                    repaired_total += n_rep
+
+                for ex, comp_text, n_tok, truncated, agreement in zip(
+                    batch, batch_texts, batch_toks, batch_truncs, batch_agrees, strict=True
+                ):
                     ref = task.extract_reference(ex)
                     pred = task.extract_prediction(comp_text)
                     correct = task.is_correct(ex, comp_text)
@@ -274,6 +328,8 @@ def evaluate_task(
             "manifest_sha256": manifest["manifest_sha256"] if manifest is not None else None,
             "legacy_exclude_tail": legacy_exclude_tail,
             "vote_n": vote_n,
+            "repair_turns": repair_turns,
+            "repaired_count": repaired_total,
             "tokens_per_row": round(total_tokens / n_total, 1) if n_total else 0.0,
         }
         summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
@@ -312,6 +368,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--split-seed", type=int, default=None)
     parser.add_argument("--vote-n", type=int, default=1)
     parser.add_argument("--vote-temperature", type=float, default=0.8)
+    parser.add_argument("--repair-turns", type=int, default=0)
     args = parser.parse_args(argv)
 
     evaluate_task(
@@ -332,6 +389,7 @@ def main(argv: list[str] | None = None) -> int:
         split_seed=args.split_seed,
         vote_n=args.vote_n,
         vote_temperature=args.vote_temperature,
+        repair_turns=args.repair_turns,
     )
     return 0
 

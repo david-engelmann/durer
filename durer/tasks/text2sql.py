@@ -550,6 +550,16 @@ class Text2SQLTask:
             completion,
         )
 
+    def execution_error(self, example: dict[str, Any], completion: str) -> str | None:
+        """Return runtime-only extraction or SQLite error without reading `reference_sql`."""
+        pred_sql = extract_sql_query(completion)
+        if pred_sql is None:
+            return "No valid SQL query found inside a ```sql ... ``` block."
+        ok, _, err = execute_sqlite_query(str(example["sql_context"]), pred_sql)
+        if not ok:
+            return f"SQLite error: {(err or 'execution failed')[:240]}"
+        return None
+
     def feedback(self, example: dict[str, Any], completion: str) -> str | None:
         """Return concise execution feedback for failed SQL rollouts (`SDPO`, `PR-084`)."""
         pred_sql = extract_sql_query(completion)

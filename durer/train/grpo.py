@@ -224,6 +224,7 @@ def run_grpo(
     clip_high: float = 1.28,
     adaptive_temp: bool = False,
     sdpo_beta: float = 1.0,
+    max_turns: int = 1,
     train_examples_override: list[dict[str, Any]] | None = None,
     reference_adapter: str | Path | None = None,
     split_seed: int | None = None,
@@ -510,7 +511,112 @@ def run_grpo(
                                 train_examples, min(prompts_per_step, len(train_examples))
                             )
                         )
-                        if rollout_client is not None:
+                        if max_turns > 1:
+                            from durer.train.multiturn import generate_multiturn_rollout_groups
+
+                            def _turn1(
+                                batch_ex: list[dict[str, Any]],
+                                *,
+                                _model: Any = model,
+                                _temp: float = current_temp,
+                                _lora: str | None = active_rollout_lora,
+                            ) -> tuple[list[list[int]], list[list[int]], list[int], list[float]]:
+                                if rollout_client is not None:
+                                    return generate_rollout_groups_via_backend(
+                                        backend=rollout_client,
+                                        model_id=model_id,
+                                        tok=tok,
+                                        task=task,
+                                        prompt_batch=batch_ex,
+                                        group_size=group_size,
+                                        max_new_tokens=max_new_tokens,
+                                        temperature=_temp,
+                                        active_model_name=_lora,
+                                    )
+                                return _generate_rollout_groups(
+                                    model=_model,
+                                    tok=tok,
+                                    task=task,
+                                    prompt_batch=batch_ex,
+                                    group_size=group_size,
+                                    rollout_batch_size=rollout_batch_size,
+                                    max_new_tokens=max_new_tokens,
+                                    temperature=_temp,
+                                    pad_id=pad_id,
+                                    device=device,
+                                )
+
+                            def _repair(
+                                r_prompts: list[str],
+                                *,
+                                _model: Any = model,
+                                _temp: float = current_temp,
+                                _lora: str | None = active_rollout_lora,
+                            ) -> tuple[list[list[int]], list[list[int]], list[int]]:
+                                rp_ids = [_encode_ids(tok, p) for p in r_prompts]
+                                if rollout_client is not None:
+                                    texts = rollout_client.generate_batch(
+                                        r_prompts,
+                                        model=_lora or model_id,
+                                        n=1,
+                                        max_tokens=max_new_tokens,
+                                        temperature=_temp,
+                                    )
+                                    rc_ids = [
+                                        _encode_ids(tok, g[0], add_special_tokens=False)
+                                        for g in texts
+                                    ]
+                                    return rp_ids, rc_ids, [len(c) for c in rc_ids]
+                                rc_out: list[list[int]] = []
+                                rl_out: list[int] = []
+                                chunk = max(1, int(rollout_batch_size))
+                                for c0 in range(0, len(rp_ids), chunk):
+                                    sub = rp_ids[c0 : c0 + chunk]
+                                    mp = max(len(x) for x in sub)
+                                    inp = torch.full(
+                                        (len(sub), mp), pad_id, dtype=torch.long, device=device
+                                    )
+                                    attn = torch.zeros(
+                                        (len(sub), mp), dtype=torch.long, device=device
+                                    )
+                                    for rj, p_l in enumerate(sub):
+                                        inp[rj, mp - len(p_l) :] = torch.tensor(
+                                            p_l, dtype=torch.long, device=device
+                                        )
+                                        attn[rj, mp - len(p_l) :] = 1
+                                    with torch.no_grad():
+                                        gen_r = _model.generate(
+                                            input_ids=inp,
+                                            attention_mask=attn,
+                                            max_new_tokens=max_new_tokens,
+                                            do_sample=True,
+                                            temperature=_temp,
+                                            use_cache=True,
+                                        )
+                                    gcpu = gen_r.cpu()
+                                    del inp, attn, gen_r
+                                    sync_and_free(device)
+                                    for rj in range(len(sub)):
+                                        raw_c = gcpu[rj, mp:].tolist()
+                                        nt, _ = count_generated_tokens(
+                                            raw_c, tok.eos_token_id, tok.pad_token_id
+                                        )
+                                        rc_out.append(raw_c[:nt])
+                                        rl_out.append(nt)
+                                return rp_ids, rc_out, rl_out
+
+                            b_prompts, b_comps, b_lengths, b_rewards = (
+                                generate_multiturn_rollout_groups(
+                                    turn1_fn=_turn1,
+                                    repair_fn=_repair,
+                                    tok=tok,
+                                    task=task,
+                                    prompt_batch=prompt_batch,
+                                    group_size=group_size,
+                                    max_turns=max_turns,
+                                )
+                            )
+                        elif rollout_client is not None:
                             b_prompts, b_comps, b_lengths, b_rewards = (
                                 generate_rollout_groups_via_backend(
                                     backend=rollout_client,
@@ -1146,6 +1252,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--clip-high", type=float, default=1.28)
     parser.add_argument("--adaptive-temp", action="store_true")
     parser.add_argument("--sdpo-beta", type=float, default=1.0)
+    parser.add_argument("--max-turns", type=int, default=1)
     parser.add_argument(
         "--stop-on-tv-cap",
         type=float,
@@ -1189,6 +1296,7 @@ def main(argv: list[str] | None = None) -> int:
         clip_high=args.clip_high,
         adaptive_temp=args.adaptive_temp,
         sdpo_beta=args.sdpo_beta,
+        max_turns=args.max_turns,
         stop_on_tv_cap=args.stop_on_tv_cap,
     )
     return 0

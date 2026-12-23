@@ -341,6 +341,60 @@ class SpiderText2SQLTask:
             )
         return is_sql_correct(str(example["sql_context"]), ref_sql, completion)
 
+    def execution_error(self, example: dict[str, Any], completion: str) -> str | None:
+        """Return runtime-only extraction or SQLite error without reading `reference_sql`."""
+        pred_sql = extract_sql_query(completion)
+        if pred_sql is None:
+            return "No valid SQL query found inside a ```sql ... ``` block."
+        db_path = example.get("db_path")
+        if db_path:
+            ok, _, err = _execute_on_sqlite_file(Path(str(db_path)), pred_sql)
+        else:
+            ok, _, err = execute_sqlite_query(str(example["sql_context"]), pred_sql)
+        if not ok:
+            return f"SQLite error: {(err or 'execution failed')[:240]}"
+        return None
+
+    def feedback(self, example: dict[str, Any], completion: str) -> str | None:
+        """Return concise execution feedback for failed Spider SQL rollouts (`SDPO`, `PR-084`)."""
+        pred_sql = extract_sql_query(completion)
+        if pred_sql is None:
+            return "No valid SQL query found inside a ```sql ... ``` block."
+        ref_sql = str(example["reference_sql"])
+        db_path = example.get("db_path")
+        if db_path:
+            p = Path(str(db_path))
+            pred_ok, pred_rows, err = _execute_on_sqlite_file(p, pred_sql)
+            if not pred_ok or pred_rows is None:
+                return f"SQLite error: {(err or 'execution failed')[:240]}"
+            ref_ok, ref_rows, ref_err = _execute_on_sqlite_file(p, ref_sql)
+        else:
+            sql_ctx = str(example["sql_context"])
+            pred_ok, pred_rows, err = execute_sqlite_query(sql_ctx, pred_sql)
+            if not pred_ok or pred_rows is None:
+                return f"SQLite error: {(err or 'execution failed')[:240]}"
+            ref_ok, ref_rows, ref_err = execute_sqlite_query(sql_ctx, ref_sql)
+        if not ref_ok or ref_rows is None:
+            return f"Reference check failed: {(ref_err or 'error')[:120]}"
+        ordered = "order by" in ref_sql.lower()
+        if normalize_result_rows(pred_rows, ordered=ordered) == normalize_result_rows(
+            ref_rows, ordered=ordered
+        ):
+            if (
+                not db_path
+                and self.worlds > 0
+                and worlds_matched(
+                    str(example["sql_context"]), ref_sql, pred_sql, k=self.worlds, strict=True
+                )
+                != 1.0
+            ):
+                return "Query matched the sample DB but failed on randomized schema worlds."
+            return None
+        return (
+            f"Wrong query result: got {len(pred_rows)} row(s) {pred_rows[:3]!r}; "
+            f"expected {len(ref_rows)} row(s) {ref_rows[:3]!r}."
+        )[:300]
+
     def reward(
         self,
         example: dict[str, Any],

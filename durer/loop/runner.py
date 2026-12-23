@@ -783,6 +783,7 @@ def run_loop(
                     clip_high=float(effective_train_cfg.get("clip_high", 1.28)),
                     adaptive_temp=bool(effective_train_cfg.get("adaptive_temp", False)),
                     sdpo_beta=float(effective_train_cfg.get("sdpo_beta", 1.0)),
+                    max_turns=int(effective_train_cfg.get("max_turns", 1)),
                     train_examples_override=train_examples_override,
                     reference_adapter=active_adapter_path if per_round_drift else None,
                     split_seed=split_seed,
@@ -1680,9 +1681,27 @@ def run_loop(
 
                 continual_cfg = cfg.get("continual", {})
                 merge_mode = str(continual_cfg.get("merge_mode", "none"))
+                interf_threshold = float(continual_cfg.get("interference_threshold", 0.35))
+                min_gain_retention = float(continual_cfg.get("min_gain_retention", 0.90))
+                interf_triggered = False
+                interf_path = round_dir / "round_interference.json"
+                if merge_mode == "auto_codelora" and interf_path.is_file():
+                    try:
+                        interf_data = json.loads(interf_path.read_text(encoding="utf-8"))
+                        mean_cos = float(interf_data.get("mean_abs_cosine", 0.0) or 0.0)
+                        dg = interf_data.get("dev_gain") or {}
+                        retained = dg.get("retention") if isinstance(dg, dict) else None
+                        interf_triggered = mean_cos >= interf_threshold or (
+                            retained is not None and float(retained) < min_gain_retention
+                        )
+                    except (OSError, ValueError, TypeError):
+                        interf_triggered = False
+                should_codelora = merge_mode == "codelora" or (
+                    merge_mode == "auto_codelora" and interf_triggered
+                )
                 promoted_adapter_path = cand_adapter_path
                 if (
-                    merge_mode == "codelora"
+                    should_codelora
                     and round_idx >= 2
                     and active_adapter_path is not None
                     and adapter_type == "lora"
