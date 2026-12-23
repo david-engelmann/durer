@@ -20,6 +20,23 @@ def build_trialproof_record(
     receipt: dict[str, Any] | None = None,
     ref_summary: dict[str, Any] | None = None,
     suite: str = "suite-v1",
+    run_id: str | None = None,
+    framework: str | None = "durer",
+    model_variant: str | None = None,
+    params_b: float | None = None,
+    license_id: str | None = None,
+    region: str | None = None,
+    lab: str | None = None,
+    tier_class: str | None = None,
+    regime: str | None = None,
+    track: str | None = None,
+    pre_rl_headroom: dict[str, Any] | None = None,
+    lr_bandwidth: dict[str, Any] | None = None,
+    compounding_curve: list[dict[str, Any]] | None = None,
+    schlieren_diff: dict[str, Any] | None = None,
+    quantization_fidelity: dict[str, Any] | None = None,
+    provenance_url: str | None = None,
+    notes: str | None = None,
 ) -> dict[str, Any]:
     """Compute all `trialproof-run-v1` malleability and refinability axes deterministically."""
     base_acc = float(base_summary["accuracy"])
@@ -93,7 +110,30 @@ def build_trialproof_record(
             "artifact_digest_hex": receipt.get("artifact_digest_hex"),
             "merkle_root_hex": receipt.get("merkle_root_hex"),
             "ring0_pubkey_hex": receipt.get("ring0_pubkey_hex"),
+            "ring0_signature_hex": receipt.get("ring0_signature_hex"),
         }
+
+    for key, val in [
+        ("run_id", run_id),
+        ("framework", framework),
+        ("model_variant", model_variant),
+        ("params_b", params_b),
+        ("license", license_id),
+        ("region", region),
+        ("lab", lab),
+        ("tier_class", tier_class),
+        ("regime", regime),
+        ("track", track),
+        ("pre_rl_headroom", pre_rl_headroom),
+        ("lr_bandwidth", lr_bandwidth),
+        ("compounding_curve", compounding_curve),
+        ("schlieren_diff", schlieren_diff),
+        ("quantization_fidelity", quantization_fidelity),
+        ("provenance_url", provenance_url),
+        ("notes", notes),
+    ]:
+        if val is not None:
+            record[key] = val
     return record
 
 
@@ -106,7 +146,19 @@ def export_trialproof_record(
     drift_path: str | Path | None = None,
     receipt_path: str | Path | None = None,
     ref_summary_path: str | Path | None = None,
+    retention_path: str | Path | None = None,
+    headroom_path: str | Path | None = None,
+    lr_bandwidth_path: str | Path | None = None,
     suite: str = "suite-v1",
+    run_id: str | None = None,
+    region: str | None = None,
+    lab: str | None = None,
+    tier_class: str | None = None,
+    regime: str | None = None,
+    track: str | None = None,
+    model_variant: str | None = None,
+    params_b: float | None = None,
+    license_id: str | None = None,
 ) -> dict[str, Any]:
     """Load Durer JSON artifacts and write a canonical `trialproof-run-v1` record."""
 
@@ -122,7 +174,19 @@ def export_trialproof_record(
         drift=_load(drift_path),
         receipt=_load(receipt_path),
         ref_summary=_load(ref_summary_path),
+        retention=_load(retention_path),
+        pre_rl_headroom=_load(headroom_path),
+        lr_bandwidth=_load(lr_bandwidth_path),
         suite=suite,
+        run_id=run_id,
+        region=region,
+        lab=lab,
+        tier_class=tier_class,
+        regime=regime,
+        track=track,
+        model_variant=model_variant,
+        params_b=params_b,
+        license_id=license_id,
     )
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)

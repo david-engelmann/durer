@@ -216,7 +216,19 @@ def build_parser() -> argparse.ArgumentParser:
     tp_parser.add_argument("--drift", type=Path, default=None)
     tp_parser.add_argument("--receipt", type=Path, default=None)
     tp_parser.add_argument("--ref-summary", type=Path, default=None)
+    tp_parser.add_argument("--retention", type=Path, default=None)
+    tp_parser.add_argument("--headroom", type=Path, default=None)
+    tp_parser.add_argument("--lr-bandwidth", type=Path, default=None)
     tp_parser.add_argument("--suite", default="suite-v1")
+    tp_parser.add_argument("--run-id", default=None)
+    tp_parser.add_argument("--region", default=None)
+    tp_parser.add_argument("--lab", default=None)
+    tp_parser.add_argument("--tier-class", default=None)
+    tp_parser.add_argument("--regime", default=None)
+    tp_parser.add_argument("--track", default=None)
+    tp_parser.add_argument("--model-variant", default=None)
+    tp_parser.add_argument("--params-b", type=float, default=None)
+    tp_parser.add_argument("--license", default=None)
     tp_parser.add_argument("--out", type=Path, required=True)
     return parser
 
@@ -509,7 +521,19 @@ def main(argv: list[str] | None = None) -> int:
             drift_path=args.drift,
             receipt_path=args.receipt,
             ref_summary_path=args.ref_summary,
+            retention_path=args.retention,
+            headroom_path=args.headroom,
+            lr_bandwidth_path=args.lr_bandwidth,
             suite=args.suite,
+            run_id=args.run_id,
+            region=args.region,
+            lab=args.lab,
+            tier_class=args.tier_class,
+            regime=args.regime,
+            track=args.track,
+            model_variant=args.model_variant,
+            params_b=args.params_b,
+            license_id=args.license,
         )
         print(json.dumps(rec, indent=2))
         return 0
