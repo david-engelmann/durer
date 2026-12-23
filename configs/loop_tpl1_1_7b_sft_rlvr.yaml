@@ -1,0 +1,64 @@
+# PR-089: Zero-Contamination TPL-1 Policy DSL Loop (Qwen3-1.7B, MuonOGD + CISPO)
+run_id: pr089_tpl1_novel_dsl_qwen3_1_7b_lora_r16
+out_root: runs/loop
+model: Qwen/Qwen3-1.7B
+task: tpl1_novel_dsl
+adapter_type: lora
+rounds: 3
+seeds: [0, 1]
+split_seed: 0
+dev_only: false
+dev_limit: 400
+test_limit: 500
+anchor_size: 256
+eval_batch_size: 32
+eval_max_new_tokens: 192
+certificate: lean
+train:
+  objective: cispo
+  optimizer: muon_ogd
+  rank: 16
+  lr: 0.00010
+  round_lr_decay: 0.9
+  kl_beta: 0.02
+  ppo_epochs: 2
+  clip_low: 0.8
+  clip_high: 1.28
+  adaptive_temp: true
+  frontier_sampling: true
+  max_turns: 2
+  steps: 60
+  prompts_per_step: 8
+  group_size: 8
+  max_new_tokens: 192
+  temperature: 1.0
+  micro_batch: 2
+  rollout_batch_size: 32
+  min_kept_groups: 4
+  max_resample_rounds: 3
+  kl_every: 10
+  save_every: 10
+  stop_on_tv_cap: true
+gate:
+  mode: hybrid
+  z_threshold: 2.0
+  evalue_alpha: 0.01
+  kl_budget: 0.430336
+  select_kl_margin: 0.90
+  min_n: 30
+  anchor_limit: 256
+  anchor_max_new_tokens: 64
+  drift_policy: per_round
+  per_round_tv_cap: 0.068
+  total_drift_tv_cap: 0.205
+  select_by: tv
+  select_tv_margin: 0.90
+  round_eval_split: dev
+  eta_spectral_max: 1.0
+retention:
+  max_drop: 0.05
+  z_loss: 1.645
+  tasks:
+    - task: gsm8k
+      split: test
+      limit: 500

@@ -1,0 +1,75 @@
+# PR-087: 5-Round Interference-Gated Compounding (Qwen3-1.7B, MuonOGD + CISPO + auto_codelora)
+run_id: pr087_5round_codelora_qwen3_1_7b_text2sql
+out_root: runs/loop
+model: Qwen/Qwen3-1.7B
+task: text2sql_heldout
+adapter_type: lora
+rounds: 5
+seeds: [0, 1]
+split_seed: 0
+dev_only: false
+dev_limit: 2000
+test_limit: 1750
+anchor_size: 512
+eval_batch_size: 64
+eval_max_new_tokens: 256
+certificate: lean
+merge_mode: auto_codelora
+interference_threshold: 0.25
+min_gain_retention: 0.85
+vacuity_probe:
+  enabled: true
+  examples: 200
+test_slicing:
+  enabled: true
+  offset: 0
+train:
+  objective: cispo
+  optimizer: muon_ogd
+  rank: 16
+  lr: 0.00010
+  round_lr_decay: 0.9
+  kl_beta: 0.02
+  ppo_epochs: 2
+  clip_low: 0.8
+  clip_high: 1.28
+  adaptive_temp: true
+  frontier_sampling: true
+  steps: 60
+  prompts_per_step: 8
+  group_size: 8
+  max_new_tokens: 256
+  temperature: 1.0
+  micro_batch: 2
+  rollout_batch_size: 32
+  min_kept_groups: 4
+  max_resample_rounds: 3
+  kl_every: 10
+  save_every: 10
+  stop_on_tv_cap: true
+gate:
+  mode: hybrid
+  z_threshold: 2.0
+  evalue_alpha: 0.01
+  kl_budget: 0.430336
+  select_kl_margin: 0.90
+  min_n: 30
+  anchor_limit: 512
+  anchor_max_new_tokens: 64
+  drift_policy: per_round
+  per_round_tv_cap: 0.041
+  total_drift_tv_cap: 0.205
+  select_by: tv
+  select_tv_margin: 0.90
+  round_eval_split: dev
+  eta_spectral_max: 1.0
+retention:
+  max_drop: 0.05
+  z_loss: 1.645
+  tasks:
+    - task: gsm8k
+      split: test
+      limit: 500
+    - task: code_mbpp
+      split: test
+      limit: 500

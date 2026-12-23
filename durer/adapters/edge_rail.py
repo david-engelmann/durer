@@ -485,6 +485,8 @@ class AdaptiveExecutionRouter:
         vote_n: int = 1,
         min_agreement: float = 0.6,
         temperature: float = 0.7,
+        calibrator: Any | None = None,
+        confidence_threshold: float | None = None,
     ) -> dict[str, Any]:
         """Run 1 fast greedy pass, repairing only failing executions and voting if requested."""
         from durer.train.eval_gsm8k import execution_vote
@@ -529,10 +531,14 @@ class AdaptiveExecutionRouter:
 
         voted = False
         agreement = 1.0 if cur_err is None else 0.0
-        if (
-            (cur_err is not None or vote_n > 1)
-            and vote_n > 1
-            and hasattr(self.task, "execution_key")
+        cal_conf = (
+            float(calibrator.predict(agreement)) if calibrator is not None else float(agreement)
+        )
+        need_vote = vote_n > 1 and hasattr(self.task, "execution_key")
+        if need_vote and (
+            cur_err is not None
+            or (confidence_threshold is not None and cal_conf < float(confidence_threshold))
+            or confidence_threshold is None
         ):
             candidates = self.backend.generate_batch(
                 [str(example["question"])],
@@ -545,15 +551,24 @@ class AdaptiveExecutionRouter:
             win_idx, agreement = execution_vote(self.task, example, candidates)
             cur = candidates[win_idx]
             cur_err = err_fn(example, cur) if callable(err_fn) else None
+            cal_conf = (
+                float(calibrator.predict(agreement)) if calibrator is not None else float(agreement)
+            )
             voted = True
             turns_used += 1
 
+        thresh = (
+            float(confidence_threshold)
+            if confidence_threshold is not None
+            else float(min_agreement)
+        )
         return {
             "completion": cur,
             "turns_used": turns_used,
             "voted": voted,
             "agreement": round(float(agreement), 4),
-            "confident": agreement >= float(min_agreement) and cur_err is None,
+            "calibrated_confidence": round(float(cal_conf), 4),
+            "confident": cal_conf >= thresh and cur_err is None,
             "execution_ok": cur_err is None,
             "error": cur_err,
         }

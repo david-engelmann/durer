@@ -230,6 +230,17 @@ def build_parser() -> argparse.ArgumentParser:
     tp_parser.add_argument("--params-b", type=float, default=None)
     tp_parser.add_argument("--license", default=None)
     tp_parser.add_argument("--out", type=Path, required=True)
+
+    sweep_parser = sub.add_parser(
+        "trialproof-sweep",
+        help="Generate a dry-run two-tier CN/US/EU trialproof standard-v1 sweep plan",
+    )
+    sweep_parser.add_argument("--suite", type=Path, required=True)
+    sweep_parser.add_argument("--out", type=Path, required=True)
+    sweep_parser.add_argument("--tier", default="all")
+    sweep_parser.add_argument("--region", default="all")
+    sweep_parser.add_argument("--domain", default="text2sql_final_exam")
+    sweep_parser.add_argument("--dry-run", action="store_true")
     return parser
 
 
@@ -536,6 +547,29 @@ def main(argv: list[str] | None = None) -> int:
             license_id=args.license,
         )
         print(json.dumps(rec, indent=2))
+        return 0
+
+    if args.command == "trialproof-sweep":
+        from durer.train.sweep_runner import plan_trialproof_sweep
+
+        plan = plan_trialproof_sweep(
+            args.suite,
+            out_dir=args.out,
+            tier=args.tier,
+            region=args.region,
+            domain=args.domain,
+        )
+        print(
+            json.dumps(
+                {
+                    "schema": plan["schema"],
+                    "model_count": plan["model_count"],
+                    "out_dir": str(args.out),
+                    "dry_run": bool(args.dry_run),
+                },
+                indent=2,
+            )
+        )
         return 0
 
     parser.print_help()

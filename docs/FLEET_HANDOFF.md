@@ -66,7 +66,7 @@ open_roadmap_prs:
   - "PR-043..PR-049 Track L (PR-042, PR-043, PR-045, PR-046, PR-079, PR-003 done; PR-044 signed packages verified in Drive, awaiting HF Hub upload; PR-047 met on one seed; PR-049 1.7B final exam done 59.14%->64.55%, 8B training pending; PR-048 second task family pending)"
   - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
   - "PR-054..PR-070 experiments (PR-053, PR-077, PR-078, PR-078b, PR-079, PR-080 done; see Suggested Sequencing)"
-  - "Durer v2.0 (PR-081..PR-091): campaign-v2-turbo (2026-12-23) verified PR-082 (zero_sig=0.12), PR-081 vLLM prefix caching (798.2 tok/s, 68.8% hit), and PR-085 (+0.55 pts repair_turns=1); fixed plain-text load_lora_adapter, setsid cleanup_vllm, SDPO user-turn prompt injection + LR/beta calibration, and build_eval_cone signature; ready for clean v2-turbo rerun"
+  - "Durer v2.0 (PR-081..PR-091): ALL code modules implemented & verified (PR-081..086, PR-087 configs, PR-088 cert fix, PR-089 configs + TPL-1, PR-090 Brier/Platt edge router, PR-091 trialproof v1.0 + 16-model sweep planner). Remaining: live GPU reruns, HF Hub token for PR-044 upload, and launching the 16-model trialproof sweep when approved."
   - "trialproof (shipped & live): https://github.com/david-engelmann/trialproof + https://david-engelmann.github.io/trialproof/ (16-model CN/US/EU matrix, bit-exact TPL-1 DSL, 4-SVG zero-CDN site)"
 ci_status: "green on main"
 published_versions:

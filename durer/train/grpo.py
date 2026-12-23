@@ -237,6 +237,8 @@ def run_grpo(
     distill_lambda: float = 0.0,
     distill_steps: int | None = None,
     stop_on_tv_cap: float | None = None,
+    teacher_repair_url: str | None = None,
+    teacher_repair_model: str | None = None,
 ) -> dict[str, Any]:
     """Run on-policy GRPO/DAPO or KL-anchored SFT over a registered Task train split.
 
@@ -420,6 +422,16 @@ def run_grpo(
 
         if teacher_model is not None:
             teacher = _load_teacher(teacher_model, student=model, tok=tok, dtype=dtype).to(device)
+        teacher_repair_client = None
+        if teacher_repair_url and teacher_repair_model:
+            from durer.train.rollout_backend import AsyncOpenAIRolloutClient
+            from durer.train.teacher_repair import propose_verified_minimal_repair
+
+            teacher_repair_client = AsyncOpenAIRolloutClient(
+                teacher_repair_url, disable_thinking=True
+            )
+        else:
+            propose_verified_minimal_repair = None
         sampler = FrontierSampler(train_examples) if frontier_sampling else None
         sampler_path = out_root / "frontier_state.json"
         if sampler is not None:
@@ -712,8 +724,30 @@ def run_grpo(
                                     ),
                                     None,
                                 )
-                                added_any = False
                                 fb_fn = getattr(task, "feedback", None)
+                                if (
+                                    sibling_ok is None
+                                    and teacher_repair_client is not None
+                                    and propose_verified_minimal_repair is not None
+                                    and teacher_repair_model is not None
+                                    and comp_texts
+                                ):
+                                    seed_fb = (
+                                        fb_fn(ex_item, comp_texts[0]) if callable(fb_fn) else None
+                                    )
+                                    repaired = propose_verified_minimal_repair(
+                                        teacher_repair_client,
+                                        task,
+                                        ex_item,
+                                        failed_completion=comp_texts[0],
+                                        feedback_text=seed_fb,
+                                        teacher_model=teacher_repair_model,
+                                        max_tokens=max_new_tokens,
+                                    )
+                                    if repaired is not None:
+                                        sibling_ok = repaired
+                                        rescued += 1
+                                added_any = False
                                 for local_i in range(group_size):
                                     seq_i = base_offset + local_i
                                     if b_lengths[seq_i] <= 0:
@@ -1259,6 +1293,16 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional measured round TV cap for early stopping (PR-080)",
     )
+    parser.add_argument(
+        "--teacher-repair-url",
+        default=None,
+        help="Optional OpenAI/vLLM URL for PR-086 reward-gated minimal-repair teacher",
+    )
+    parser.add_argument(
+        "--teacher-repair-model",
+        default=None,
+        help="Model name on --teacher-repair-url for PR-086 minimal repairs",
+    )
     args = parser.parse_args(argv)
 
     run_grpo(
@@ -1298,6 +1342,8 @@ def main(argv: list[str] | None = None) -> int:
         sdpo_beta=args.sdpo_beta,
         max_turns=args.max_turns,
         stop_on_tv_cap=args.stop_on_tv_cap,
+        teacher_repair_url=args.teacher_repair_url,
+        teacher_repair_model=args.teacher_repair_model,
     )
     return 0
 
