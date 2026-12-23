@@ -9,3 +9,9 @@
 2026-12-23 19:18 START v2-eval-and-cert (try 2)
 2026-12-23 19:23 FAIL  v2-eval-and-cert (see campaign-v2-turbo-r2/v2-eval-and-cert.log)
 2026-12-23 19:53 CAMPAIGN_FINISHED: 2 steps done. Results: durer-runs/durer-results.zip
+2026-12-23 21:51 === session start: NVIDIA L4
+2026-12-23 21:51 START preflight
+2026-12-23 21:57 PREFLIGHT_OK. The long run is starting; it is safe to leave it alone.
+2026-12-23 21:57 START v2-eval-and-cert (try 1)
+2026-12-23 22:33 DONE  v2-eval-and-cert (36 min)
+2026-12-23 22:33 START v2-tpl1-1_7b (try 1)

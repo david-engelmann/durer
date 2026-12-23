@@ -116,10 +116,11 @@ def _default_spider_loader(split: str) -> Iterable[dict[str, Any]]:
         json_name = "dev.json" if split == "test" else "train_spider.json"
         return _load_spider_local_dir(root / "database", root / json_name, prefix=split)
 
+    if split != "test":
+        return []
     from datasets import load_dataset
 
-    hf_split = "validation" if split == "test" else "train"
-    return load_dataset("richardr1126/spider-context-validation", split=hf_split)
+    return load_dataset("richardr1126/spider-context-validation", split="validation")
 
 
 class SpiderText2SQLTask:

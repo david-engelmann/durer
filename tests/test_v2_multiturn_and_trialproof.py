@@ -241,3 +241,10 @@ def test_trialproof_export_from_archived_final_exam(tmp_path: Path) -> None:
     )
     assert direct["error_reduction_ratio"] == 0.5
     assert direct["malleability_per_tv"] == 500.0
+
+
+def test_default_spider_loader_skips_non_test_splits_for_hf_validation_only() -> None:
+    from durer.tasks.spider import _default_spider_loader
+
+    assert list(_default_spider_loader("train")) == []
+    assert list(_default_spider_loader("dev")) == []

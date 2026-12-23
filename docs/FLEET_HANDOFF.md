@@ -62,13 +62,15 @@ completed_prs:
   - PR-080
   - PR-081
   - PR-082
+  - PR-084
   - PR-085
+  - PR-088
 remaining_ops_prs: []
 open_roadmap_prs:
   - "PR-043..PR-049 Track L (PR-042, PR-043, PR-045, PR-046, PR-079, PR-003 done; PR-044 signed packages verified in Drive, HF publisher ready, awaiting .safetensors; PR-047 met on one seed; PR-049 1.7B final exam done 59.14%->64.55%, 8B training pending; PR-048 second task family pending)"
   - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
   - "PR-054..PR-070 experiments (PR-053, PR-077, PR-078, PR-078b, PR-079, PR-080 done; see Suggested Sequencing)"
-  - "Durer v2.0 (PR-081..PR-091): PR-081/082/085 verified live on L4; campaign-v2-turbo-r2 finished both 60-step training arms (cispo 60.05%->60.55%/61.45% repair1, TV=0.0408; sdpo train KL=0.2832, TV=0.0328, stopped_early=false). Next: resume v2-eval-and-cert after load_split fix to score sdpo_1_7b, emit certs/promotion/trialproof.json, and score Spider."
+  - "Durer v2.0 (PR-081..PR-091): PR-081/082/084/085/088 verified live on L4; campaign-v2-turbo-r2 finished v2-eval-and-cert (sdpo 60.05%->64.30%/64.40% repair1, z=4.82, e=14,312.7, promote=true, envelope_pass=true, 110.85 pts/TV; cispo 60.55%/61.45%, envelope_pass=true). v2-tpl1-1_7b running now (tpl1_base_test=10.8%). Fixed Spider HF validation-only split bug."
   - "trialproof (shipped & live): https://github.com/david-engelmann/trialproof + https://david-engelmann.github.io/trialproof/ (16-model CN/US/EU matrix, bit-exact TPL-1 DSL, 4-SVG zero-CDN site)"
 ci_status: "green on main"
 published_versions:
