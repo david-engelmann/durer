@@ -257,7 +257,8 @@ def test_sdpo_prompt_and_stop_gradient_loss() -> None:
 
 
 def test_calibrated_safe_measured_tv_certificate(tmp_path: Path) -> None:
-    from safetensors.numpy import save_file
+    sf_np = pytest.importorskip("safetensors.numpy")
+    save_file = sf_np.save_file
 
     ad = tmp_path / "adapter"
     ad.mkdir()

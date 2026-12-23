@@ -135,6 +135,7 @@ Every component works standalone and interoperates through frozen `v1.0` cryptog
 | **`durer`** | `v1.0.0` | Four-ring gated compounding RL, Rust `durer-commitd` / `durer-sandbox`, Lean `4.36.0` measured-TV proofs | `SafeMeasuredTVCommit`, `.receipt.sig` |
 | [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker HTML5 cards, `K-FAC` / `EAP-IG` | `DURER-MECH-EVAL-V1\0` |
 | [`drypoint`](https://github.com/david-engelmann/drypoint) | `v0.3.0` | Standalone paranoid Lean multi-kernel attestor supporting `MultiRoundEnvelope` &amp; measured-TV proofs | `durer-lean-paranoid-v1` |
+| [`trialproof`](https://github.com/david-engelmann/trialproof) | `v1.0` | Open-weight model malleability &amp; refinability benchmark ([live leaderboard](https://david-engelmann.github.io/trialproof/)), CN/US/EU 16-model matrix, bit-exact `TPL-1` zero-contamination DSL | `trialproof-run-v1` |
 
 ---
 

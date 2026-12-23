@@ -14,8 +14,8 @@
 set -uo pipefail
 
 RUNS="${OUT_ROOT:?OUT_ROOT must be set}"
-STATE="$RUNS/campaign-v2-turbo"
-V2_OUT="$RUNS/v2-turbo"
+STATE="$RUNS/campaign-v2-turbo-r2"
+V2_OUT="$RUNS/v2-turbo-r2"
 LOCAL="${LOCAL_ROOT:-/content}"
 JOB=(bash scripts/colab/run_job.sh)
 export OUT_ROOT
@@ -243,10 +243,42 @@ generate_solution_lean(metrics, out_path=cert_dir / "Solution.lean")
 print(json.dumps({"arm": ad.parent.parent.name, "tv_vs_base": tv_base, "spectral_pass": metrics["spectral_pass"]}))
 PY
 
+    python - "$evals/base_dev/eval.jsonl" "$evals/${ARM}_dev/eval.jsonl" "$evals/${ARM}_drift.json" "$evals/${ARM}_promotion.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+from durer.train.gate import promotion_decision
+
+base_j, cand_j, drift_j, promo_out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
+drift = json.loads(drift_j.read_text(encoding="utf-8"))
+res = promotion_decision(
+    base_j,
+    cand_j,
+    anchor_kl=float(drift["anchor_kl"]),
+    max_logit_shift=float(drift.get("max_logit_shift", 0.0)),
+    anchor_kl_source="measured",
+    z_threshold=2.0,
+    kl_budget=0.430336,
+    min_n=30,
+)
+res["task"] = "text2sql_heldout"
+promo_out.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+PY
+
     python -m durer.cli trialproof-export \
       --base-summary "$evals/base_dev/summary.json" \
       --cand-summary "$evals/${ARM}_dev/summary.json" \
+      --promotion "$evals/${ARM}_promotion.json" \
       --drift "$evals/${ARM}_drift.json" \
+      --region CN \
+      --lab "Alibaba Qwen" \
+      --tier-class tier1_edge_1_4b \
+      --regime rlvr \
+      --track open-v1 \
+      --model-variant base \
+      --params-b 1.7 \
+      --license Apache-2.0 \
+      --run-id "qwen3-1.7b_${ARM}_v2-turbo-r2" \
       --out "$evals/${ARM}_trialproof.json"
   done
 
