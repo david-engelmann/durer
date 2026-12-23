@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 
 from durer.tasks import get_task, list_tasks
+from durer.tasks.base import Task
+from durer.tasks.eval_cone import build_eval_cone
 from durer.tasks.tpl1_dsl import (
     TrialproofDSLTask,
     eval_tpl1_program,
@@ -159,3 +161,46 @@ def test_trialproof_export_includes_v1_launch_fields(tmp_path: Path) -> None:
     assert rec["regime"] == "rlvr"
     assert rec["pre_rl_headroom"]["headroom_gap_pts"] == 32.0
     assert out.is_file()
+
+
+def test_tpl1_task_protocol_parity_and_eval_cone() -> None:
+    class _DummyTok:
+        def apply_chat_template(self, msgs, *, tokenize=False, add_generation_prompt=True, **_kw):
+            _ = tokenize, add_generation_prompt
+            return "\n".join(f"{m['role']}: {m['content']}" for m in msgs)
+
+    _, sha25 = generate_tpl1_examples(42, 25)
+    assert sha25 == "d94c736e03ead754d64f4d9240972cf1fbca3a0f44015a7cebcf422d25c52e82"
+
+    task = TrialproofDSLTask(train_size=12, dev_size=4, anchor_size=4, test_size=5)
+    assert isinstance(task, Task)
+    manifest, splits = task.split_manifest_and_splits(seed=0)
+    assert set(splits) == {"train", "dev", "anchor", "test"}
+    assert len(splits["train"]) == 12
+    assert len(splits["dev"]) == 4
+    assert len(splits["anchor"]) == 4
+    assert len(splits["test"]) == 5
+
+    ex = splits["test"][0]
+    prompt = task.render_prompt(ex, _DummyTok())
+    assert task.SYSTEM_INSTRUCTION in prompt
+    assert ex["question"] in prompt
+    ref = task.extract_reference(ex)
+    assert task.extract_prediction(f"```tpl1\n{ref}\n```") == ref
+    assert task.is_correct(ex, ref)
+    assert task.reward(ex, ref) == 1.0
+    assert task.reward(ex, "WHEN score >= 0 => SET 1; ELSE => SET 0") in {0.15, 1.0}
+    assert task.reward(ex, "invalid syntax") == 0.0
+    assert task.reward(ex, "WHEN score >= 0 => SET 1", truncated=True) == 0.0
+    assert task.execution_error(ex, "bad") is not None
+    assert task.feedback(ex, "bad") is not None
+    assert task.execution_error("bad", ex) is not None
+    assert task.feedback("bad", ex) is not None
+
+    cone = build_eval_cone(
+        task,
+        manifest_sha256=manifest["manifest_sha256"],
+        test_rows=splits["test"],
+        eval_config={"split": "test", "limit": 5, "seed": 0},
+    )
+    assert len(cone["blake3"]) == 64

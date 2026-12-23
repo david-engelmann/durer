@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from durer.tasks.base import Task, apply_chat_prompt
+from durer.train.splits import apply_split_manifest, build_split_manifest
 
 TPL1_INT_FIELDS = frozenset({"score", "age", "amount"})
 TPL1_STR_FIELDS = frozenset({"tier", "region"})
@@ -325,6 +326,7 @@ class TrialproofDSLTask(Task):
     """Executable `TPL-1` zero-contamination policy DSL task (`tpl1_novel_dsl`)."""
 
     name: str = "tpl1_novel_dsl"
+    max_new_tokens: int = 192
     jsonl_path: str | Path | None = None
     train_size: int = 1200
     dev_size: int = 400
@@ -335,6 +337,18 @@ class TrialproofDSLTask(Task):
         "Output ONLY a single-line valid TPL-1 policy program with no markdown fences "
         "and no explanation."
     )
+
+    @staticmethod
+    def _with_task_fields(rows: list[dict[str, Any]], prefix: str) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for idx, row in enumerate(rows):
+            item = dict(row)
+            item.setdefault("idx", idx)
+            item.setdefault("id", f"{prefix}:{idx}")
+            item["question"] = str(item.get("question") or item["prompt"])
+            item["answer"] = str(item.get("answer") or item["reference_program"])
+            out.append(item)
+        return out
 
     def _load_examples_for_split(self, split: str, seed: int) -> list[dict[str, Any]]:
         if self.jsonl_path is not None:
@@ -365,14 +379,62 @@ class TrialproofDSLTask(Task):
             rows = rows[:limit]
         return rows
 
-    def format_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:
+    def split_manifest_and_splits(
+        self,
+        *,
+        seed: int = 0,
+    ) -> tuple[dict[str, Any], dict[str, list[dict[str, Any]]]]:
+        if self.jsonl_path is not None:
+            raw = self._with_task_fields(self._load_examples_for_split("train", seed), "train")
+            train_all = raw
+            test_all = self._with_task_fields(self._load_examples_for_split("test", seed), "test")
+            dev_size = min(self.dev_size, max(len(train_all) - 2, 0))
+            anchor_size = min(self.anchor_size, max(len(train_all) - dev_size - 1, 0))
+        else:
+            train_raw = self._load_examples_for_split("train", seed)
+            dev_raw = self._load_examples_for_split("dev", seed)
+            anchor_raw = self._load_examples_for_split("anchor", seed)
+            test_raw = self._load_examples_for_split("test", seed)
+            train_all = self._with_task_fields(train_raw + dev_raw + anchor_raw, "train")
+            test_all = self._with_task_fields(test_raw, "test")
+            dev_size = len(dev_raw)
+            anchor_size = len(anchor_raw)
+        manifest = build_split_manifest(
+            self.name,
+            train_all,
+            test_all,
+            seed=seed,
+            dev_size=dev_size,
+            anchor_size=anchor_size,
+        )
+        splits_map = apply_split_manifest(manifest, train_all, test_all)
+        return manifest, splits_map
+
+    def splits(self, *, seed: int = 0) -> dict[str, list[dict[str, Any]]]:
+        _, splits_map = self.split_manifest_and_splits(seed=seed)
+        return splits_map
+
+    def render_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:
         return apply_chat_prompt(
-            str(example["prompt"]),
             tokenizer,
-            system=self.SYSTEM_INSTRUCTION,
+            self.SYSTEM_INSTRUCTION,
+            str(example.get("question") or example["prompt"]),
         )
 
+    def format_prompt(self, example: dict[str, Any], tokenizer: Any) -> str:
+        return self.render_prompt(example, tokenizer)
+
+    def extract_reference(self, example: dict[str, Any]) -> str:
+        return str(example.get("reference_program") or example["answer"])
+
+    def extract_prediction(self, completion: str) -> str | None:
+        prog = self._extract_program(completion)
+        return prog if prog else None
+
     def _extract_program(self, completion: str) -> str:
+        think_end = completion.rfind("</think>")
+        if think_end != -1:
+            completion = completion[think_end + len("</think>") :]
         txt = completion.strip()
         if "```" in txt:
             parts = txt.split("```")
@@ -384,7 +446,7 @@ class TrialproofDSLTask(Task):
                 txt = " ".join(line.strip() for line in lines if line.strip())
         return " ".join(txt.splitlines()).strip()
 
-    def score(self, completion: str, example: dict[str, Any]) -> bool:
+    def is_correct(self, example: dict[str, Any], completion: str) -> bool:
         prog = self._extract_program(completion)
         try:
             for tc in example["test_cases"]:
@@ -395,8 +457,41 @@ class TrialproofDSLTask(Task):
             return False
         return True
 
-    def execution_error(self, completion: str, example: dict[str, Any]) -> str | None:
+    def score(self, completion: str, example: dict[str, Any]) -> bool:
+        return self.is_correct(example, completion)
+
+    def reward(
+        self,
+        example: dict[str, Any],
+        completion: str,
+        *,
+        truncated: bool = False,
+    ) -> float:
+        prog = self._extract_program(completion)
+        if not prog:
+            return 0.0
+        if truncated and "ELSE" not in prog.upper():
+            return 0.0
+        try:
+            parse_tpl1_program(prog)
+            all_pass = True
+            for tc in example["test_cases"]:
+                got = eval_tpl1_program(prog, tc["input"])
+                if not _eval_value_eq(got, tc["expected"]):
+                    all_pass = False
+        except (ValueError, KeyError, TypeError):
+            return 0.0
+        return 1.0 if all_pass else 0.15
+
+    @staticmethod
+    def _unpack_args(first: Any, second: Any) -> tuple[dict[str, Any], str]:
+        if isinstance(first, dict):
+            return first, str(second)
+        return second, str(first)
+
+    def execution_error(self, first: Any, second: Any) -> str | None:
         """Runtime-only syntax/type error diagnostic (zero reference leakage)."""
+        example, completion = self._unpack_args(first, second)
         prog = self._extract_program(completion)
         try:
             parse_tpl1_program(prog)
@@ -406,8 +501,9 @@ class TrialproofDSLTask(Task):
             return f"TPL-1 error: {exc}"
         return None
 
-    def feedback(self, completion: str, example: dict[str, Any]) -> str | None:
+    def feedback(self, first: Any, second: Any) -> str | None:
         """Actionable test-case feedback for `SDPO` self-distillation."""
+        example, completion = self._unpack_args(first, second)
         prog = self._extract_program(completion)
         try:
             parse_tpl1_program(prog)
