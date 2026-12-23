@@ -521,3 +521,28 @@ The single unread 2,330-row upstream final-exam split was evaluated once under g
   - `durer-qwen3-1.7b-text2sql-v1`: leaf `0`, Merkle root `c9b8f510f3d54a06c9056a7261644967667d68f474cfb98c6ffed856442920ec` (`digest 04406a60...`)
   - `durer-qwen3-0.6b-text2sql-v1`: leaf `1`, Merkle root `20c8be7940874af48a9c5c6ea406ba54f35d014b7d5202d38a7841b96675ec08` (`digest f577e782...`)
 - **`live-vllm-smoke` (`PR-003` Part B, VERIFIED LIVE 2026-12-22 21:42–21:47 UTC, [`LINUX_VLLM_SMOKE_LOG.md`](LINUX_VLLM_SMOKE_LOG.md)):** First attempt hit `ensurepip` exit `1` on Colab's Python 3.13 image. After switching to `uv venv --python 3.12` + `/pause?mode=keep` + PEFT directory staging (`commit 083d0d8`), **`durer-commitd` completed a dual-witness signed transactional LoRA commit against live `vllm==0.35.0` on NVIDIA L4 in `809 ms`**, `durer verify-receipt` returned `verified`, and `/v1/chat/completions` served both `Qwen/Qwen3-0.6B` and dynamically loaded `durer_06b_r3` (`LIVE_VLLM_SMOKE_OK`).
+
+---
+
+## 14. Campaign of 2026-12-23: `campaign-v2-turbo` Live L4 Diagnostics (`PR-081`–`PR-085`, `PR-088`)
+
+One unattended run of [`scripts/colab/campaign_v2_turbo.sh`](../../scripts/colab/campaign_v2_turbo.sh) on Colab **NVIDIA L4** (`14:16–16:00 UTC`, `preflight` + `v2-cispo-1_7b` + `v2-sdpo-1_7b` + `v2-eval-and-cert`; results archived verbatim under [`artifacts/campaign_2026-12-23_v2_turbo/`](artifacts/campaign_2026-12-23_v2_turbo/)).
+
+### 14.1 What Worked Live on GPU
+- **Colocated `vllm==0.35.0` prefix caching (`PR-081`):** Started cleanly on L4 alongside training (`gpu_memory_utilization=0.40`), sustaining **`798.2 tok/s`** generation throughput with a **`68.8%` prefix-cache hit rate** and `48` concurrent requests at `28.4%` KV cache usage.
+- **Active difficulty frontier (`PR-082`):** Cut wasted zero-signal batches from **`zero_sig = 0.88–1.00`** down to **`zero_sig = 0.12`** (`7/8` kept groups in **1** round, step 1 `reward=0.208`, `s=42.72s`).
+- **Multi-turn runtime error repair (`PR-085`):** On the `sdpo_1_7b` adapter (`n=2,000` dev rows), adding 1 runtime-error repair turn (`--repair-turns 1`, zero reference leakage) lifted accuracy from **`50.30%` → `50.85%`** (**`+0.55 pts`** with zero retraining).
+
+### 14.2 Exact Measurements (`text2sql_heldout`, `dev`, `n=2,000`, `manifest 72ad2476…`)
+
+| Arm | Dev Acc (`repair=0`) | Dev Acc (`repair=1`) | Δ vs Base | Anchor KL | TV vs Base | Max Logit Shift | Wall Time | Status |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `Qwen/Qwen3-1.7B` base | **`60.05%`** | — | — | `0.0000` | `0.0000` | `0.00` | — | baseline |
+| `v2-cispo-1_7b` | — | — | — | — | — | — | — | failed at step 1/60 (vLLM plain-text response) |
+| `v2-sdpo-1_7b` (`lr=2.8e-4`, `sdpo_beta=1.0`, `kl_beta=0.005`) | `50.30%` | **`50.85%`** | `−9.75 pts` (`−9.20 pts`) | **`1.1729`** (`UCB95=1.2229`) | `0.0787` | **`49.55`** | `1,779.8s` | **negative diagnostic** (`stopped_early_tv_cap: true`) |
+
+### 14.3 Four Root Causes Diagnosed & Fixed Immediately
+1. **`vllm==0.35.0` `/v1/load_lora_adapter` plain-text `200 OK` (`v2-cispo-1_7b` try 1):** `rollout_backend.py` called `resp.json()` blindly, throwing `JSONDecodeError`. **Fixed:** parse JSON safely, return `{"status": "loaded", "message": resp.text.strip()}` on plain-text `200 OK`, and auto-unload + retry once on `400 already loaded`.
+2. **Orphan `VLLM::EngineCore` holding port `8000` (`v2-cispo-1_7b` try 2):** Killing only `vllm_pid` left the child holding `8,814 MiB` VRAM (`OSError: Address already in use`). **Fixed:** spawn with `setsid` and clean up via `cleanup_vllm()` (process-group kill + `pkill` + health wait) before start and on `RETURN`.
+3. **`sdpo_1_7b` over-step collapse (`KL = 1.1729 nats`, `−9.75 pts`):** Two compounding causes: (a) `build_self_teacher_prompt()` appended retrospective teacher context *after* `task.render_prompt()`, corrupting the chat-template assistant prefix, and (b) `lr=2.8e-4, sdpo_beta=1.0, kl_beta=0.005` was ~3.5× too hot for `rank=16` `MuonOGD`. **Fixed:** inject teacher context into the *user* message copy before `task.render_prompt()` (`durer/train/sdpo.py`) and recalibrate `campaign_v2_turbo.sh` (`v2-sdpo-1_7b`: `lr=8e-5, kl_beta=0.05, sdpo_beta=0.25`; `v2-cispo-1_7b`: `lr=1e-4, kl_beta=0.02`).
+4. **`build_eval_cone()` unexpected kwarg `'split'` (`v2-eval-and-cert`):** `campaign_v2_turbo.sh` called `build_eval_cone(task, split="dev", ...)` instead of reading `eval_cone.json` or passing `(task, manifest_sha256=..., test_rows=..., eval_config=...)`. **Fixed:** updated `campaign_v2_turbo.sh` to match the real signature and verified syntax with `bash -n`.

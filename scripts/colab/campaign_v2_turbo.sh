@@ -34,6 +34,23 @@ ensure_vllm_venv() {
   fi
 }
 
+cleanup_vllm() {
+  local pid="${1:-}"
+  if [ -n "$pid" ]; then
+    kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+  fi
+  pkill -TERM -f "vllm serve" 2>/dev/null || true
+  pkill -TERM -f "VLLM::EngineCore" 2>/dev/null || true
+  for _ in $(seq 1 15); do
+    if ! curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  pkill -KILL -f "vllm serve" 2>/dev/null || true
+  pkill -KILL -f "VLLM::EngineCore" 2>/dev/null || true
+}
+
 run_v2_cispo() {
   set -euo pipefail
   local out="$V2_OUT/cispo_1_7b"
@@ -41,10 +58,11 @@ run_v2_cispo() {
   local extra_args=()
 
   mkdir -p "$out"
+  cleanup_vllm ""
   if ensure_vllm_venv >/dev/null 2>&1; then
     echo "=== Starting colocated vLLM prefix-cached server (Qwen/Qwen3-1.7B) ==="
     VLLM_SERVER_DEV_MODE=1 VLLM_ALLOW_RUNTIME_LORA_UPDATING=True \
-      "$LOCAL/vllm-venv/bin/vllm" serve Qwen/Qwen3-1.7B \
+      setsid "$LOCAL/vllm-venv/bin/vllm" serve Qwen/Qwen3-1.7B \
       --enable-prefix-caching \
       --enable-lora \
       --max-lora-rank 16 \
@@ -52,7 +70,7 @@ run_v2_cispo() {
       --gpu-memory-utilization 0.40 \
       --port 8000 > "$out/vllm.log" 2>&1 &
     vllm_pid=$!
-    trap 'kill "$vllm_pid" 2>/dev/null || true' RETURN
+    trap 'cleanup_vllm "$vllm_pid"' RETURN
     for _ in $(seq 1 120); do
       if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
         extra_args=(--rollout-backend-url http://127.0.0.1:8000 --rollout-lora-sync --rollout-concurrency 16)
@@ -64,7 +82,7 @@ run_v2_cispo() {
     if [ "${#extra_args[@]}" -eq 0 ]; then
       echo "WARN: colocated vLLM did not start cleanly; falling back to eager PyTorch rollouts"
       tail -n 30 "$out/vllm.log" || true
-      kill "$vllm_pid" 2>/dev/null || true
+      cleanup_vllm "$vllm_pid"
       vllm_pid=""
     fi
   fi
@@ -76,8 +94,8 @@ run_v2_cispo() {
     --objective cispo \
     --optimizer muon_ogd \
     --rank 16 \
-    --lr 0.00028 \
-    --kl-beta 0.005 \
+    --lr 0.00010 \
+    --kl-beta 0.02 \
     --ppo-epochs 2 \
     --clip-low 0.8 \
     --clip-high 1.28 \
@@ -98,10 +116,8 @@ run_v2_cispo() {
     --out "$out/train" \
     ${extra_args[@]+"${extra_args[@]}"}
 
-  if [ -n "$vllm_pid" ]; then
-    kill "$vllm_pid" 2>/dev/null || true
-    trap - RETURN
-  fi
+  cleanup_vllm "$vllm_pid"
+  trap - RETURN
 }
 
 run_v2_sdpo() {
@@ -115,9 +131,9 @@ run_v2_sdpo() {
     --objective sdpo \
     --optimizer muon_ogd \
     --rank 16 \
-    --lr 0.00028 \
-    --kl-beta 0.005 \
-    --sdpo-beta 1.0 \
+    --lr 0.00008 \
+    --kl-beta 0.05 \
+    --sdpo-beta 0.25 \
     --adaptive-temp \
     --steps 60 \
     --prompts-per-step 8 \
@@ -161,7 +177,7 @@ run_v2_eval_and_cert() {
       --out "$evals/${ARM}_dev_repair1"
 
     # Measure 512-anchor drift + calibrated SafeMeasuredTVCommit certificate (PR-088)
-    python - "$ad" "$evals/${ARM}_drift.json" "$evals/${ARM}_cert" <<'PY'
+    python - "$ad" "$evals/${ARM}_drift.json" "$evals/${ARM}_cert" "$evals/${ARM}_dev" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -170,7 +186,12 @@ from durer.tasks.eval_cone import build_eval_cone
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
 from durer.train.kl import measure_adapter_anchor_kl
 
-ad, drift_out, cert_dir = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
+ad, drift_out, cert_dir, dev_dir = (
+    Path(sys.argv[1]),
+    Path(sys.argv[2]),
+    Path(sys.argv[3]),
+    Path(sys.argv[4]),
+)
 cert_dir.mkdir(parents=True, exist_ok=True)
 drift = measure_adapter_anchor_kl(
     model_id="Qwen/Qwen3-1.7B",
@@ -183,7 +204,22 @@ drift = measure_adapter_anchor_kl(
 )
 drift_out.write_text(json.dumps(drift, indent=2) + "\n", encoding="utf-8")
 tv_base = float(drift.get("tv_vs_base", 0.0))
-cone = build_eval_cone(get_task("text2sql_heldout"), split="dev", limit=2000, seed=0)
+cone_file = dev_dir / "eval_cone.json"
+if cone_file.is_file():
+    cone = str(json.loads(cone_file.read_text(encoding="utf-8"))["blake3"])
+else:
+    task = get_task("text2sql_heldout")
+    summary_path = dev_dir / "summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8")) if summary_path.is_file() else {}
+    rows = task.load_split("dev", limit=2000, seed=0)
+    cone = str(
+        build_eval_cone(
+            task,
+            manifest_sha256=summary.get("manifest_sha256"),
+            test_rows=rows,
+            eval_config={"split": "dev", "limit": 2000, "seed": 0},
+        )["blake3"]
+    )
 metrics = measure_certificate_metrics(
     ad,
     anchor_kl=float(drift["anchor_kl"]),

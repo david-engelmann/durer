@@ -29,9 +29,11 @@ def build_self_teacher_prompt(
     sibling_solution: str | None = None,
     max_feedback_chars: int = 400,
 ) -> list[int]:
-    """Build an in-context retrospective self-teacher prompt for a failed rollout."""
-    base_prompt = str(task.render_prompt(example, tok))
-    sections: list[str] = [base_prompt.rstrip()]
+    """Build an in-context retrospective self-teacher prompt for a failed rollout.
+
+    Injects teacher context into the *user* question copy prior to `task.render_prompt`
+    so chat templates keep the assistant generation prefix intact.
+    """
     hints: list[str] = []
     if failed_completion.strip():
         hints.append(f"Previous failed attempt:\n{failed_completion.strip()[:max_feedback_chars]}")
@@ -43,11 +45,17 @@ def build_self_teacher_prompt(
         )
     if hints:
         hint_block = "\n\n".join(hints)
-        sections.append(
-            f"\n\n[Retrospective teacher context — use to guide the next token]\n{hint_block}\n"
-            "[End context]\n"
+        aug_example = dict(example)
+        base_q = str(example.get("question", "")).rstrip()
+        aug_example["question"] = (
+            f"{base_q}\n\n"
+            f"[Retrospective teacher context — use to guide the next token]\n{hint_block}\n"
+            "[End context]"
         )
-    return _encode_prompt_ids(tok, "".join(sections))
+        rendered = str(task.render_prompt(aug_example, tok))
+    else:
+        rendered = str(task.render_prompt(example, tok))
+    return _encode_prompt_ids(tok, rendered)
 
 
 def sdpo_token_kl_loss(

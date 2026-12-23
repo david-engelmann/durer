@@ -1,0 +1,32 @@
+{
+  "task": "text2sql_heldout",
+  "model": "Qwen/Qwen3-1.7B",
+  "adapter": {
+    "type": "none",
+    "path": null
+  },
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "runtime": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "datasets": "5.2.0",
+    "safetensors": "0.8.0"
+  },
+  "n": 2000,
+  "accuracy": 0.6005,
+  "wall_s": 0.043,
+  "tokens_per_s": 0.0,
+  "truncated_frac": 0.0,
+  "split": "dev",
+  "limit": 2000,
+  "seed": 0,
+  "manifest_sha256": "72ad2476f6943ee618bb9a057b9e478eba7f47dbd32f11eb2a29d95ba88794ea",
+  "legacy_exclude_tail": 0,
+  "vote_n": 1,
+  "repair_turns": 0,
+  "repaired_count": 0,
+  "tokens_per_row": 32.5
+}

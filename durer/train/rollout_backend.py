@@ -161,16 +161,26 @@ class AsyncOpenAIRolloutClient:
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
     def load_lora_adapter(self, lora_name: str, lora_path: str | Path) -> dict[str, Any]:
-        """Hot-load a PEFT LoRA directory on a live vLLM server (`PR-081`)."""
+        """Hot-load a PEFT LoRA directory on a live vLLM server (`PR-081`).
+
+        Handles plain-text `200 OK` bodies returned by `vllm==0.35.0` and retries once
+        after unloading if the adapter name is already registered (`400 Bad Request`).
+        """
         url = f"{self.root_url}/v1/load_lora_adapter"
+        payload = {"lora_name": str(lora_name), "lora_path": str(Path(lora_path).resolve())}
         with httpx.Client(transport=self._transport, timeout=self.timeout_s) as client:
-            resp = client.post(
-                url,
-                json={"lora_name": str(lora_name), "lora_path": str(Path(lora_path).resolve())},
-                headers=self._auth_headers(),
-            )
+            resp = client.post(url, json=payload, headers=self._auth_headers())
+            if resp.status_code == 400 and "already" in resp.text.lower():
+                self.unload_lora_adapter(lora_name)
+                resp = client.post(url, json=payload, headers=self._auth_headers())
             resp.raise_for_status()
-            return dict(resp.json()) if resp.content else {"status": "loaded"}
+            if not resp.content:
+                return {"status": "loaded"}
+            try:
+                data = resp.json()
+                return dict(data) if isinstance(data, dict) else {"status": "loaded", "data": data}
+            except ValueError:
+                return {"status": "loaded", "message": resp.text.strip()}
 
     def unload_lora_adapter(self, lora_name: str) -> None:
         """Best-effort unload of a previously hot-loaded LoRA adapter (`PR-081`)."""

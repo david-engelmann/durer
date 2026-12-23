@@ -1,0 +1,33 @@
+[eval] 1984/2000 acc=0.5086 tok/s=135.4
+[eval] 2000/2000 acc=0.5085 tok/s=134.4
+EVAL_OK task=text2sql_heldout accuracy=0.5085 wall_s=514.1
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 6170.69it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+Traceback (most recent call last):
+  File "<stdin>", line 22, in <module>
+TypeError: build_eval_cone() got an unexpected keyword argument 'split'
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 6213.25it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] resumed 2000/2000 completed rows
+EVAL_OK task=text2sql_heldout accuracy=0.6005 wall_s=0.043
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 6745.17it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] resumed 2000/2000 completed rows
+EVAL_OK task=text2sql_heldout accuracy=0.5030 wall_s=0.043
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 5523.78it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] resumed 2000/2000 completed rows
+EVAL_OK task=text2sql_heldout accuracy=0.5085 wall_s=0.041
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 6520.71it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+Traceback (most recent call last):
+  File "<stdin>", line 22, in <module>
+TypeError: build_eval_cone() got an unexpected keyword argument 'split'

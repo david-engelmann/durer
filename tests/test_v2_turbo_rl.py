@@ -137,6 +137,39 @@ def test_rollout_client_disable_thinking_and_lora_hot_swap() -> None:
     ]
 
 
+def test_rollout_client_handles_vllm_plaintext_and_already_loaded() -> None:
+    calls: list[str] = []
+    first_load = True
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal first_load
+        calls.append(request.url.path)
+        if request.url.path == "/v1/load_lora_adapter" and first_load:
+            first_load = False
+            return httpx.Response(
+                400,
+                text="LoRA adapter durer_step_0001 is already loaded.",
+            )
+        if request.url.path == "/v1/unload_lora_adapter":
+            return httpx.Response(200, text="Success: adapter unloaded.")
+        if request.url.path == "/v1/load_lora_adapter":
+            return httpx.Response(200, text="Success: LoRA adapter added successfully.")
+        return httpx.Response(404)
+
+    client = AsyncOpenAIRolloutClient(
+        "http://127.0.0.1:8000",
+        transport=httpx.MockTransport(handler),
+    )
+    res = client.load_lora_adapter("durer_step_0001", Path("/tmp/fake_lora"))
+    assert res["status"] == "loaded"
+    assert "added successfully" in res["message"]
+    assert calls == [
+        "/v1/load_lora_adapter",
+        "/v1/unload_lora_adapter",
+        "/v1/load_lora_adapter",
+    ]
+
+
 def test_task_execution_feedback_for_sdpo() -> None:
     sql_task = Text2SQLTask.from_rows(
         train_rows=[
@@ -183,14 +216,22 @@ def test_task_execution_feedback_for_sdpo() -> None:
 
 def test_sdpo_prompt_and_stop_gradient_loss() -> None:
     torch = pytest.importorskip("torch")
-    tok = _DummyTok()
 
     class _MockTask:
         def render_prompt(self, ex: dict[str, Any], tokenizer: Any) -> str:
-            return tokenizer.apply_chat_template([{"role": "user", "content": ex["question"]}])
+            return tokenizer.apply_chat_template([{"role": "user", "content": ex["question"]}]) + (
+                "\n<|assistant|>"
+            )
+
+    seen_prompts: list[str] = []
+
+    class _RecordingTok(_DummyTok):
+        def encode(self, text: str, add_special_tokens: bool = True) -> list[int]:
+            seen_prompts.append(text)
+            return super().encode(text, add_special_tokens=add_special_tokens)
 
     ids = build_self_teacher_prompt(
-        tok,
+        _RecordingTok(),
         _MockTask(),
         {"question": "Count users"},
         failed_completion="SELECT nope",
@@ -198,6 +239,8 @@ def test_sdpo_prompt_and_stop_gradient_loss() -> None:
         sibling_solution="SELECT COUNT(*) FROM users",
     )
     assert len(ids) > 20
+    assert seen_prompts[0].endswith("<|assistant|>")
+    assert "Retrospective teacher context" in seen_prompts[0].split("<|assistant|>")[0]
 
     s_logits = torch.randn(1, 5, 32, requires_grad=True)
     t_logits = torch.randn(1, 5, 32, requires_grad=True)

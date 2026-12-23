@@ -1,0 +1,90 @@
+=== Starting colocated vLLM prefix-cached server (Qwen/Qwen3-1.7B) ===
+vLLM colocated /health OK (rollout_lora_sync=true)
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 7030.94it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+[lora] attached r=16, trainable_params=17,432,576
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]
+Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1358.95it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]
+Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1631.63it/s]
+Fetching 8 files:   0%|          | 0/8 [00:00<?, ?it/s]
+Fetching 8 files: 100%|██████████| 8/8 [00:00<00:00, 1593.88it/s]
+[cispo] step=1/60 reward=0.208 zero_sig=0.12 groups=7 rounds=1 loss=-0.0195 s=42.72
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/content/durer/durer/train/grpo.py", line 1306, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "/content/durer/durer/train/grpo.py", line 1264, in main
+    run_grpo(
+    ~~~~~~~~^
+        model_id=args.model,
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<34 lines>...
+        stop_on_tv_cap=args.stop_on_tv_cap,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/content/durer/durer/train/grpo.py", line 1141, in run_grpo
+    rollout_client.load_lora_adapter(new_name, sync_dir)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/content/durer/durer/train/rollout_backend.py", line 173, in load_lora_adapter
+    return dict(resp.json()) if resp.content else {"status": "loaded"}
+                ~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/dist-packages/httpx/_models.py", line 832, in json
+    return jsonlib.loads(self.content, **kwargs)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/json/__init__.py", line 352, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/usr/lib/python3.13/json/decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.13/json/decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+=== Starting colocated vLLM prefix-cached server (Qwen/Qwen3-1.7B) ===
+vLLM colocated /health OK (rollout_lora_sync=true)
+Loading weights:   0%|          | 0/311 [00:00<?, ?it/s]
+Loading weights: 100%|██████████| 311/311 [00:00<00:00, 4057.43it/s]
+/usr/local/lib/python3.13/dist-packages/peft/import_utils.py:195: UserWarning: Found an incompatible version of torchao. Found version 0.10.0, but only versions above 0.16.0 are supported. torchao support in PEFT is disabled; if you want to use a torchao-quantized model with PEFT, please upgrade torchao.
+  warnings.warn(
+[lora] attached r=16, trainable_params=17,432,576
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 7 files:   0%|          | 0/7 [00:00<?, ?it/s]
+Fetching 7 files: 100%|██████████| 7/7 [00:00<00:00, 1452.32it/s]
+Fetching 21 files:   0%|          | 0/21 [00:00<?, ?it/s]
+Fetching 21 files: 100%|██████████| 21/21 [00:00<00:00, 1723.72it/s]
+Fetching 8 files:   0%|          | 0/8 [00:00<?, ?it/s]
+Fetching 8 files: 100%|██████████| 8/8 [00:00<00:00, 1514.19it/s]
+[cispo] step=1/60 reward=0.195 zero_sig=0.12 groups=7 rounds=1 loss=-0.0430 s=44.04
+Traceback (most recent call last):
+  File "<frozen runpy>", line 203, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/content/durer/durer/train/grpo.py", line 1306, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "/content/durer/durer/train/grpo.py", line 1264, in main
+    run_grpo(
+    ~~~~~~~~^
+        model_id=args.model,
+        ^^^^^^^^^^^^^^^^^^^^
+    ...<34 lines>...
+        stop_on_tv_cap=args.stop_on_tv_cap,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/content/durer/durer/train/grpo.py", line 1141, in run_grpo
+    rollout_client.load_lora_adapter(new_name, sync_dir)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/content/durer/durer/train/rollout_backend.py", line 172, in load_lora_adapter
+    resp.raise_for_status()
+    ~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/dist-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '400 Bad Request' for url 'http://127.0.0.1:8000/v1/load_lora_adapter'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/400

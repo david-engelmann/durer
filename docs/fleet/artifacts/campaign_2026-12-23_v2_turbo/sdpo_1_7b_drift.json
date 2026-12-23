@@ -1,0 +1,18 @@
+{
+  "kl_vs_base": 1.172919376571149,
+  "tv_vs_base": 0.0786831067710922,
+  "max_logit_shift_vs_base": 49.546875,
+  "n_anchor_tokens": 16072.0,
+  "anchor_kl": 1.172919376571149,
+  "anchor_kl_ucb95": 1.2229308409158097,
+  "n_anchors": 512.0,
+  "max_logit_shift": 49.546875,
+  "kl_upper_from_logit_shift": 1227.4464111328125,
+  "task": "text2sql_heldout",
+  "model": "Qwen/Qwen3-1.7B",
+  "adapter_type": "lora",
+  "adapter_path": "/content/drive/MyDrive/durer-runs/v2-turbo/sdpo_1_7b/train/final",
+  "parent_adapter_path": null,
+  "device": "cuda",
+  "dtype": "torch.bfloat16"
+}
