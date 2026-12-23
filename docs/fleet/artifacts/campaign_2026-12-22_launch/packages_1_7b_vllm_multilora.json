@@ -1,0 +1,16 @@
+{
+  "schema": "durer-vllm-multilora-v1",
+  "base_model": "Qwen/Qwen3-1.7B",
+  "lora_name": "durer-qwen3-1-7b-text2sql-v1",
+  "lora_path": "adapter",
+  "model_ref": "Qwen/Qwen3-1.7B:durer-qwen3-1-7b-text2sql-v1",
+  "cli_args": [
+    "Qwen/Qwen3-1.7B",
+    "--enable-lora",
+    "--lora-modules",
+    "durer-qwen3-1-7b-text2sql-v1=./adapter"
+  ],
+  "receipt_present": true,
+  "eval_cone_blake3": null,
+  "resolver_entrypoint": "durer.sync_plugins.vllm_lora_receipt_resolver"
+}

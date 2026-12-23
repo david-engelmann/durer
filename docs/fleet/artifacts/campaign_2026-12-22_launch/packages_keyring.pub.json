@@ -1,0 +1,9 @@
+{
+  "ring0_pubkey_hex": "de6bc988f5827c96463d8b21184307d25636e797bfb583149600039840841cba",
+  "lean_witnesses": {
+    "lean_witness_1": "cb2a3f7570ee7cd48fbad4823cbad41258b7755c3e1067115c71aaff62db7938"
+  },
+  "mech_witnesses": {
+    "mech_witness_1": "334c7b31602c7119f02546a473ba643750d810498cdd4422d19b03e5d52442c5"
+  }
+}

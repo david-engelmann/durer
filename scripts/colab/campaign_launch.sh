@@ -158,6 +158,8 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from durer.tasks import get_task
+from durer.tasks.eval_cone import build_eval_cone
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
 
 adapter_dir, promo_path, drift_path, rounds_completed, ev_dir = (
@@ -172,15 +174,23 @@ promo = json.loads(promo_path.read_text(encoding="utf-8"))
 drift = json.loads(drift_path.read_text(encoding="utf-8"))
 tv_base = float(drift.get("tv_vs_base", drift.get("tv", 0.0)))
 eval_cone = promo.get("eval_cone_blake3") or ""
+if len(eval_cone) != 64:
+    try:
+        eval_cone = build_eval_cone(get_task("text2sql_final_exam"), split="test", limit=2330, seed=0)
+    except Exception:
+        eval_cone = ""
 
 shutil.copy2(promo_path, ev_dir / "promotion.json")
 extra = {
     "drift_envelope": "total_tv_le_measured_chain",
+    "per_round_tv": tv_base,
+    "tv_vs_base": tv_base,
     "round_tv": tv_base,
     "total_tv": tv_base,
     "per_round_tv_cap": 0.068,
     "total_drift_tv_cap": 0.205,
     "rounds_completed": rounds_completed,
+    "max_rounds": max(rounds_completed, 1),
     "n_anchors": int(drift.get("n_anchors", 512)),
     "eval_cone_blake3": eval_cone if len(eval_cone) == 64 else None,
 }
@@ -189,6 +199,7 @@ cert_metrics = measure_certificate_metrics(
     anchor_kl=float(drift["anchor_kl"]),
     max_logit_shift=float(drift.get("max_logit_shift", 0.0)),
     kl_budget=0.430336,
+    eta_spectral_max=1.0,
     extra=extra,
 )
 (ev_dir / "certificate.json").write_text(json.dumps(cert_metrics, indent=2) + "\n", encoding="utf-8")

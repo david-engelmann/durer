@@ -508,9 +508,16 @@ The single unread 2,330-row upstream final-exam split was evaluated once under g
 ### 13.2 `compound-1_7b` (`PR-079` 2-Seed × 3-Round)
 
 - Hit the 4-hour step timeout during `seed_1` round 2 (`step 44/60`, `kl = 0.466` at step 40).
-- `seed_0` completed all 3 rounds in `9,215 s` (`2.56 h`), peaking at **`64.25%` dev** (Round 1: `0.6075 → 0.6080`, Round 2: `0.6005 → 0.6425`, Round 3: `0.6005 → 0.6375`) with **`0` promoted rounds** (`active_adapter_path: null`), damped below `ladder_1_7b_blaze_s0` (`66.35%`) by `kl_beta: 0.05`.
+- `seed_0` completed all 3 rounds in `9,215 s` (`2.56 h`), peaking at **`64.25%` dev** (Round 1: `0.6075 → 0.6080`, Round 2: `0.6005 → 0.6425`, Round 3: `0.6005 → 0.6375`) with **`0` promoted rounds** (`active_adapter_path: null`).
+- **Root causes found from `durer-results/` ledgers:**
+  1. `configs/loop_text2sql_1_7b_compound_pr079.yaml` had `dev_only: true`, which short-circuits `durer/loop/runner.py` before `promote_base` — so Rounds 2 and 3 both started from the untrained base (`0.6005` dev) instead of chaining onto Round 1 (`fixed: dev_only: false`).
+  2. Uniform sampling burned most rollouts on `zero_sig = 0.88–1.00` groups (fixed in Wave 1 `PR-082` active difficulty frontier + `PR-081` `vLLM` prefix-cached rollouts + `PR-083` `CISPO`/`GSPO`).
 
-### 13.3 Signed Adapter Packages (`PR-044`) & Live `vLLM` Smoke (`PR-003` Part B)
+### 13.3 Signed Adapter Packages (`PR-044`), Lean Fallback Diagnosis, & Live `vLLM` Smoke (`PR-003` Part B)
 
+- **`final_exam_Solution.lean` root cause:** `Solution.lean` fell back to v1 `SafeWeightCommit` with `etaSpectralMax = 1/20` (`0.05 < 0.4180`) because `campaign_launch.sh` passed `round_tv`/`total_tv` instead of `per_round_tv`/`tv_vs_base` + `eval_cone_blake3` and used the default `eta_spectral_max = 0.05` (fixed in `PR-088`).
 - **`package-adapters` (DONE, <1 min):** Packaged and verified both `durer-qwen3-1.7b-text2sql-v1` and `durer-qwen3-0.6b-text2sql-v1` against live `durer-commitd` (`receipt_verified: true` for both, `PACKAGES_VERIFIED_OK`), stored in `My Drive/durer-runs/packages/`.
+  - Ring-0 Ed25519 pubkey: `de6bc988f5827c96463d8b21184307d25636e797bfb583149600039840841cba`
+  - `durer-qwen3-1.7b-text2sql-v1`: leaf `0`, Merkle root `c9b8f510f3d54a06c9056a7261644967667d68f474cfb98c6ffed856442920ec` (`digest 04406a60...`)
+  - `durer-qwen3-0.6b-text2sql-v1`: leaf `1`, Merkle root `20c8be7940874af48a9c5c6ea406ba54f35d014b7d5202d38a7841b96675ec08` (`digest f577e782...`)
 - **`live-vllm-smoke` (`PR-003` Part B, VERIFIED LIVE 2026-12-22 21:42–21:47 UTC, [`LINUX_VLLM_SMOKE_LOG.md`](LINUX_VLLM_SMOKE_LOG.md)):** First attempt hit `ensurepip` exit `1` on Colab's Python 3.13 image. After switching to `uv venv --python 3.12` + `/pause?mode=keep` + PEFT directory staging (`commit 083d0d8`), **`durer-commitd` completed a dual-witness signed transactional LoRA commit against live `vllm==0.35.0` on NVIDIA L4 in `809 ms`**, `durer verify-receipt` returned `verified`, and `/v1/chat/completions` served both `Qwen/Qwen3-0.6B` and dynamically loaded `durer_06b_r3` (`LIVE_VLLM_SMOKE_OK`).

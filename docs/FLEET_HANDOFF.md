@@ -1,6 +1,6 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-22T21:50:00Z"
+updated_utc: "2026-12-23T03:45:00Z"
 repo: "https://github.com/david-engelmann/durer"
 default_branch: main
 git_object_format: sha256
@@ -65,7 +65,8 @@ open_roadmap_prs:
   - "PR-043..PR-049 Track L (PR-042, PR-043, PR-045, PR-046, PR-079, PR-003 done; PR-044 signed packages verified in Drive, awaiting HF Hub upload; PR-047 met on one seed; PR-049 1.7B final exam done 59.14%->64.55%, 8B training pending; PR-048 second task family pending)"
   - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
   - "PR-054..PR-070 experiments (PR-053, PR-077, PR-078, PR-078b, PR-079, PR-080 done; see Suggested Sequencing)"
-  - "PR-071..PR-076 Ray/Anyscale compatibility backends"
+  - "Durer v2.0 (PR-081..PR-091): Wave 1 (vLLM rollout LoRA sync, active frontier, CISPO/GSPO/Dr.GRPO/PPO epochs/adaptive temp), PR-084 (SDPO rich feedback), and PR-088 (calibrated SafeMeasuredTVCommit) implemented; live L4 benchmarks next"
+  - "trialproof (planned standalone sister repo): peira-style Open-Weight Model Malleability & Refinability Benchmark + public leaderboard"
 ci_status: "green on main"
 published_versions:
   crates_io: "1.0.0 (durer, durer-commitd, durer-sandbox) via zero-secret OIDC Trusted Publishing"

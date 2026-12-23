@@ -22,6 +22,51 @@ def group_advantages(rewards: np.ndarray, eps: float = 1e-6) -> np.ndarray:
     return ((r - np.mean(r)) / (np.std(r) + eps)).astype(np.float64)
 
 
+def dr_grpo_advantages(rewards: np.ndarray) -> np.ndarray:
+    """Compute Dr. GRPO zero-mean advantages without per-group std division (PR-083)."""
+    r = np.asarray(rewards, dtype=np.float64)
+    if r.ndim != 1:
+        raise ValueError(f"Expected 1D rewards array, got shape {r.shape}")
+    if r.size == 0 or float(np.max(r) - np.min(r)) == 0.0:
+        return np.zeros_like(r, dtype=np.float64)
+    return (r - np.mean(r)).astype(np.float64)
+
+
+def cispo_clipped_ratio(
+    logp_new: np.ndarray,
+    logp_old: np.ndarray,
+    *,
+    clip_low: float = 0.8,
+    clip_high: float = 1.28,
+) -> np.ndarray:
+    """Compute CISPO detached clipped token-level importance weights (PR-083)."""
+    lp_new = np.asarray(logp_new, dtype=np.float64)
+    lp_old = np.asarray(logp_old, dtype=np.float64)
+    if lp_new.shape != lp_old.shape:
+        raise ValueError(f"Expected matching shapes, got {lp_new.shape} and {lp_old.shape}")
+    ratio = np.exp(np.clip(lp_new - lp_old, -20.0, 20.0))
+    return np.clip(ratio, float(clip_low), float(clip_high)).astype(np.float64)
+
+
+def gspo_sequence_clipped_ratio(
+    seq_logp_new: np.ndarray,
+    seq_logp_old: np.ndarray,
+    seq_lengths: np.ndarray,
+    *,
+    clip_low: float = 0.8,
+    clip_high: float = 1.28,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute GSPO length-normalized sequence ratios and clipped bounds (PR-083)."""
+    lp_new = np.asarray(seq_logp_new, dtype=np.float64)
+    lp_old = np.asarray(seq_logp_old, dtype=np.float64)
+    lengths = np.maximum(np.asarray(seq_lengths, dtype=np.float64), 1.0)
+    if not (lp_new.shape == lp_old.shape == lengths.shape):
+        raise ValueError("seq_logp_new, seq_logp_old, and seq_lengths must share shape")
+    raw_ratio = np.exp(np.clip((lp_new - lp_old) / lengths, -20.0, 20.0))
+    clipped = np.clip(raw_ratio, float(clip_low), float(clip_high))
+    return raw_ratio.astype(np.float64), clipped.astype(np.float64)
+
+
 def filter_zero_signal_groups(rewards_by_group: Sequence[np.ndarray]) -> list[int]:
     """Return group indices whose rollout rewards are not all equal (DAPO dynamic sampling)."""
     kept: list[int] = []

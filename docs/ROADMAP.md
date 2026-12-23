@@ -78,7 +78,8 @@ All three standalone, vendor-neutral sister repositories are shipped on GitHub w
 
 - **[`hardground`](https://github.com/david-engelmann/hardground) (`v1.0.0`)** — *(formerly planned as `mintmark`)* Pre-loop verifiable task bundle (`VTB v1`), leak-free split manifest, anti-hack grader fuzzer (`hardground audit-grader`), SQL vacuity-row filter, bundled SQLite multi-world grading, `eval_cone_blake3`, single-use `test_slices.json`, exact sign-test retention, quarantine, e-values, DSSE, and LSH. Load exports directly via `JsonlTask.from_hardground_export`.
 - **[`schlieren`](https://github.com/david-engelmann/schlieren) (`v0.5.0`)** — Post-train white-box weight-diff (`safetensors` + `GGUF` v2/v3 geometry, SVD, Intruder Dimensions, `GMT-Hybrid` invariants), multi-round LoRA chain interference (`schlieren interference`), `Delta-Crosscoder`, `EAP-IG`, Fisher-Rao `IGS`, Linear CKA, interactive HTML5 Model/Trajectory Diff Cards (with TV vs. Pinsker KL chart), and native `durer-mech-eval-v1` + `DURER-COMMIT-V1` Ed25519 attestations.
-- **[`drypoint`](https://github.com/david-engelmann/drypoint) (`v0.3.0`)** — *(formerly planned as `paraproof`)* Standalone Lean 4.36.0 proof-carrying ML theorem library (including `Drypoint.MultiRoundEnvelope` and `SafeMeasuredTVCommit`, zero `sorry`) and fail-closed Rust 5-kernel `--paranoid` verifier (`lean4_official`, `nanoda`, `lean4lean`, `con-leche`, `con-ron`) with Landlock ABI ≥4 enforcement and native `durer-lean-paranoid-v1` attestation interop.
+- **[`drypoint`](https://github.com/david-engelmann/drypoint) (`v0.3.0`)** — *(formerly planned as `paraproof`)* Standalone Lean 4.36.0 proof-carrying ML theorem library (including `Drypoint.MultiRoundEnvelope` and `SafeMeasuredTVCommit`, zero `sorry`) and fail-closed Rust 5-kernel `--paranoid` verifier (`lean4_official`, `nanoda`, `lean4lean`, `con-leche`, `con-ron`) with Landlock ABI >= 4 enforcement and native `durer-lean-paranoid-v1` attestation interop.
+- **`trialproof` *(planned standalone sister repo)*** — Neutral, versioned `peira`-style **Open-Weight Model Malleability & Refinability Benchmark** and zero-CDN static public leaderboard (`suite-v1`). Evaluates paired Pre-RL vs. Post-RL twins across Apache-2.0/MIT small models (`Qwen3`, `SmolLM3`, `Phi-4-mini`, `Gemma-4`, `OLMo`, `Granite`) on 6 orthogonal axes with 95% CIs: paired gain (`Δ_task`, `z`, McNemar `p`), Error Reduction Ratio (`ERR = Δ / (1 - Base)`), Malleability Index (`Δ / TV`), Retention Elasticity (`gsm8k` + `code_mbpp`), Base-vs-Instruct Crystallization Gap, and Effective Size Multiplier / `vLLM` `tok/s`.
 
 ### `v0.2.0` – `v1.0.0` Atomic PR Queue
 
@@ -351,3 +352,30 @@ Re-baselined 2026-12-20, after compounding worked (PR-047, [`TRAINING_RESULTS.md
 | Shadow-ablation adapter credit, 1-step REPL lookahead in `prover_agent`, a DSSE export of receipts, stall detection, CatBoost feature discovery | Defer | Useful, but not on the critical path to compounding. Rationale in the Jev digest. |
 | `TWLR` / `NP-LoRA` | Reject | Not on the path to better small-model weights. |
 | A receipt-verifying Ray Serve loader, Ray Train gate hook, cross-node mTLS listener, RLlib | Defer | Revisit when a real deployment needs them. Notes are in the Ray survey. |
+
+---
+
+## Durer v2.0 — 100x Signal & Capability Multiplier (PR-081 – PR-091)
+
+> **Goal:** Multiply effective learning signal per GPU-hour by `30x–100x` (`vLLM` prefix-cached rollouts × active difficulty frontier × token-level `SDPO` credit assignment) and push small Apache-2.0 models decisively past untrained larger tiers (`Qwen3-1.7B` past `Qwen3-8B` and toward `80%+` on `text2sql_spider` / `code_mbpp`) while keeping Rust Ring-0 and Lean 4.36.0 guarantees airtight.
+
+### Wave 1 — Compute & Signal Engine (`PR-081` – `PR-083`)
+- `[~]` **PR-081 (Colocated `vLLM` Prefix-Cached Rollouts + Live LoRA Hot-Swap)**: Extended `AsyncOpenAIRolloutClient` with `disable_thinking` (`chat_template_kwargs`), `load_lora_adapter` / `unload_lora_adapter`, and `rollout_lora_sync` in `grpo.py` so steps hot-swap the active LoRA into `vllm==0.35.0` without restarting (`809 ms` measured on L4). *Next:* live L4 throughput benchmark (`target: 3–6 s/step` vs `45 s/step` eager HF).
+- `[~]` **PR-082 (Active Difficulty Frontier + Zero-Waste Batch Filler)**: Upgraded `FrontierSampler` with saturated-prompt down-weighting (`low_band`, `high_band`, `saturated_min_trials`, `saturated_floor`) and `stats()` diagnostics to eliminate `zero_sig = 0.88–1.00` wasted batches. *Next:* live L4 `zero_sig < 0.20` confirmation.
+- `[~]` **PR-083 (Modern RLVR Objectives — `CISPO`, `GSPO`, `Dr. GRPO`, Multi-Epoch PPO, Adaptive Temp)**: Added `dr_grpo_advantages`, `cispo_clipped_ratio`, `gspo_sequence_clipped_ratio`, multi-minibatch `ppo_epochs`, DAPO Clip-Higher (`clip_low=0.8`, `clip_high=1.28`), and `adaptive_temp` across `grpo_math.py`, `grpo.py`, and `durer/loop/runner.py`. Ready to run via [`configs/loop_text2sql_1_7b_v2_turbo.yaml`](../configs/loop_text2sql_1_7b_v2_turbo.yaml).
+
+### Wave 2 — Token-Level Rich Feedback & Multi-Turn Repair (`PR-084` – `PR-086`)
+- `[~]` **PR-084 (`SDPO` Self-Distillation Policy Optimization)**: Added `feedback()` on `Text2SqlTask`, `CodePytestTask`, and `CodeMbppTask`, created [`durer/train/sdpo.py`](../durer/train/sdpo.py) (`build_self_teacher_prompt`, stop-gradient top-K `sdpo_token_kl_loss` in `jsd`/`reverse_kl` modes), and wired `objective: sdpo` into `grpo.py`. *Next:* live L4 ablation vs `cispo`/`rft`.
+- `[ ]` **PR-085 (Multi-Turn `propose -> execute -> repair` MDP)**: 2–3 turn execution-feedback episodes (`SQL-Trail` / `ReToolSQL` pattern) with masked environment tokens and phase-aware credit assignment.
+- `[ ]` **PR-086 (Reward-Gated Minimal-Repair Teacher Distillation + Hindsight / AZR)**: On `0/8` dead prompts only, Apache-2.0 teacher produces executor-verified minimal repairs distilled via `SDPO`, paired with hindsight relabeling (`PR-059`) and `AZR` synthetic frontier tasks.
+
+### Wave 3 — Compounding Geometry, Certificates & Multi-Task Proof (`PR-087` – `PR-089`)
+- `[ ]` **PR-087 (`MuonOGD` + `CoDe-LoRA` + `schlieren` Interference-Gated Compounding)**: Benchmark `MuonOGD` vs `AdamW`, rank/target sweep (`LoRA Without Regret`), and `CoDe-LoRA` harmonic merges across 5+ rounds with automatic `schlieren` interference triggers.
+- `[~]` **PR-088 (Calibrated Spectral + `SafeMeasuredTVCommit` Certificates)**: Threaded `gate.eta_spectral_max` through `durer/loop/runner.py` and fixed `campaign_launch.sh` to pass `per_round_tv`, `tv_vs_base`, `eval_cone_blake3`, and calibrated `eta_spectral_max=1.0` so Lean emits v2 `SafeMeasuredTVCommit` with `envelope_pass: true`. *Next:* confirm on live L4 run.
+- `[ ]` **PR-089 (Multi-Task Compounding Proof — `code_mbpp`, `text2sql_spider`, Math)**: Run full gated compounding on external SQL (`text2sql_spider`) and coding (`code_mbpp`) benchmarks alongside math.
+
+### Wave 4 — Inference-Time Multiplication (`PR-090`)
+- `[ ]` **PR-090 (`durer-edge` Co-Trained Self-Verification & Adaptive Repair/Vote Serving)**: Brier-calibrated self-verification head (`PR-069`) + adaptive test-time compute router (1 fast pass for easy queries, 2-turn repair + execution-clustered majority vote for uncertain queries).
+
+### Wave 5 — Ecosystem & Public Benchmark (`PR-091`)
+- `[~]` **PR-091 (`v1.0.0` macOS Release + `PR-044` HF Hub + `trialproof` Sister Repo)**: Build/upload `durer-ring0-aarch64-apple-darwin.tar.gz` + `.sha256` to `v1.0.0`, publish `PR-044` verified signed adapters to Hugging Face Hub, and launch standalone **`trialproof`** (`suite-v1`) Open-Weight Malleability & Refinability Leaderboard using Wave 1's fast `vLLM` engine.

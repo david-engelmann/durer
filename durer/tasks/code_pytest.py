@@ -641,6 +641,20 @@ class CodePytestTask:
     def is_correct(self, example: dict[str, Any], completion: str) -> bool:
         return is_python_correct(example, completion, timeout_s=self.timeout_s)
 
+    def feedback(self, example: dict[str, Any], completion: str) -> str | None:
+        """Return concise sandbox failure diagnostics for `SDPO` (`PR-084`)."""
+        code = extract_python_code(completion)
+        if not code:
+            return "No Python solution found inside a ```python ... ``` block."
+        ok, err = run_sandboxed_python_tests(
+            code, str(example["test_code"]), timeout_s=self.timeout_s
+        )
+        if ok:
+            return None
+        lines = [ln.strip() for ln in (err or "Tests failed").splitlines() if ln.strip()]
+        summary = " | ".join(lines[-2:]) if lines else "Tests failed"
+        return summary[:300]
+
     def reward(
         self,
         example: dict[str, Any],

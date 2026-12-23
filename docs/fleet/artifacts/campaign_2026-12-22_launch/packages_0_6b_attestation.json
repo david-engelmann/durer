@@ -1,0 +1,21 @@
+{
+  "adapter_files": {
+    "README.md": "4aa6031f7cd1b30f6431ae6f8c5a99f9aa4bfc0f94e035dbc309932f57e2c00a",
+    "adapter_config.json": "2f5bdf71f223801dd75aa580e8e1a65830c3bf313330128a73513b065c483a79",
+    "adapter_model.safetensors": "98a99f646d7ec59dff8b77871e8d0e7f6e36c1cfef12466bc29be27e6b033450"
+  },
+  "adapter_id": "durer-qwen3-0.6b-text2sql-v1",
+  "adapter_type": "lora",
+  "anchor_kl_source": "measured_vs_parent",
+  "base_model_id": "Qwen/Qwen3-0.6B",
+  "base_model_revision": "unspecified",
+  "certificate_blake3": "f8a5e03cd7751bacd1458945f78ad17546af3a6ab0c0ea5b5bb0d5b97d109893",
+  "certificate_mode": "lean",
+  "eval_cone_blake3": "2f95e33a016dc658061881524d2039a83e7b27c7ff264eb37879337acbd6ba56",
+  "eval_manifest_sha256": null,
+  "max_logit_shift": 15.5,
+  "measured_anchor_kl": 0.09058535412818232,
+  "promotion_json_blake3": "257a457faf8f75f2f69f4dd117a27b0d12c5819d448baae15a02b8f460095a40",
+  "schema": "durer-adapter-attestation-v1",
+  "task_id": "text2sql_heldout"
+}

@@ -777,6 +777,12 @@ def run_loop(
                     resume=resume,
                     rollout_backend_url=effective_train_cfg.get("rollout_backend_url"),
                     rollout_concurrency=int(effective_train_cfg.get("rollout_concurrency", 16)),
+                    rollout_lora_sync=bool(effective_train_cfg.get("rollout_lora_sync", False)),
+                    ppo_epochs=int(effective_train_cfg.get("ppo_epochs", 1)),
+                    clip_low=float(effective_train_cfg.get("clip_low", 0.8)),
+                    clip_high=float(effective_train_cfg.get("clip_high", 1.28)),
+                    adaptive_temp=bool(effective_train_cfg.get("adaptive_temp", False)),
+                    sdpo_beta=float(effective_train_cfg.get("sdpo_beta", 1.0)),
                     train_examples_override=train_examples_override,
                     reference_adapter=active_adapter_path if per_round_drift else None,
                     split_seed=split_seed,
@@ -1487,6 +1493,7 @@ def run_loop(
                     anchor_kl=gate_res["anchor_kl"],
                     max_logit_shift=gate_res["max_logit_shift"],
                     kl_budget=kl_budget,
+                    eta_spectral_max=float(gate_cfg.get("eta_spectral_max", 0.05)),
                     extra=cert_extra,
                 )
                 cert_metrics_path.write_text(

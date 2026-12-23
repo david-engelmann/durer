@@ -550,6 +550,34 @@ class Text2SQLTask:
             completion,
         )
 
+    def feedback(self, example: dict[str, Any], completion: str) -> str | None:
+        """Return concise execution feedback for failed SQL rollouts (`SDPO`, `PR-084`)."""
+        pred_sql = extract_sql_query(completion)
+        if pred_sql is None:
+            return "No valid SQL query found inside a ```sql ... ``` block."
+        sql_ctx = str(example["sql_context"])
+        ref_sql = str(example["reference_sql"])
+        ok, pred_rows, err = execute_sqlite_query(sql_ctx, pred_sql)
+        if not ok or pred_rows is None:
+            return f"SQLite error: {(err or 'execution failed')[:240]}"
+        ordered = "order by" in ref_sql.lower()
+        ref_ok, ref_rows, ref_err = execute_sqlite_query(sql_ctx, ref_sql)
+        if not ref_ok or ref_rows is None:
+            return f"Reference check failed: {(ref_err or 'error')[:120]}"
+        if normalize_result_rows(pred_rows, ordered=ordered) == normalize_result_rows(
+            ref_rows, ordered=ordered
+        ):
+            if (
+                self.worlds > 0
+                and worlds_matched(sql_ctx, ref_sql, pred_sql, k=self.worlds, strict=True) != 1.0
+            ):
+                return "Query matched the sample DB but failed on randomized schema worlds."
+            return None
+        return (
+            f"Wrong query result: got {len(pred_rows)} row(s) {pred_rows[:3]!r}; "
+            f"expected {len(ref_rows)} row(s) {ref_rows[:3]!r}."
+        )[:300]
+
     def reward(
         self,
         example: dict[str, Any],

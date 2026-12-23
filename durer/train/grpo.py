@@ -17,6 +17,7 @@ from durer.tasks import count_generated_tokens, get_task
 from durer.train.device import pick_device_and_dtype, runtime_versions, sync_and_free
 from durer.train.frontier import FrontierSampler
 from durer.train.grpo_math import (
+    dr_grpo_advantages,
     filter_zero_signal_groups,
     group_advantages,
     pass_at_k_weights,
@@ -28,6 +29,7 @@ from durer.train.kl import (
     prepare_anchor_cache,
     reference_policy,
 )
+from durer.train.sdpo import build_self_teacher_prompt, sdpo_token_kl_loss
 from durer.train.splits import write_split_manifest
 from durer.train.tinylora_torch import DEFAULT_TINYLORA_TARGETS, TinyLoRAModel
 
@@ -216,6 +218,12 @@ def run_grpo(
     resume: bool = False,
     rollout_backend_url: str | None = None,
     rollout_concurrency: int = 16,
+    rollout_lora_sync: bool = False,
+    ppo_epochs: int = 1,
+    clip_low: float = 0.8,
+    clip_high: float = 1.28,
+    adaptive_temp: bool = False,
+    sdpo_beta: float = 1.0,
     train_examples_override: list[dict[str, Any]] | None = None,
     reference_adapter: str | Path | None = None,
     split_seed: int | None = None,
@@ -271,8 +279,13 @@ def run_grpo(
         else None
     )
 
-    if objective not in {"grpo", "sft", "rft"}:
+    valid_objectives = {"grpo", "sft", "rft", "cispo", "gspo", "dr_grpo", "sdpo"}
+    if objective not in valid_objectives:
         raise ValueError(f"Unsupported objective: {objective!r}")
+    if ppo_epochs < 1:
+        raise ValueError(f"ppo_epochs must be >= 1, got {ppo_epochs}")
+    if not (0.0 < clip_low <= 1.0 <= clip_high):
+        raise ValueError(f"Invalid clip bounds: clip_low={clip_low}, clip_high={clip_high}")
 
     task = get_task(task_name)
     out_root = Path(out_dir)
@@ -414,6 +427,8 @@ def run_grpo(
                 sampler.load(start_state)
 
         run_t0 = time.time()
+        current_temp = float(temperature)
+        active_rollout_lora: str | None = None
         last_anchor_kl: float | None = None
         last_max_logit_shift: float | None = None
         last_round_tv: float | None = None
@@ -445,6 +460,7 @@ def run_grpo(
                 comp_ids_list: list[list[int]] = []
                 comp_lengths: list[int] = []
                 kept_advs: list[float] = []
+                sdpo_teacher_prompts: list[list[int] | None] = []
                 kept_group_count = 0
                 distill_now = (
                     distill_lambda * max(0.0, 1.0 - (step - 1) / distill_horizon)
@@ -504,7 +520,8 @@ def run_grpo(
                                     prompt_batch=prompt_batch,
                                     group_size=group_size,
                                     max_new_tokens=max_new_tokens,
-                                    temperature=temperature,
+                                    temperature=current_temp,
+                                    active_model_name=active_rollout_lora,
                                 )
                             )
                         else:
@@ -516,7 +533,7 @@ def run_grpo(
                                 group_size=group_size,
                                 rollout_batch_size=rollout_batch_size,
                                 max_new_tokens=max_new_tokens,
-                                temperature=temperature,
+                                temperature=current_temp,
                                 pad_id=pad_id,
                                 device=device,
                             )
@@ -575,10 +592,64 @@ def run_grpo(
                                         rescued += 1
                                 if added_any:
                                     kept_group_count += 1
+                            elif objective == "sdpo":
+                                ex_item = prompt_batch[g_idx]
+                                comp_texts = [
+                                    tok.decode(b_comps[base_offset + j], skip_special_tokens=True)
+                                    for j in range(group_size)
+                                ]
+                                sibling_ok = next(
+                                    (
+                                        comp_texts[j]
+                                        for j in range(group_size)
+                                        if group_rewards[j] >= PASS_REWARD
+                                    ),
+                                    None,
+                                )
+                                added_any = False
+                                fb_fn = getattr(task, "feedback", None)
+                                for local_i in range(group_size):
+                                    seq_i = base_offset + local_i
+                                    if b_lengths[seq_i] <= 0:
+                                        continue
+                                    if group_rewards[local_i] >= PASS_REWARD:
+                                        prompt_ids_list.append(b_prompts[seq_i])
+                                        comp_ids_list.append(b_comps[seq_i])
+                                        comp_lengths.append(b_lengths[seq_i])
+                                        kept_advs.append(1.0)
+                                        sdpo_teacher_prompts.append(None)
+                                        added_any = True
+                                    else:
+                                        fb_txt = (
+                                            fb_fn(ex_item, comp_texts[local_i])
+                                            if callable(fb_fn)
+                                            else None
+                                        )
+                                        if fb_txt or sibling_ok:
+                                            t_prompt = build_self_teacher_prompt(
+                                                tok,
+                                                task,
+                                                ex_item,
+                                                failed_completion=comp_texts[local_i],
+                                                feedback_text=fb_txt,
+                                                sibling_solution=sibling_ok,
+                                            )
+                                            prompt_ids_list.append(b_prompts[seq_i])
+                                            comp_ids_list.append(b_comps[seq_i])
+                                            comp_lengths.append(b_lengths[seq_i])
+                                            kept_advs.append(0.0)
+                                            sdpo_teacher_prompts.append(t_prompt)
+                                            added_any = True
+                                if added_any:
+                                    kept_group_count += 1
                             elif g_idx not in kept_local:
                                 continue
                             else:
-                                adv = group_advantages(group_rewards)
+                                adv = (
+                                    dr_grpo_advantages(group_rewards)
+                                    if objective == "dr_grpo"
+                                    else group_advantages(group_rewards)
+                                )
                                 for local_i in range(group_size):
                                     prompt_ids_list.append(b_prompts[base_offset + local_i])
                                     comp_ids_list.append(b_comps[base_offset + local_i])
@@ -616,137 +687,253 @@ def run_grpo(
                     weighted_tokens = float(
                         sum(w * n for w, n in zip(kept_advs, comp_lengths, strict=True))
                     )
-                    model.train()
-                    optimizer.zero_grad(set_to_none=True)
-
-                    for mb_start in range(0, len(kept_seq_indices), micro_batch):
-                        mb_seq_idxs = kept_seq_indices[mb_start : mb_start + micro_batch]
-                        mb_weights_np = seq_weights[mb_start : mb_start + micro_batch]
-                        max_p = max(len(prompt_ids_list[i]) for i in mb_seq_idxs)
-                        max_c = max(comp_lengths[i] for i in mb_seq_idxs)
-                        if max_c <= 0:
-                            continue
-
-                        mb_n = len(mb_seq_idxs)
-                        mb_ids = torch.full(
-                            (mb_n, max_p + max_c), pad_id, dtype=torch.long, device=device
-                        )
-                        mb_attn = torch.zeros(
-                            (mb_n, max_p + max_c), dtype=torch.long, device=device
-                        )
-                        mb_comp_mask = torch.zeros(
-                            (mb_n, max_c), dtype=torch.float32, device=device
-                        )
-
-                        for row_j, seq_idx in enumerate(mb_seq_idxs):
-                            p_row = prompt_ids_list[seq_idx]
-                            c_row = comp_ids_list[seq_idx]
-                            p_k = len(p_row)
-                            n_k = len(c_row)
-                            mb_ids[row_j, max_p - p_k : max_p] = torch.tensor(
-                                p_row, dtype=torch.long, device=device
-                            )
-                            mb_attn[row_j, max_p - p_k : max_p] = 1
-                            if n_k > 0:
-                                mb_ids[row_j, max_p : max_p + n_k] = torch.tensor(
-                                    c_row, dtype=torch.long, device=device
+                    uses_old_lp = objective in {"cispo", "gspo", "dr_grpo"} or (
+                        objective == "grpo" and ppo_epochs > 1
+                    )
+                    effective_epochs = (
+                        int(ppo_epochs) if objective in {"cispo", "gspo", "dr_grpo", "grpo"} else 1
+                    )
+                    old_tok_lps: dict[int, Any] = {}
+                    if uses_old_lp:
+                        model.eval()
+                        with torch.no_grad():
+                            for seq_idx in kept_seq_indices:
+                                p_row = prompt_ids_list[seq_idx]
+                                c_row = comp_ids_list[seq_idx]
+                                if not c_row:
+                                    continue
+                                ids_t = torch.tensor(
+                                    [p_row + c_row], dtype=torch.long, device=device
                                 )
-                                mb_attn[row_j, max_p : max_p + n_k] = 1
-                                mb_comp_mask[row_j, :n_k] = 1.0
-
-                        logits_comp = model(
-                            input_ids=mb_ids,
-                            attention_mask=mb_attn,
-                            use_cache=False,
-                        ).logits[:, max_p - 1 : max_p - 1 + max_c, :]
-                        target_ids = mb_ids[:, max_p : max_p + max_c]
-                        # Fused cross-entropy avoids materializing [B, T, V] fp32 log_softmax.
-                        nll_tok = F.cross_entropy(
-                            logits_comp.float().reshape(-1, logits_comp.shape[-1]),
-                            target_ids.reshape(-1),
-                            reduction="none",
-                        ).view(mb_n, max_c)
-                        tok_lp = -nll_tok
-                        if objective in {"sft", "rft"}:
-                            mb_w = torch.tensor(
-                                [kept_advs[i] for i in mb_seq_idxs],
-                                dtype=torch.float32,
-                                device=device,
-                            ).unsqueeze(-1)
-                            mb_loss = (nll_tok * mb_comp_mask * mb_w).sum() / max(
-                                weighted_tokens, 1e-6
-                            )
-                        else:
-                            seq_lp = (tok_lp * mb_comp_mask).sum(dim=-1)
-                            mb_weights = torch.tensor(
-                                mb_weights_np, dtype=torch.float32, device=device
-                            )
-                            mb_loss = -(mb_weights * seq_lp).sum()
-                            del seq_lp, mb_weights
-
-                        if kl_beta > 0.0:
-                            with (
-                                reference_policy(model, adapter, adapter_type, parent_adapter_name),
-                                torch.no_grad(),
-                            ):
-                                ref_logits = model(
-                                    input_ids=mb_ids,
-                                    attention_mask=mb_attn,
+                                attn_t = torch.ones_like(ids_t)
+                                p_k = len(p_row)
+                                n_k = len(c_row)
+                                lg = model(
+                                    input_ids=ids_t,
+                                    attention_mask=attn_t,
                                     use_cache=False,
-                                ).logits[:, max_p - 1 : max_p - 1 + max_c, :]
-                                ref_lp = -F.cross_entropy(
-                                    ref_logits.float().reshape(-1, ref_logits.shape[-1]),
-                                    target_ids.reshape(-1),
+                                ).logits[:, p_k - 1 : p_k - 1 + n_k, :]
+                                tgt = ids_t[:, p_k : p_k + n_k]
+                                lp_one = -F.cross_entropy(
+                                    lg.float().reshape(-1, lg.shape[-1]),
+                                    tgt.reshape(-1),
                                     reduction="none",
-                                ).view(mb_n, max_c)
-                                del ref_logits
-                            if objective == "sft":
-                                # Bounded penalty prevents exp(r) spikes on SFT.
-                                kl_tok = 0.5 * (tok_lp - ref_lp).pow(2)
-                            else:
-                                r_kl = (ref_lp - tok_lp).clamp(-3.0, 3.0)
-                                kl_tok = torch.exp(r_kl) - r_kl - 1.0
-                            mb_loss = mb_loss + kl_beta * (kl_tok * mb_comp_mask).sum() / float(
-                                total_kept_tokens
+                                ).detach()
+                                old_tok_lps[seq_idx] = lp_one
+                                del ids_t, attn_t, lg, tgt
+
+                    model.train()
+                    n_kept_seqs = float(max(len(kept_seq_indices), 1))
+                    for _epoch in range(effective_epochs):
+                        optimizer.zero_grad(set_to_none=True)
+
+                        for mb_start in range(0, len(kept_seq_indices), micro_batch):
+                            mb_seq_idxs = kept_seq_indices[mb_start : mb_start + micro_batch]
+                            mb_weights_np = seq_weights[mb_start : mb_start + micro_batch]
+                            max_p = max(len(prompt_ids_list[i]) for i in mb_seq_idxs)
+                            max_c = max(comp_lengths[i] for i in mb_seq_idxs)
+                            if max_c <= 0:
+                                continue
+
+                            mb_n = len(mb_seq_idxs)
+                            mb_ids = torch.full(
+                                (mb_n, max_p + max_c), pad_id, dtype=torch.long, device=device
                             )
-                            train_kl_sum += float((kl_tok.detach() * mb_comp_mask).sum().item())
-                            train_kl_toks += float(mb_comp_mask.sum().item())
-                            del ref_lp, kl_tok
+                            mb_attn = torch.zeros(
+                                (mb_n, max_p + max_c), dtype=torch.long, device=device
+                            )
+                            mb_comp_mask = torch.zeros(
+                                (mb_n, max_c), dtype=torch.float32, device=device
+                            )
 
-                        if distill_now > 0.0:
-                            with torch.no_grad():
-                                teacher_logits = teacher(
-                                    input_ids=mb_ids,
-                                    attention_mask=mb_attn,
-                                    use_cache=False,
-                                    logits_to_keep=max_c + 1,
-                                ).logits[:, :-1, :]
-                            rkl_sum = _reverse_kl_sum(logits_comp, teacher_logits, mb_comp_mask)
-                            mb_loss = mb_loss + distill_now * rkl_sum / float(total_kept_tokens)
-                            distill_kl_sum += float(rkl_sum.detach().item())
-                            del teacher_logits, rkl_sum
+                            for row_j, seq_idx in enumerate(mb_seq_idxs):
+                                p_row = prompt_ids_list[seq_idx]
+                                c_row = comp_ids_list[seq_idx]
+                                p_k = len(p_row)
+                                n_k = len(c_row)
+                                mb_ids[row_j, max_p - p_k : max_p] = torch.tensor(
+                                    p_row, dtype=torch.long, device=device
+                                )
+                                mb_attn[row_j, max_p - p_k : max_p] = 1
+                                if n_k > 0:
+                                    mb_ids[row_j, max_p : max_p + n_k] = torch.tensor(
+                                        c_row, dtype=torch.long, device=device
+                                    )
+                                    mb_attn[row_j, max_p : max_p + n_k] = 1
+                                    mb_comp_mask[row_j, :n_k] = 1.0
 
-                        mb_loss.backward()
-                        loss_val += float(mb_loss.detach().item())
-                        del (
-                            mb_ids,
-                            mb_attn,
-                            mb_comp_mask,
-                            logits_comp,
-                            target_ids,
-                            nll_tok,
-                            tok_lp,
-                            mb_loss,
-                        )
+                            logits_comp = model(
+                                input_ids=mb_ids,
+                                attention_mask=mb_attn,
+                                use_cache=False,
+                            ).logits[:, max_p - 1 : max_p - 1 + max_c, :]
+                            target_ids = mb_ids[:, max_p : max_p + max_c]
+                            # Fused cross-entropy avoids materializing [B, T, V] fp32 log_softmax.
+                            nll_tok = F.cross_entropy(
+                                logits_comp.float().reshape(-1, logits_comp.shape[-1]),
+                                target_ids.reshape(-1),
+                                reduction="none",
+                            ).view(mb_n, max_c)
+                            tok_lp = -nll_tok
+                            if objective in {"sft", "rft"}:
+                                mb_w = torch.tensor(
+                                    [kept_advs[i] for i in mb_seq_idxs],
+                                    dtype=torch.float32,
+                                    device=device,
+                                ).unsqueeze(-1)
+                                mb_loss = (nll_tok * mb_comp_mask * mb_w).sum() / max(
+                                    weighted_tokens, 1e-6
+                                )
+                            elif objective == "sdpo":
+                                mb_w = torch.tensor(
+                                    [kept_advs[i] for i in mb_seq_idxs],
+                                    dtype=torch.float32,
+                                    device=device,
+                                ).unsqueeze(-1)
+                                pos_denom = max(weighted_tokens, float(total_kept_tokens), 1.0)
+                                mb_loss = (nll_tok * mb_comp_mask * mb_w).sum() / pos_denom
+                                if sdpo_beta > 0.0 and sdpo_teacher_prompts:
+                                    sdpo_losses = []
+                                    for row_j, seq_idx in enumerate(mb_seq_idxs):
+                                        if seq_idx >= len(sdpo_teacher_prompts):
+                                            continue
+                                        t_prompt = sdpo_teacher_prompts[seq_idx]
+                                        c_row = comp_ids_list[seq_idx]
+                                        if t_prompt is None or not c_row:
+                                            continue
+                                        t_len = len(t_prompt)
+                                        n_k = len(c_row)
+                                        t_ids = torch.tensor(
+                                            [t_prompt + c_row], dtype=torch.long, device=device
+                                        )
+                                        t_attn = torch.ones_like(t_ids)
+                                        with torch.no_grad():
+                                            t_lg = model(
+                                                input_ids=t_ids,
+                                                attention_mask=t_attn,
+                                                use_cache=False,
+                                            ).logits[:, t_len - 1 : t_len - 1 + n_k, :]
+                                        sdpo_losses.append(
+                                            sdpo_token_kl_loss(
+                                                logits_comp[row_j : row_j + 1, :n_k, :],
+                                                t_lg,
+                                                mb_comp_mask[row_j : row_j + 1, :n_k],
+                                            )
+                                        )
+                                        del t_ids, t_attn, t_lg
+                                    if sdpo_losses:
+                                        mb_loss = mb_loss + float(sdpo_beta) * (
+                                            torch.stack(sdpo_losses).sum() / n_kept_seqs
+                                        )
+                            elif objective in {"cispo", "gspo", "dr_grpo"}:
+                                mb_old = torch.zeros_like(tok_lp)
+                                for row_j, seq_idx in enumerate(mb_seq_idxs):
+                                    old_row = old_tok_lps.get(seq_idx)
+                                    if old_row is not None:
+                                        mb_old[row_j, : old_row.shape[0]] = old_row
+                                mb_adv = torch.tensor(
+                                    [kept_advs[i] for i in mb_seq_idxs],
+                                    dtype=torch.float32,
+                                    device=device,
+                                )
+                                log_ratio = (tok_lp - mb_old).clamp(-20.0, 20.0)
+                                if objective == "cispo":
+                                    is_w = torch.clamp(
+                                        torch.exp(log_ratio), clip_low, clip_high
+                                    ).detach()
+                                    mb_loss = -(
+                                        is_w * mb_adv.unsqueeze(-1) * tok_lp * mb_comp_mask
+                                    ).sum() / float(max(total_kept_tokens, 1))
+                                elif objective == "gspo":
+                                    lengths_t = mb_comp_mask.sum(dim=-1).clamp_min(1.0)
+                                    seq_lr = (log_ratio * mb_comp_mask).sum(dim=-1) / lengths_t
+                                    s_ratio = torch.exp(seq_lr.clamp(-20.0, 20.0))
+                                    unclipped = s_ratio * mb_adv
+                                    clipped = torch.clamp(s_ratio, clip_low, clip_high) * mb_adv
+                                    mb_loss = -torch.minimum(unclipped, clipped).sum() / n_kept_seqs
+                                else:
+                                    ratio = torch.exp(log_ratio)
+                                    adv_t = mb_adv.unsqueeze(-1)
+                                    unclipped = ratio * adv_t
+                                    clipped = torch.clamp(ratio, clip_low, clip_high) * adv_t
+                                    mb_loss = -(
+                                        torch.minimum(unclipped, clipped) * mb_comp_mask
+                                    ).sum() / float(max(total_kept_tokens, 1))
+                            else:
+                                seq_lp = (tok_lp * mb_comp_mask).sum(dim=-1)
+                                mb_weights = torch.tensor(
+                                    mb_weights_np, dtype=torch.float32, device=device
+                                )
+                                mb_loss = -(mb_weights * seq_lp).sum()
+                                del seq_lp, mb_weights
+
+                            if kl_beta > 0.0:
+                                with (
+                                    reference_policy(
+                                        model, adapter, adapter_type, parent_adapter_name
+                                    ),
+                                    torch.no_grad(),
+                                ):
+                                    ref_logits = model(
+                                        input_ids=mb_ids,
+                                        attention_mask=mb_attn,
+                                        use_cache=False,
+                                    ).logits[:, max_p - 1 : max_p - 1 + max_c, :]
+                                    ref_lp = -F.cross_entropy(
+                                        ref_logits.float().reshape(-1, ref_logits.shape[-1]),
+                                        target_ids.reshape(-1),
+                                        reduction="none",
+                                    ).view(mb_n, max_c)
+                                    del ref_logits
+                                if objective == "sft":
+                                    # Bounded penalty prevents exp(r) spikes on SFT.
+                                    kl_tok = 0.5 * (tok_lp - ref_lp).pow(2)
+                                else:
+                                    r_kl = (ref_lp - tok_lp).clamp(-3.0, 3.0)
+                                    kl_tok = torch.exp(r_kl) - r_kl - 1.0
+                                mb_loss = mb_loss + kl_beta * (kl_tok * mb_comp_mask).sum() / float(
+                                    total_kept_tokens
+                                )
+                                train_kl_sum += float((kl_tok.detach() * mb_comp_mask).sum().item())
+                                train_kl_toks += float(mb_comp_mask.sum().item())
+                                del ref_lp, kl_tok
+
+                            if distill_now > 0.0:
+                                with torch.no_grad():
+                                    teacher_logits = teacher(
+                                        input_ids=mb_ids,
+                                        attention_mask=mb_attn,
+                                        use_cache=False,
+                                        logits_to_keep=max_c + 1,
+                                    ).logits[:, :-1, :]
+                                rkl_sum = _reverse_kl_sum(logits_comp, teacher_logits, mb_comp_mask)
+                                mb_loss = mb_loss + distill_now * rkl_sum / float(total_kept_tokens)
+                                distill_kl_sum += float(rkl_sum.detach().item())
+                                del teacher_logits, rkl_sum
+
+                            mb_loss.backward()
+                            loss_val += float(mb_loss.detach().item()) / float(effective_epochs)
+                            del (
+                                mb_ids,
+                                mb_attn,
+                                mb_comp_mask,
+                                logits_comp,
+                                target_ids,
+                                nll_tok,
+                                tok_lp,
+                                mb_loss,
+                            )
+                            sync_and_free(device)
+
+                        if grad_clip > 0.0:
+                            torch.nn.utils.clip_grad_norm_(trainable_params, grad_clip)
+                        optimizer.step()
+                        optimizer.zero_grad(set_to_none=True)
                         sync_and_free(device)
 
-                    if grad_clip > 0.0:
-                        torch.nn.utils.clip_grad_norm_(trainable_params, grad_clip)
-                    optimizer.step()
                     if scheduler is not None:
                         scheduler.step()
-                    optimizer.zero_grad(set_to_none=True)
-                    sync_and_free(device)
+                    old_tok_lps.clear()
 
                 anchor_kl_val: float | None = None
                 max_logit_shift_val: float | None = None
@@ -803,6 +990,7 @@ def run_grpo(
                         round(max_logit_shift_val, 6) if max_logit_shift_val is not None else None
                     ),
                     "train_kl": round(train_kl_val, 8) if train_kl_val is not None else None,
+                    "temperature": round(current_temp, 4),
                 }
                 if rescue_weight > 0.0:
                     record["rescued"] = rescued
@@ -823,6 +1011,31 @@ def run_grpo(
                     f"rounds={rounds_used} loss={loss_val:.4f} s={step_s:.2f}{kl_msg}{vn_msg}",
                     flush=True,
                 )
+
+                if adaptive_temp:
+                    if zero_signal_frac > 0.70:
+                        current_temp = min(1.35, current_temp + 0.10)
+                    elif zero_signal_frac < 0.35:
+                        current_temp = max(float(temperature), current_temp - 0.05)
+
+                if (
+                    rollout_client is not None
+                    and rollout_lora_sync
+                    and adapter_type == "lora"
+                    and step < steps
+                ):
+                    sync_dir = out_root / "_rollout_sync" / f"step_{step:04d}"
+                    _save_adapter(
+                        adapter=adapter,
+                        model=model,
+                        adapter_type=adapter_type,
+                        save_dir=sync_dir,
+                    )
+                    new_name = f"durer_step_{step:04d}"
+                    rollout_client.load_lora_adapter(new_name, sync_dir)
+                    if active_rollout_lora is not None:
+                        rollout_client.unload_lora_adapter(active_rollout_lora)
+                    active_rollout_lora = new_name
 
                 if sampler is not None:
                     sampler.save(sampler_path)
@@ -890,7 +1103,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--task", default="gsm8k")
     parser.add_argument("--model", default="Qwen/Qwen3-0.6B")
     parser.add_argument("--adapter-type", choices=("tinylora", "lora"), default="tinylora")
-    parser.add_argument("--objective", choices=("grpo", "sft", "rft"), default="grpo")
+    parser.add_argument(
+        "--objective",
+        choices=("grpo", "sft", "rft", "cispo", "gspo", "dr_grpo", "sdpo"),
+        default="grpo",
+    )
     parser.add_argument(
         "--optimizer",
         choices=("adam", "muon_ogd", "manifold_lora"),
@@ -923,6 +1140,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional OpenAI/vLLM base URL for async concurrent rollouts",
     )
     parser.add_argument("--rollout-concurrency", type=int, default=16)
+    parser.add_argument("--rollout-lora-sync", action="store_true")
+    parser.add_argument("--ppo-epochs", type=int, default=1)
+    parser.add_argument("--clip-low", type=float, default=0.8)
+    parser.add_argument("--clip-high", type=float, default=1.28)
+    parser.add_argument("--adaptive-temp", action="store_true")
+    parser.add_argument("--sdpo-beta", type=float, default=1.0)
     parser.add_argument(
         "--stop-on-tv-cap",
         type=float,
@@ -960,6 +1183,12 @@ def main(argv: list[str] | None = None) -> int:
         resume=args.resume,
         rollout_backend_url=args.rollout_backend_url,
         rollout_concurrency=args.rollout_concurrency,
+        rollout_lora_sync=args.rollout_lora_sync,
+        ppo_epochs=args.ppo_epochs,
+        clip_low=args.clip_low,
+        clip_high=args.clip_high,
+        adaptive_temp=args.adaptive_temp,
+        sdpo_beta=args.sdpo_beta,
         stop_on_tv_cap=args.stop_on_tv_cap,
     )
     return 0

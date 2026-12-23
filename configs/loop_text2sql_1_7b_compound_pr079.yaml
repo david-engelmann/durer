@@ -13,7 +13,7 @@ adapter_type: lora
 rounds: 3
 seeds: [0, 1]
 split_seed: 0
-dev_only: true
+dev_only: false
 dev_limit: 2000
 test_limit: 1750
 anchor_size: 512
@@ -60,6 +60,7 @@ gate:
   select_by: tv
   select_tv_margin: 0.90
   round_eval_split: dev
+  eta_spectral_max: 1.0
 retention:
   max_drop: 0.05
   z_loss: 1.645

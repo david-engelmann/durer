@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -27,9 +28,11 @@ class AsyncOpenAIRolloutClient:
         max_concurrency: int = 16,
         timeout_s: float = 120.0,
         max_retries: int = 2,
+        disable_thinking: bool = True,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         cleaned = base_url.rstrip("/")
+        self.root_url = cleaned[:-3] if cleaned.endswith("/v1") else cleaned
         self.endpoint = (
             f"{cleaned}/chat/completions"
             if cleaned.endswith("/v1")
@@ -39,6 +42,7 @@ class AsyncOpenAIRolloutClient:
         self.max_concurrency = max(1, int(max_concurrency))
         self.timeout_s = float(timeout_s)
         self.max_retries = max(0, int(max_retries))
+        self.disable_thinking = bool(disable_thinking)
         self._transport = transport
 
     async def _request_one(
@@ -58,13 +62,15 @@ class AsyncOpenAIRolloutClient:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
 
-        payload = {
+        payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
             "n": int(n),
             "max_tokens": int(max_tokens),
             "temperature": float(temperature),
         }
+        if self.disable_thinking:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
         headers: dict[str, str] = {}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -151,6 +157,33 @@ class AsyncOpenAIRolloutClient:
             )
         )
 
+    def _auth_headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+
+    def load_lora_adapter(self, lora_name: str, lora_path: str | Path) -> dict[str, Any]:
+        """Hot-load a PEFT LoRA directory on a live vLLM server (`PR-081`)."""
+        url = f"{self.root_url}/v1/load_lora_adapter"
+        with httpx.Client(transport=self._transport, timeout=self.timeout_s) as client:
+            resp = client.post(
+                url,
+                json={"lora_name": str(lora_name), "lora_path": str(Path(lora_path).resolve())},
+                headers=self._auth_headers(),
+            )
+            resp.raise_for_status()
+            return dict(resp.json()) if resp.content else {"status": "loaded"}
+
+    def unload_lora_adapter(self, lora_name: str) -> None:
+        """Best-effort unload of a previously hot-loaded LoRA adapter (`PR-081`)."""
+        url = f"{self.root_url}/v1/unload_lora_adapter"
+        with httpx.Client(transport=self._transport, timeout=self.timeout_s) as client:
+            resp = client.post(
+                url,
+                json={"lora_name": str(lora_name)},
+                headers=self._auth_headers(),
+            )
+            if resp.status_code not in {200, 204, 404}:
+                resp.raise_for_status()
+
 
 def generate_rollout_groups_via_backend(
     *,
@@ -162,20 +195,27 @@ def generate_rollout_groups_via_backend(
     group_size: int,
     max_new_tokens: int,
     temperature: float,
+    active_model_name: str | None = None,
 ) -> tuple[list[list[int]], list[list[int]], list[int], list[float]]:
     """Generate and reward-score grouped rollouts via an async OpenAI/vLLM endpoint."""
     if not prompt_batch:
         return [], [], [], []
 
+    sys_prompt = getattr(task, "system_instruction", None)
+    if sys_prompt is None:
+        mod_globals = type(task).__dict__
+        if "SYSTEM_INSTRUCTION" in mod_globals:
+            sys_prompt = str(mod_globals["SYSTEM_INSTRUCTION"])
     questions = [str(ex["question"]) for ex in prompt_batch]
     rendered_prompts = [task.render_prompt(ex, tok) for ex in prompt_batch]
     prompt_id_lists = [_encode_ids_compat(tok, rendered) for rendered in rendered_prompts]
     grouped_texts = backend.generate_batch(
         questions,
-        model=model_id,
+        model=active_model_name or model_id,
         n=group_size,
         max_tokens=max_new_tokens,
         temperature=temperature,
+        system_prompt=sys_prompt,
     )
 
     prompt_ids_out: list[list[int]] = []

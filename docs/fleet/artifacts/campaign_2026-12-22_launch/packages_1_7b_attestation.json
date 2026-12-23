@@ -1,0 +1,20 @@
+{
+  "adapter_files": {
+    "README.md": "feec9b36f865fd0436449da5d3835cc3d1549153dd024525a5b0622e18787b9a",
+    "adapter_config.json": "bb46829cd5e4182cd6f7f72a9152bd3329ee1dd99a667ae8fcea763023a32ad8",
+    "adapter_model.safetensors": "db734e5dd0fc4965b1b33e608eb12dc62f0173a8e2391f9b45f778e93e519858"
+  },
+  "adapter_id": "durer-qwen3-1.7b-text2sql-v1",
+  "adapter_type": "lora",
+  "anchor_kl_source": "caller",
+  "base_model_id": "Qwen/Qwen3-1.7B",
+  "base_model_revision": "unspecified",
+  "certificate_blake3": "a017ade2169411aa35447c105ede3806aa76e994acd7a6734334663af60992a7",
+  "certificate_mode": "lean",
+  "eval_manifest_sha256": null,
+  "max_logit_shift": null,
+  "measured_anchor_kl": 0.30032402547146947,
+  "promotion_json_blake3": "558c2a01538df1532dfb86bccfe08462a5786f336745ccd67d3f578949ff5a4b",
+  "schema": "durer-adapter-attestation-v1",
+  "task_id": "text2sql_final_exam"
+}
