@@ -13,6 +13,7 @@ from durer.tasks.base import apply_chat_prompt
 from durer.tasks.text2sql import (
     SYSTEM_INSTRUCTION,
     _query_readonly,
+    _worlds,
     execute_sqlite_query,
     extract_sql_query,
     is_sql_correct,
@@ -120,7 +121,7 @@ def _default_spider_loader(split: str) -> Iterable[dict[str, Any]]:
         return []
     from datasets import load_dataset
 
-    return load_dataset("richardr1126/spider-context-validation", split="validation")
+    return load_dataset("b-mc2/sql-create-context", split="train")
 
 
 class SpiderText2SQLTask:
@@ -128,8 +129,9 @@ class SpiderText2SQLTask:
 
     Supports two backends:
     - Real Spider `.sqlite` databases via `db_dir` / `DURER_SPIDER_DB_DIR` (`dev.json` +
-      `database/<db_id>/<db_id>.sqlite`).
-    - Self-contained DDL/seed rows via Hugging Face (`richardr1126/spider-context-validation`)
+      `database/<db_id>/<db_id>.sqlite`, `worlds=0`).
+    - Self-contained executable `CREATE TABLE` DDL rows via Hugging Face
+      (`b-mc2/sql-create-context`, graded across `worlds=8` synthetic non-vacuous databases)
       or offline `from_rows(...)`.
     """
 
@@ -145,7 +147,7 @@ class SpiderText2SQLTask:
         dev_size: int = 200,
         anchor_size: int = 64,
         test_size: int = 1034,
-        worlds: int = 0,
+        worlds: int = 8,
         name: str = "text2sql_spider",
         rows_loader: Callable[[str], Iterable[dict[str, Any]]] | None = None,
     ) -> None:
@@ -208,6 +210,7 @@ class SpiderText2SQLTask:
             db_dir=root,
             dev_size=dev_size,
             anchor_size=anchor_size,
+            worlds=0,
             rows_loader=_loader,
         )
 
@@ -226,6 +229,11 @@ class SpiderText2SQLTask:
                     continue
                 ok, rows, _ = execute_sqlite_query(norm["sql_context"], norm["reference_sql"])
                 if not ok or rows is None:
+                    continue
+                if (
+                    self.worlds > 0
+                    and len(_worlds(norm["sql_context"], norm["reference_sql"], self.worlds)) < 2
+                ):
                     continue
                 examples.append(norm)
             if len(examples) >= limit:

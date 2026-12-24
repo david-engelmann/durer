@@ -248,3 +248,22 @@ def test_default_spider_loader_skips_non_test_splits_for_hf_validation_only() ->
 
     assert list(_default_spider_loader("train")) == []
     assert list(_default_spider_loader("dev")) == []
+
+
+def test_spider_grades_empty_ddl_with_8_non_vacuous_worlds() -> None:
+    task = SpiderText2SQLTask.from_rows(
+        train_rows=[],
+        test_rows=[
+            {
+                "question": "How many heads of the departments are older than 56 ?",
+                "context": "CREATE TABLE head (age INTEGER)",
+                "answer": "SELECT COUNT(*) FROM head WHERE age > 56",
+            }
+        ],
+        worlds=8,
+    )
+    rows = task.splits(seed=0)["test"]
+    assert len(rows) == 1
+    ex = rows[0]
+    assert task.is_correct(ex, "```sql\nSELECT COUNT(*) FROM head WHERE age > 56\n```")
+    assert not task.is_correct(ex, "```sql\nSELECT COUNT(*) FROM head\n```")
