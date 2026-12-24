@@ -36,6 +36,8 @@
 
 <p align="center"><em>Click to open the live zero-CDN dashboard: hover trajectories, compare measured TV vs. Pinsker bounds, sort every run, and export canonical JSON.</em></p>
 
+- **`Qwen3-1.7B` jumps `+41.60` pts on zero-contamination `tpl1_novel_dsl` (`208/0`):** One 40-step `CISPO` + `MuonOGD` round lifts **`10.80% → 52.40%`** (`test n=500`, `4.85×`, **`z = 18.85`**, McNemar `p = 4.86e-63`, anytime `e = 1.43e+47`, `TV = 0.0479`, `spectral = 0.0290`, **`868.48 pts/TV`**, `envelope_pass: true`, `promote: true`) &mdash; live on the [`trialproof` leaderboard](https://david-engelmann.github.io/trialproof/).
+- **`SDPO` beats `CISPO` decisively (`v2-sdpo-1_7b` vs `v2-cispo-1_7b`):** On identical `text2sql_heldout` dev splits (`n=2,000`), fixed `SDPO` reaches **`64.30%`** greedy (**`+4.25` pts**, `200/115`, `z = 4.82`, `e = 14,312.7`, **`110.85 pts/TV`**, `envelope_pass: true`, `promote: true`) and **`64.40%`** with `repair_turns=1` &mdash; `+3.75` pts ahead of `CISPO` in `29.7%` less training time with `2.77×` smaller spectral norm.
 - **`Qwen3-1.7B` passes sealed 2,330-row final exam (`64.55%`):** One certified `blaze` round lifts `59.14% → 64.55%` (**`+5.41` pts, `242/116`, `z = 6.72`**, McNemar `p = 2.47e-11`, anytime `e = 1.17e9`, `besides_columns +3.48`, `z = 4.37`) &mdash; retaining **`96.6%`** of its dev gain (`+5.60 → +5.41`), closing **`71.6%` of the `1.7B → 8B` gap** (`Qwen3-8B` `66.70%`) at **`1.86×` throughput** (`158.6` vs `85.2 tok/s`), and holding **`TV = 0.0483`** (**`8.0×` tighter** than Pinsker `0.3875`, `null_space_residual = 0.0`; note default `eta_spectral_max = 0.05` < `0.418` measured in `certificate.json`).
 - **`Qwen3-1.7B` hits `66.35%` dev in one round (`blaze`):** `60.75% → 66.35%` (`s0`, `+5.60` pts, `z = 4.06`) and `65.15%` (`s1`, `+4.40` pts, `z = 3.16`) at `TV = 0.0456` (**`9.2×` tighter** than Pinsker `0.420`); both seeds pass the 5-pt retention gate (`gsm8k` dipped `~3.1` pts).
 - **`Qwen3-0.6B` compounds 4 rounds without collapse:** `43.2% → 58.0%` over three promoted test-gated rounds (**`+16.1` / `+14.7` pts**, `971` wins / `367` losses, pooled **`z = 16.5`**), **`59.7%`** with 8-way execution voting, and **`59.8%`** greedy at Round 4 (`r4_hot` s1) &mdash; closing **~69% of the 13&times; gap to `Qwen3-8B`**.
@@ -78,6 +80,16 @@
 | `Qwen3-0.6B` | `r4_hot` s1 (from s0 R3) | 2,000 dev | `57.95% → 59.75%` | **`+1.80`** (`+16.55` base) | `1.32` | **`0.074`** (`0.021` parent) | **retention pass** |
 | `Qwen3-0.6B` | `r4_rescue` s0 / s1 (`PR-055`) | 2,000 dev | `57.95% → 59.60%` / `58.20%` | `+1.65` / `+0.25` | `1.19` / `0.18` | `0.095` (**`0.072` parent**) | **rejected** (`-0.53` vs `r4_hot`, cap veto) |
 | `Qwen3-8B` | Untrained reference (13&times; size) | 2,000 dev | `67.35%` | &mdash; | &mdash; | &mdash; | reference ceiling |
+
+### Multi-Task &amp; v2.0 Ablation (`campaign-v2-turbo-r2`, NVIDIA L4)
+
+All three adapters passed live `SafeMeasuredTVCommit` certification (`envelope_pass: true`, `spectral_pass: true`, `kl_pass: true`, `null_space_pass: true`). Full ledger: [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) §15 &middot; Live leaderboard: [david-engelmann.github.io/trialproof](https://david-engelmann.github.io/trialproof/).
+
+| Arm (`Qwen3-1.7B`) | Task (`split`, `n`) | Base → Cand (`repair=1`) | Δ (pts) | Paired `z` (`W / L`, `e`-value) | KL / TV (`≤ 0.068`) | Spectral | Malleability / TV | Outcome |
+| :--- | :--- | :---: | ---: | :---: | :---: | ---: | ---: | :--- |
+| **`v2-tpl1-1_7b`** | **`tpl1_novel_dsl`** (`test`, `500`) | **`10.80% → 52.40%`** (`52.40%`) | **`+41.60` (`4.85×`)** | **`18.85`** (**`208 / 0`**, `1.43e+47`) | `0.3786` / **`0.0479`** | **`0.0290`** | **`868.48 pts/TV`** | **`envelope_pass` / promoted** |
+| **`v2-sdpo-1_7b`** | `text2sql_heldout` (`dev`, `2,000`) | `60.05% →` **`64.30%`** (`64.40%`) | **`+4.25`** (`+4.35`) | **`4.82`** (`200 / 115`, `14,312.7`) | **`0.3070`** / **`0.0383`** | **`0.0723`** | **`110.85 pts/TV`** | **`envelope_pass` / promoted** |
+| `v2-cispo-1_7b` | `text2sql_heldout` (`dev`, `2,000`) | `60.05% → 60.55%` (`61.45%`) | `+0.50` (`+1.40`) | `0.68` (`113 / 103`, `0.379`) | `0.3103` / `0.0408` | `0.2004` | `12.27 pts/TV` | `envelope_pass` / not promoted |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/drift-vs-cap-dark.png"/>

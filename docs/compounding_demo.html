@@ -332,7 +332,7 @@ tr:hover td { background: rgba(56,189,248,0.06); }
 
   <footer class="nav-foot">
     <span><a href="index.html">Showcase Hub</a> &middot; <a href="certificate_demo.html">Lean 4 Certificate Inspector</a> &middot; <a href="ring_explorer.html">Four-Ring Explorer</a></span>
-    <span>Zero external CDNs &middot; Data: docs/fleet/artifacts/campaign_2026-12-18_push, 2026-12-21_scale &amp; 2026-12-22_launch</span>
+    <span>Zero external CDNs &middot; Data: docs/fleet/artifacts/campaign_2026-12-18_push, 2026-12-21_scale, 2026-12-22_launch &amp; 2026-12-23_v2_turbo_r2</span>
   </footer>
 </div>
 
@@ -344,7 +344,8 @@ var CAMPAIGN_DATA = {
   generated_from: [
     "docs/fleet/artifacts/campaign_2026-12-18_push",
     "docs/fleet/artifacts/campaign_2026-12-21_scale",
-    "docs/fleet/artifacts/campaign_2026-12-22_launch"
+    "docs/fleet/artifacts/campaign_2026-12-22_launch",
+    "docs/fleet/artifacts/campaign_2026-12-23_v2_turbo_r2"
   ],
   kpis: [
     { cls: "k-green", label: "1.7B Sealed Exam (n=2330)", val: "64.55%", sub: "+5.41 pts · z=6.72 · 72% of 8B gap" },
@@ -381,6 +382,9 @@ var CAMPAIGN_DATA = {
     ]
   },
   pinsker: [
+    { label: "1.7B tpl1_novel_dsl (256)", tv: 0.0479, kl: 0.3786 },
+    { label: "1.7B v2-sdpo (512)", tv: 0.0383, kl: 0.3070 },
+    { label: "1.7B v2-cispo (512)", tv: 0.0408, kl: 0.3103 },
     { label: "1.7B final exam (512)", tv: 0.0483, kl: 0.3003 },
     { label: "1.7B hot (s1)", tv: 0.0195, kl: 0.0582 },
     { label: "1.7B blaze (s1)", tv: 0.0456, kl: 0.3528 },
@@ -392,6 +396,8 @@ var CAMPAIGN_DATA = {
     { label: "0.6B R4 hot s1", tv: 0.0741, kl: 0.4980 }
   ],
   pairs: [
+    { label: "1.7B · TPL-1 (test)", wins: 208, losses: 0, delta: 41.60, z: 18.85, outcome: "promoted (p=4.9e-63)" },
+    { label: "1.7B · v2-SDPO (dev)", wins: 200, losses: 115, delta: 4.25, z: 4.82, outcome: "promoted (e=1.4e4)" },
     { label: "1.7B · Sealed", wins: 242, losses: 116, delta: 5.41, z: 6.72, outcome: "promoted (p=2.5e-11)" },
     { label: "s0 · Round 1", wins: 241, losses: 58, delta: 10.46, z: 10.94, outcome: "promoted" },
     { label: "s0 · Round 2", wins: 131, losses: 64, delta: 3.83, z: 4.83, outcome: "promoted" },
@@ -422,6 +428,11 @@ var CAMPAIGN_DATA = {
     { model: "Qwen3-1.7B", run: "ladder_1_7b_blaze s1 (4x LR)", split: "dev (2000)", acc: 65.15, delta: 4.40, z: 3.16, tv: 0.0456, kl: 0.3528, status: "retention pass" },
     { model: "Qwen3-1.7B", run: "base (final exam)", split: "sealed (2330)", acc: 59.14, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "baseline" },
     { model: "Qwen3-1.7B", run: "winner (blaze s0)", split: "sealed (2330)", acc: 64.55, delta: 5.41, z: 6.72, tv: 0.0483, kl: 0.3003, status: "promoted" },
+    { model: "Qwen3-1.7B", run: "v2-cispo-1_7b", split: "dev (2000)", acc: 60.55, delta: 0.50, z: 0.68, tv: 0.0408, kl: 0.3103, status: "envelope_pass (no promo)" },
+    { model: "Qwen3-1.7B", run: "v2-sdpo-1_7b", split: "dev (2000)", acc: 64.30, delta: 4.25, z: 4.82, tv: 0.0383, kl: 0.3070, status: "promoted (envelope_pass)" },
+    { model: "Qwen3-1.7B", run: "v2-sdpo-1_7b + repair=1", split: "dev (2000)", acc: 64.40, delta: 4.35, z: null, tv: 0.0383, kl: 0.3070, status: "eval pass (53 repaired)" },
+    { model: "Qwen3-1.7B", run: "tpl1_novel_dsl base", split: "test (500)", acc: 10.80, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "baseline" },
+    { model: "Qwen3-1.7B", run: "v2-tpl1-1_7b (40 steps)", split: "test (500)", acc: 52.40, delta: 41.60, z: 18.85, tv: 0.0479, kl: 0.3786, status: "promoted (208/0)" },
     { model: "Qwen3-8B", run: "base reference (4.7x vs 1.7B)", split: "sealed (2330)", acc: 66.70, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "reference" },
     { model: "Qwen3-8B", run: "base reference (13x size)", split: "dev (2000)", acc: 67.35, delta: 0.00, z: null, tv: 0.0000, kl: 0.0000, status: "reference" }
   ]

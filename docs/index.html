@@ -150,6 +150,7 @@ a:hover { text-decoration: underline; }
       <a href="compounding_demo.html">Compounding Dashboard</a>
       <a href="certificate_demo.html">Lean 4 Inspector</a>
       <a href="ring_explorer.html">Four-Ring Explorer</a>
+      <a href="https://david-engelmann.github.io/trialproof/">Trialproof Leaderboard</a>
       <a href="https://github.com/david-engelmann/durer">GitHub</a>
       <a href="https://crates.io/crates/durer">crates.io</a>
       <a href="https://pypi.org/project/durer/">PyPI</a>
@@ -164,7 +165,10 @@ a:hover { text-decoration: underline; }
         <strong>Durer</strong> runs reinforcement learning on small Apache-2.0 models as untrusted
         code, admits an adapter only after paired statistical tests, measured total-variation drift
         caps, and retention checks pass, and seals promotions with multi-kernel Lean 4.36.0
-        certificates and Ed25519 Merkle receipts.
+        certificates and Ed25519 Merkle receipts &mdash; proven live on <code>text2sql_heldout</code>
+        (<code>SDPO</code>: <code>60.05% &rarr; 64.30%</code>) and zero-contamination
+        <code>TPL-1</code> (<code>10.8% &rarr; 52.4%</code>, <code>208/0</code>) with 3/3
+        <code>envelope_pass: true</code> Lean certificates.
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="#live-viewer">Explore Live Workbench</a>
@@ -191,7 +195,7 @@ a:hover { text-decoration: underline; }
     <div class="section-head">
       <div>
         <h2>Interactive Live Workbench</h2>
-        <p class="section-sub">Switch tabs to inspect real compounding campaign metrics, Lean 4.36.0 measured-TV certificates, and the four-ring control plane.</p>
+        <p class="section-sub">Switch tabs to inspect live SQL, SDPO, and zero-contamination TPL-1 (10.8% &rarr; 52.4%, 208/0) results, Lean 4.36.0 certificates, and the four-ring control plane.</p>
       </div>
       <div class="tabs">
         <button class="tab active" type="button" data-src="compounding_demo.html" data-url="david-engelmann.github.io/durer/compounding_demo.html">Compounding &amp; Scale</button>

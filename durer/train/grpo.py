@@ -1244,6 +1244,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="Qwen/Qwen3-0.6B")
     parser.add_argument("--adapter-type", choices=("tinylora", "lora"), default="tinylora")
     parser.add_argument(
+        "--init-adapter",
+        default=None,
+        help="Optional parent adapter directory to warm-start from",
+    )
+    parser.add_argument(
         "--objective",
         choices=("grpo", "sft", "rft", "cispo", "gspo", "dr_grpo", "sdpo"),
         default="grpo",
@@ -1332,6 +1337,7 @@ def main(argv: list[str] | None = None) -> int:
         max_wall_min=args.max_wall_min,
         out_dir=args.out,
         resume=args.resume,
+        init_adapter=args.init_adapter,
         rollout_backend_url=args.rollout_backend_url,
         rollout_concurrency=args.rollout_concurrency,
         rollout_lora_sync=args.rollout_lora_sync,

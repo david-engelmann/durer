@@ -1,0 +1,71 @@
+# Durer v2.0: 3-Round SDPO + MuonOGD + CoDe-LoRA Compounding (Qwen3-1.7B)
+# Hyperparameters calibrated from campaign-v2-turbo-r2 winner (60.05% -> 64.30%, z=4.82, TV=0.0383).
+run_id: v2_3round_sdpo_codelora_qwen3_1_7b_text2sql
+out_root: runs/loop
+model: Qwen/Qwen3-1.7B
+task: text2sql_heldout
+adapter_type: lora
+rounds: 3
+seeds: [0]
+split_seed: 0
+dev_only: false
+dev_limit: 2000
+test_limit: 1750
+anchor_size: 512
+eval_batch_size: 64
+eval_max_new_tokens: 256
+certificate: lean
+merge_mode: auto_codelora
+interference_threshold: 0.25
+min_gain_retention: 0.85
+vacuity_probe:
+  enabled: true
+  examples: 200
+test_slicing:
+  enabled: true
+  offset: 0
+train:
+  objective: sdpo
+  optimizer: muon_ogd
+  rank: 16
+  lr: 0.00008
+  round_lr_decay: 0.85
+  kl_beta: 0.05
+  sdpo_beta: 0.25
+  adaptive_temp: true
+  frontier_sampling: true
+  steps: 60
+  prompts_per_step: 8
+  group_size: 8
+  max_new_tokens: 256
+  temperature: 1.0
+  micro_batch: 2
+  rollout_batch_size: 32
+  min_kept_groups: 4
+  max_resample_rounds: 3
+  kl_every: 10
+  save_every: 10
+  stop_on_tv_cap: true
+gate:
+  mode: hybrid
+  z_threshold: 2.0
+  evalue_alpha: 0.01
+  kl_budget: 0.430336
+  select_kl_margin: 0.90
+  min_n: 30
+  anchor_limit: 512
+  anchor_max_new_tokens: 64
+  drift_policy: per_round
+  per_round_tv_cap: 0.068
+  total_drift_tv_cap: 0.205
+  select_by: tv
+  select_tv_margin: 0.90
+  round_eval_split: dev
+  eta_spectral_max: 1.0
+retention:
+  max_drop: 0.05
+  z_loss: 1.645
+  tasks:
+    - task: gsm8k
+      split: test
+      limit: 500

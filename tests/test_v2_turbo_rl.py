@@ -331,3 +331,50 @@ def test_campaign_v2_turbo_script_has_valid_eval_cone_split_loader() -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+def test_campaign_v2_compound_config_scripts_and_init_adapter(tmp_path: Path) -> None:
+    # 1. 3-round SDPO CoDe-LoRA config passes dry-run.
+    cfg = REPO_ROOT / "configs" / "loop_text2sql_1_7b_3round_sdpo_codelora.yaml"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "durer.cli",
+            "loop",
+            "--config",
+            str(cfg),
+            "--dry-run",
+            "--out-root",
+            str(tmp_path / "compound_dry"),
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+
+    # 2. Campaign and run_job scripts parse cleanly and avoid task.load_split(.
+    for script_name in ("campaign_v2_compound.sh", "run_job.sh"):
+        script_path = REPO_ROOT / "scripts" / "colab" / script_name
+        assert "task.load_split(" not in script_path.read_text(encoding="utf-8")
+        check = subprocess.run(
+            ["bash", "-n", str(script_path)],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert check.returncode == 0, check.stderr or check.stdout
+
+    # 3. grpo CLI exposes --init-adapter.
+    help_proc = subprocess.run(
+        [sys.executable, "-m", "durer.train.grpo", "--help"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert help_proc.returncode == 0, help_proc.stderr or help_proc.stdout
+    assert "--init-adapter" in help_proc.stdout
