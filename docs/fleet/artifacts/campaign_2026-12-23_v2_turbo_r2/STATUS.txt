@@ -15,3 +15,4 @@
 2026-12-23 21:57 START v2-eval-and-cert (try 1)
 2026-12-23 22:33 DONE  v2-eval-and-cert (36 min)
 2026-12-23 22:33 START v2-tpl1-1_7b (try 1)
+2026-12-24 00:07 DONE  v2-tpl1-1_7b (93 min)

@@ -1,0 +1,26 @@
+{
+  "task": "tpl1_novel_dsl",
+  "model": "Qwen/Qwen3-1.7B",
+  "adapter_type": "lora",
+  "objective": "cispo",
+  "optimizer": "muon_ogd",
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "runtime": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "datasets": "5.2.0",
+    "safetensors": "0.8.0"
+  },
+  "steps_completed": 40,
+  "last_anchor_kl": 0.3480459820000732,
+  "last_max_logit_shift": 27.8125,
+  "last_round_tv": 0.04307751890025684,
+  "last_tv_vs_base": 0.04307751890025684,
+  "stopped_early_tv_cap": false,
+  "manifest_sha256": "9bb0b45b515c6d647657463630b067ea5166f4260d2eaf5609883ccb352ee5f1",
+  "wall_s": 4562.41,
+  "final_dir": "/content/drive/MyDrive/durer-runs/v2-turbo-r2/tpl1_1_7b/train/final"
+}

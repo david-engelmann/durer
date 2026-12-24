@@ -569,4 +569,18 @@ Unattended run of [`scripts/colab/campaign_v2_turbo.sh`](../../scripts/colab/cam
 - **Live `vllm==0.35.0` `/v1/load_lora_adapter` hot-swap (`PR-081`) works end-to-end across 60 steps:** `v2-cispo-1_7b` ran cleanly on try 1 (`47 min` total) with zero JSON/port crashes.
 - **`repair_turns=1` (`PR-085`) gives positive lifts on every arm tested:** `sdpo` Run 1 `50.30% → 50.85%` (`+0.55 pts`), `cispo` Run 2 `60.55% → 61.45%` (`+0.90 pts`), and `sdpo` Run 2 `64.30% → 64.40%` (`+0.10 pts`, `53` rows repaired).
 - **External `Spider` loader bug caught & fixed:** `richardr1126/spider-context-validation` only exposes `'validation'`, causing `ValueError: Unknown split "train"` in `durer/tasks/spider.py`; fixed `_default_spider_loader` to return `[]` for non-`test` splits so `SpiderText2SQLTask`'s test-only fallback engages cleanly.
-- **`tpl1_novel_dsl` zero-contamination baseline (`v2-tpl1-1_7b` running):** `Qwen/Qwen3-1.7B` base scored **`10.8%`** (`0.108`, `n=500`, `88.6s`, `531.86 tok/s`, `manifest 9bb0b45b…`). Training step `10/40` completed at `22:55 UTC`.
+- **`tpl1_novel_dsl` zero-contamination result:** See §15.3 below — all four campaign steps completed (`DONE`).
+
+### 15.3 Zero-Contamination Second Task Family (`tpl1_novel_dsl`, `test n=500`, `manifest 9bb0b45b…`)
+
+Mirroring `trialproof/src/dsl.rs` bit-for-bit (zero pretraining contamination), `v2-tpl1-1_7b` trained `Qwen/Qwen3-1.7B` LoRA `r=16` for 40 `CISPO` + `MuonOGD` steps (`lr=1.2e-4, kl_beta=0.02`, `wall_s = 4,562.41s`, `stopped_early_tv_cap: false`, completed `DONE` at `2026-12-24 00:07 UTC` / `93 min` total):
+
+| Arm (`tpl1_novel_dsl`, `test n=500`) | Accuracy | Δ vs Base | Error Reduction | Paired `z` (`W / L`, `e`-value) | 256-Anchor KL (UCB95) | 256-Anchor TV (`≤ 0.068`) | Spectral Bound (`≤ 1.0`) | Malleability / TV | `envelope_pass` / `promote` |
+| :--- | ---: | ---: | ---: | :---: | ---: | ---: | ---: | ---: | :---: |
+| `Qwen/Qwen3-1.7B` base (`531.86 tok/s`) | `10.80%` | — | — | — | `0.0000` | `0.0000` | — | — | — |
+| **`v2-tpl1-1_7b`** (`236.04 tok/s`, `72.9 tok/row`) | **`52.40%`** | **`+41.60 pts` (`4.85×`)** | **`46.64%`** | **`18.853`** (**`208 / 0`**, **`1.43e+47`**) | **`0.3786`** (`0.3908`) | **`0.0479`** | **`0.0290`** | **`868.48 pts/TV`** | **`true`** / **`true`** |
+| `+ repair_turns=1` (`238` repaired, `0.4%` trunc) | `52.40%` | `+41.60 pts` | `46.64%` | — | — | — | — | — | — |
+
+- **Zero regressions (`208` wins / `0` losses):** McNemar exact `p = 4.86e-63`, `anytime_p_value = 6.99e-48`, `pinsker_looseness_x = 9.083×`.
+- **Tightest spectral bound yet:** `measured_spectral_bound = 0.029047` (even inside the strict default `0.05` threshold!), `null_space_residual = 0.0`, `eval_cone_blake3: 9f20cd89…`, **`envelope_pass: true`**.
+- **Exported `--strict`-valid `trialproof-run-v1` record:** [`tpl1_1_7b_trialproof.json`](artifacts/campaign_2026-12-23_v2_turbo_r2/tpl1_1_7b_trialproof.json) (`split='test'`, `n=500`, ingested into `david-engelmann/trialproof`).

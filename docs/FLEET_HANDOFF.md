@@ -65,12 +65,13 @@ completed_prs:
   - PR-084
   - PR-085
   - PR-088
+  - PR-089
 remaining_ops_prs: []
 open_roadmap_prs:
-  - "PR-043..PR-049 Track L (PR-042, PR-043, PR-045, PR-046, PR-079, PR-003 done; PR-044 signed packages verified in Drive, HF publisher ready, awaiting .safetensors; PR-047 met on one seed; PR-049 1.7B final exam done 59.14%->64.55%, 8B training pending; PR-048 second task family pending)"
+  - "PR-043..PR-049 Track L (PR-042, PR-043, PR-045, PR-046, PR-079, PR-003 done; PR-044 signed packages verified in Drive, HF publisher ready, awaiting .safetensors; PR-047 met on one seed; PR-049 1.7B final exam done 59.14%->64.55%, 8B training pending; PR-048 second task family PROVEN LIVE on tpl1_novel_dsl 10.80%->52.40%, 208/0)"
   - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
   - "PR-054..PR-070 experiments (PR-053, PR-077, PR-078, PR-078b, PR-079, PR-080 done; see Suggested Sequencing)"
-  - "Durer v2.0 (PR-081..PR-091): PR-081/082/084/085/088 verified live on L4; campaign-v2-turbo-r2 finished v2-eval-and-cert (sdpo 60.05%->64.30%/64.40% repair1, z=4.82, e=14,312.7, promote=true, envelope_pass=true, 110.85 pts/TV; cispo 60.55%/61.45%, envelope_pass=true). v2-tpl1-1_7b running now (tpl1_base_test=10.8%). Fixed Spider HF validation-only split bug."
+  - "Durer v2.0 (PR-081..PR-091): campaign-v2-turbo-r2 ALL 4 STEPS DONE (PR-081/082/084/085/088/089 verified live on L4). text2sql_heldout: sdpo 60.05%->64.30%/64.40% repair1 (z=4.82, e=14,312.7, promote=true, envelope_pass=true, 110.85 pts/TV); cispo 60.55%/61.45% (envelope_pass=true). tpl1_novel_dsl (zero-contamination test n=500): 10.80%->52.40% (+41.60 pts, 208/0, z=18.85, e=1.43e+47, TV=0.0479, spectral=0.0290, 868.48 pts/TV, promote=true, envelope_pass=true; ingested into trialproof). 16-model trialproof sweep held pending David's go-ahead."
   - "trialproof (shipped & live): https://github.com/david-engelmann/trialproof + https://david-engelmann.github.io/trialproof/ (16-model CN/US/EU matrix, bit-exact TPL-1 DSL, 4-SVG zero-CDN site)"
 ci_status: "green on main"
 published_versions:
