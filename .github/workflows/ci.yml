@@ -105,6 +105,7 @@ jobs:
 
   macos:
     name: Rust + Python Suite (macos-latest)
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: macos-latest
     steps:
       - name: Checkout repository (SHA-256)
