@@ -1,6 +1,6 @@
 ---
 schema: durer-fleet-handoff-v1
-updated_utc: "2026-12-23T16:35:00Z"
+updated_utc: "2026-12-25T17:10:00Z"
 repo: "https://github.com/david-engelmann/durer"
 default_branch: main
 git_object_format: sha256
@@ -72,7 +72,7 @@ open_roadmap_prs:
   - "PR-043..PR-049 Track L (PR-042, PR-043, PR-045, PR-046, PR-079, PR-003 done; PR-044 signed packages verified in Drive, HF publisher ready, awaiting .safetensors; PR-047 proven on 0.6B AND 1.7B SDPO CoDe-LoRA R1+R3 -> 64.63% test, gsm8k +2.2; PR-049 1.7B final exam done 59.14%->64.55%, 8B training pending; PR-048 second task family PROVEN LIVE on tpl1_novel_dsl 10.80%->52.40%, 208/0)"
   - "PR-052 Track H (Jev pre-screen open; PR-050 and PR-051 done)"
   - "PR-054..PR-070 experiments (PR-053, PR-077, PR-078, PR-078b, PR-079, PR-080 done; see Suggested Sequencing)"
-  - "Durer v2.0 (PR-081..PR-091): PR-081/082/084/085/087/088/089 verified live on L4. campaign-v2-compound DONE (2026-12-24): 3-round SDPO CoDe-LoRA promoted R1+R3 (60.05%->64.30% dev, 59.89%->64.63% sealed test slice 0, +4.74 pts, z=5.48, e=665,511.2, TV=0.0418, gsm8k 76.2%->78.4% +2.2 pts); tpl1_sdpo_r2 held 52.40% at 1.82x speed / 0% trunc and was cleanly rejected by KL gate (0.6799 > 0.4303). Remaining: ~6-min standalone resume of fixed v2-spider-transfer (c821d51), PR-044 HF upload, and 16-model trialproof sweep when approved."
+  - "Durer v2.0 (PR-081..PR-091): PR-081/082/084/085/087/088/089 verified live on L4. campaign-v2-compound 4/4 DONE (2026-12-24–25): 3-round SDPO CoDe-LoRA promoted R1+R3 (60.05%->64.30% dev, 59.89%->64.63% sealed test slice 0, +4.74 pts, z=5.48, e=665,511.2, TV=0.0418, gsm8k 76.2%->78.4% +2.2 pts); tpl1_sdpo_r2 held 52.40% at 1.82x speed / 0% trunc (KL rejected 0.6799); v2-spider-transfer DONE (base 60.60%, 1-round SDPO 57.80%, 3-round sdpo-codelora-r3 61.00% / 61.40% repair=1, reversing OOD drop by +3.20 pts); v2-tpl1-sft-sdpo DONE (25-step SFT 10.80%->100.00% 500/500 446/0 in 91.8s, RLVR drift gate honestly flagged KL=1.5475 / TV=0.1329). Remaining: regime-scoped SFT vs RLVR drift caps, PR-044 HF upload, and 16-model trialproof sweep when approved."
   - "trialproof (shipped & live): https://github.com/david-engelmann/trialproof + https://david-engelmann.github.io/trialproof/ (16-model CN/US/EU matrix, bit-exact TPL-1 DSL, 4-SVG zero-CDN site)"
 ci_status: "green on main"
 published_versions:

@@ -1,0 +1,18 @@
+2026-12-24 14:16 === session start: NVIDIA L4
+2026-12-24 14:16 START preflight
+2026-12-24 14:23 PREFLIGHT_OK. The long run is starting; it is safe to leave it alone.
+2026-12-24 14:23 START v2-spider-transfer (try 1)
+2026-12-24 14:23 START v2-spider-transfer (try 2)
+2026-12-24 14:24 FAIL v2-spider-transfer (see campaign-v2-compound/v2-spider-transfer.log)
+2026-12-24 14:24 START v2-sdpo-compound-1_7b (try 1)
+2026-12-24 17:38 DONE v2-sdpo-compound-1_7b (194 min)
+2026-12-24 17:38 START v2-tpl1-sdpo-r2 (try 1)
+2026-12-24 18:19 DONE v2-tpl1-sdpo-r2 (40 min)
+2026-12-24 18:49 CAMPAIGN_FINISHED: 2 steps done. Results: durer-runs/durer-results.zip
+2026-12-25 16:07 === session start: NVIDIA L4
+2026-12-25 16:07 START preflight
+2026-12-25 16:13 PREFLIGHT_OK. The long run is starting; it is safe to leave it alone.
+2026-12-25 16:13 START v2-spider-transfer (try 1)
+2026-12-25 16:27 DONE v2-spider-transfer (13 min)
+2026-12-25 16:27 START v2-tpl1-sft-sdpo (try 1)
+2026-12-25 16:53 DONE v2-tpl1-sft-sdpo (26 min)

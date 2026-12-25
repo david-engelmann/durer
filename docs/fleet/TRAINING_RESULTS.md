@@ -614,3 +614,33 @@ Unattended run of [`scripts/colab/campaign_v2_compound.sh`](../../scripts/colab/
 
 - **Healthy gate rejection:** Round 2 `SDPO` compressed completions by **`25.8%`** (`72.9 → 54.1 tok/row`), lifted throughput **`1.82×`** (`236.0 → 429.6 tok/s`), and eliminated truncation (`1.8% → 0.0%`), **but accuracy plateaued at the exact `262/500` (`52.40%`) ceiling while KL rose to `0.6799 > 0.430336`**. Durer's gate cleanly rejected promotion (`kl_pass: false`, `envelope_pass: false`, `promote: false`). Breaking past `52.40%` on `tpl1_novel_dsl` requires SFT warm-start, richer execution feedback, or larger scale.
 - **Exported `--strict`-valid record:** [`tpl1_sdpo_r2_trialproof.json`](artifacts/campaign_2026-12-24_v2_compound/tpl1_sdpo_r2_trialproof.json) (`promote: false` preserved faithfully).
+
+---
+
+## 17. Campaign of 2026-12-25: `v2-spider-transfer` &amp; `v2-tpl1-sft-sdpo` (`PR-089`)
+
+Final two steps of [`scripts/colab/campaign_v2_compound.sh`](../../scripts/colab/campaign_v2_compound.sh) on Colab **NVIDIA L4** (`16:07–16:53 UTC`, `v2-spider-transfer` `13 min` + `v2-tpl1-sft-sdpo` `26 min`, both **`DONE`**; verbatim artifacts archived under [`artifacts/campaign_2026-12-25_v2_spider_and_tpl1_sft/`](artifacts/campaign_2026-12-25_v2_spider_and_tpl1_sft/)).
+
+### 17.1 Zero-Shot OOD Transfer to Executable `Spider` (`text2sql_spider`, `b-mc2/sql-create-context` + 8 worlds, `n=500`, `manifest_sha256: null`)
+
+| Arm (`Qwen/Qwen3-1.7B`) | `repair=0` | `repair=1` (`repaired`) | Δ vs Base (`repair=0`) | Paired `z` (`W / L`, `e`-value) | KL / TV | Speed (`tok/row`, trunc) | `kl_pass` / `promote` |
+| :--- | ---: | ---: | ---: | :---: | :---: | :---: | :---: |
+| `spider_base` (untrained) | `60.60%` | — | — | — | `0.0000` / `0.0000` | `225.45 tok/s` (`28.3`, `0.0%`) | baseline |
+| `v2-sdpo-1_7b` (1-round) | `57.80%` | `58.00%` (`20`) | `−2.80 pts` | `−1.754` (`25 / 39`, `0.109`) | `0.3070` / `0.0383` | `137.01 tok/s` (`31.7`, `0.0%`) | `true` / `false` |
+| **`sdpo-codelora-r3`** (3-round) | **`61.00%`** | **`61.40%`** (`19`) | **`+0.40 pts`** (`+0.80` w/ repair) | **`+0.295`** (`24 / 22`, `0.451`) | **`0.0664`** / `0.0418` | `135.85 tok/s` (`30.4`, `0.0%`) | `true` / `false` |
+
+- **3-round orthogonal compounding reversed 1-round OOD regression:** Whereas single-round `v2-sdpo-1_7b` dipped `−2.80 pts` out-of-distribution (`60.60% → 57.80%`), 3-round `sdpo-codelora-r3` recovered **`+3.20 pts`** (`57.80% → 61.00%`, **`61.40%`** with `repair=1`) while cutting OOD KL by **`4.63×`** (`0.3070 → 0.0664`, `pinsker_looseness_x = 4.363×`). Not statistically significant on `n=500` (`p = 0.883`), so `promote: false` is preserved honestly.
+- **Note on strict ingestion:** These `Spider` runs carry `manifest_sha256: null` (external HF dataset stream without a frozen manifest file) and are archived in Durer rather than promoted to `trialproof`'s `--strict` leaderboard.
+
+### 17.2 SFT Warm-Start + SDPO on Zero-Contamination `tpl1_novel_dsl` (`test n=500`, `manifest 9bb0b45b…`)
+
+| Arm (`tpl1_novel_dsl`, `test n=500`) | Steps (`early_stop`) | Train Wall (s) | Accuracy (`repair=1`) | Δ vs Base (`ERR`) | Paired `z` (`W / L`, `e`-value) | 256-Anchor KL (`UCB95`) | 256-Anchor TV (`≤ 0.068`) | Spectral (`≤ 1.0`) | Malleability / TV | `envelope_pass` / `promote` |
+| :--- | :---: | ---: | ---: | :---: | :---: | ---: | ---: | ---: | ---: | :---: |
+| `Qwen/Qwen3-1.7B` base | — | — | `10.80%` | — | — | `0.0000` | `0.0000` | — | — | baseline |
+| `v2-tpl1-1_7b` (R1 `CISPO`) | `40` (`false`) | `4,562.41` | `52.40%` (`52.40%`) | `+41.60` (`46.6%`) | `18.85` (`208 / 0`, `1.43e+47`) | `0.3786` (`0.3908`) | **`0.0479`** | **`0.0290`** | **`868.48`** | **`true`** / **`true`** |
+| **`v2-tpl1-sft`** (`SFT` + `MuonOGD`) | **`25`** (`false`) | **`91.79`** | **`100.00%`** (`500/500`) | **`+89.20`** (**`100.0%`**) | **`64.20`** (**`446 / 0`**, **`1.00e+102`**) | `1.5475` (`1.5701`) | `0.1329` | `0.0638` | `671.00` | `false` / `false` |
+| **`v2-tpl1-sft-sdpo`** (`+ SDPO`) | `10` (`true`) | `277.83` | **`100.00%`** (`100.00%`) | **`+89.20`** (**`100.0%`**) | **`64.20`** (**`446 / 0`**, **`1.00e+102`**) | `1.6224` (`1.6486`) | `0.1360` | `0.0639` | `655.84` | `false` / `false` |
+
+- **Saturated zero-contamination task in `91.8 s` (`49.7×` faster than `CISPO`):** 25 steps of `SFT` + `MuonOGD` jumped `Qwen/Qwen3-1.7B` from **`10.80% → 100.00%`** (`500/500`, **`446` wins / `0` losses**, McNemar exact `p = 1.10e-134`, `anytime_p = 9.95e-103`, `429.42 tok/s`, `51.7 tok/row`, `0.0%` trunc). Follow-up `SDPO` hit the TV early-stop at step `10` (`wall_s = 277.83s`) while holding **`100.00%`** (`repair=1` repaired `0` rows because none failed).
+- **Critical gating finding — regime-scoped drift caps needed:** Both `tpl1_sft` and `tpl1_sft_sdpo` passed `spectral_pass: true` (`0.0638` / `0.0639 ≤ 1.0`) and `null_space_pass: true` (`0.0`), **but the RLVR anchor-drift envelope (`KL ≤ 0.430336`, `per_round_tv ≤ 0.068`) honestly rejected both** (`KL = 1.5475` / `1.6224`, `TV = 0.1329` / `0.1360`, `pinsker_looseness_x = 6.62×`). Teaching a brand-new grammar from `10.8%` base competence inherently requires ~`0.13` TV and ~`1.55` nats KL — motivating regime-scoped `sft` vs `rlvr` drift budgets in Durer's gate.
+- **Exported `--strict`-valid records:** [`tpl1_sft_trialproof.json`](artifacts/campaign_2026-12-25_v2_spider_and_tpl1_sft/tpl1_sft_trialproof.json) and [`tpl1_sft_sdpo_trialproof.json`](artifacts/campaign_2026-12-25_v2_spider_and_tpl1_sft/tpl1_sft_sdpo_trialproof.json) (`promote: false` preserved faithfully).
