@@ -81,13 +81,15 @@
 | `Qwen3-0.6B` | `r4_rescue` s0 / s1 (`PR-055`) | 2,000 dev | `57.95% → 59.60%` / `58.20%` | `+1.65` / `+0.25` | `1.19` / `0.18` | `0.095` (**`0.072` parent**) | **rejected** (`-0.53` vs `r4_hot`, cap veto) |
 | `Qwen3-8B` | Untrained reference (13&times; size) | 2,000 dev | `67.35%` | &mdash; | &mdash; | &mdash; | reference ceiling |
 
-### Multi-Task &amp; v2.0 Ablation (`campaign-v2-turbo-r2`, NVIDIA L4)
+### Multi-Task &amp; v2.0 Ablation (`campaign-v2-turbo-r2` &amp; `campaign-v2-compound`, NVIDIA L4)
 
-All three adapters passed live `SafeMeasuredTVCommit` certification (`envelope_pass: true`, `spectral_pass: true`, `kl_pass: true`, `null_space_pass: true`). Full ledger: [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) §15 &middot; Live leaderboard: [david-engelmann.github.io/trialproof](https://david-engelmann.github.io/trialproof/).
+All promoted adapters passed live `SafeMeasuredTVCommit` certification (`envelope_pass: true`, `spectral_pass: true`, `kl_pass: true`, `null_space_pass: true`). Full ledger: [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) §§15–16 &middot; Live leaderboard: [david-engelmann.github.io/trialproof](https://david-engelmann.github.io/trialproof/).
 
 | Arm (`Qwen3-1.7B`) | Task (`split`, `n`) | Base → Cand (`repair=1`) | Δ (pts) | Paired `z` (`W / L`, `e`-value) | KL / TV (`≤ 0.068`) | Spectral | Malleability / TV | Outcome |
 | :--- | :--- | :---: | ---: | :---: | :---: | ---: | ---: | :--- |
 | **`v2-tpl1-1_7b`** | **`tpl1_novel_dsl`** (`test`, `500`) | **`10.80% → 52.40%`** (`52.40%`) | **`+41.60` (`4.85×`)** | **`18.85`** (**`208 / 0`**, `1.43e+47`) | `0.3786` / **`0.0479`** | **`0.0290`** | **`868.48 pts/TV`** | **`envelope_pass` / promoted** |
+| `v2-tpl1-sdpo-r2` | `tpl1_novel_dsl` (`test`, `500`) | `10.80% → 52.40%` (`429.6 tok/s`, `0%` trunc) | `+41.60` | `18.85` (`208 / 0`, `1.43e+47`) | `0.6799` / `0.0527` | `0.0696` | `788.73 pts/TV` | **KL gate rejected** (`0.68 > 0.43`) |
+| **`v2-sdpo-compound`** | `text2sql_heldout` (`test` s0, `1,750`) | **`59.89% → 64.63%`** (`gsm8k +2.2 pts`) | **`+4.74`** | **`5.48`** (`158 / 75`, **`665,511`**) | `0.4903` / **`0.0418`** | **`0.0895`** | **`113.59 pts/TV`** | **`envelope_pass` / promoted (R1+R3)** |
 | **`v2-sdpo-1_7b`** | `text2sql_heldout` (`dev`, `2,000`) | `60.05% →` **`64.30%`** (`64.40%`) | **`+4.25`** (`+4.35`) | **`4.82`** (`200 / 115`, `14,312.7`) | **`0.3070`** / **`0.0383`** | **`0.0723`** | **`110.85 pts/TV`** | **`envelope_pass` / promoted** |
 | `v2-cispo-1_7b` | `text2sql_heldout` (`dev`, `2,000`) | `60.05% → 60.55%` (`61.45%`) | `+0.50` (`+1.40`) | `0.68` (`113 / 103`, `0.379`) | `0.3103` / `0.0408` | `0.2004` | `12.27 pts/TV` | `envelope_pass` / not promoted |
 

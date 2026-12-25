@@ -584,3 +584,33 @@ Mirroring `trialproof/src/dsl.rs` bit-for-bit (zero pretraining contamination), 
 - **Zero regressions (`208` wins / `0` losses):** McNemar exact `p = 4.86e-63`, `anytime_p_value = 6.99e-48`, `pinsker_looseness_x = 9.083×`.
 - **Tightest spectral bound yet:** `measured_spectral_bound = 0.029047` (even inside the strict default `0.05` threshold!), `null_space_residual = 0.0`, `eval_cone_blake3: 9f20cd89…`, **`envelope_pass: true`**.
 - **Exported `--strict`-valid `trialproof-run-v1` record:** [`tpl1_1_7b_trialproof.json`](artifacts/campaign_2026-12-23_v2_turbo_r2/tpl1_1_7b_trialproof.json) (`split='test'`, `n=500`, ingested into `david-engelmann/trialproof`).
+
+---
+
+## 16. Campaign of 2026-12-24: `campaign-v2-compound` (`PR-087`, `PR-047`, `PR-089`)
+
+Unattended run of [`scripts/colab/campaign_v2_compound.sh`](../../scripts/colab/campaign_v2_compound.sh) on Colab **NVIDIA L4** (`14:16–18:49 UTC`, `v2-sdpo-compound-1_7b` `194 min` + `v2-tpl1-sdpo-r2` `40 min`, `CAMPAIGN_FINISHED: 2 steps done`; verbatim artifacts archived under [`artifacts/campaign_2026-12-24_v2_compound/`](artifacts/campaign_2026-12-24_v2_compound/)). `v2-spider-transfer` exited early on the old `richardr1126/spider-context-validation` markdown-only dataset before `c821d51` switched it to `b-mc2/sql-create-context` + 8 synthetic worlds (ready for a ~6-min standalone resume).
+
+### 16.1 3-Round `SDPO` + `MuonOGD` + `auto_codelora` (`v2_3round_sdpo_codelora_qwen3_1_7b_text2sql`)
+
+| Round / Read | Split (`n`) | Start → Cand | Δ (pts) | Paired `z` (`W / L`, `e`-value) | `gsm8k` Retention (`n=500`) | Cosine / Undone | Round TV / Base TV | Spectral (`≤ 1.0`) | `envelope_pass` / Outcome |
+| :--- | :--- | :---: | ---: | :---: | :---: | :---: | :---: | ---: | :---: |
+| Round 1 (`step_0060`) | `dev` (`2,000`) | `60.05% → 62.15%` | `+2.10` | `3.086` (`114 / 72`, `28.25`) | **`76.2% → 77.4%` (`+1.2`)** | — | `0.0342` / `0.0342` | `0.0741` | **`true`** / **promoted** |
+| Round 2 (`step_0060`) | `dev` (`2,000`) | `62.15% → 61.55%` | `−0.60` | — | — | `0.0104` / `0.0000` | `0.0196` / `0.0361` | — | — / **rejected** |
+| **Round 3** (from R1) | `dev` (`2,000`) | `62.15% →` **`64.30%`** | **`+2.15`** | **`3.419`** (`101 / 58`, `cum e = 2,288.8`) | **`76.2% → 78.4%` (`+2.2`)** | **`−0.0006` / `0.0004`** | `0.0185` / **`0.0418`** | `0.0895` | **`true`** / **promoted** |
+| **Final Sealed Test** | `test` slice 0 (`1,750`) | **`59.89% → 64.63%`** | **`+4.74`** | **`5.482`** (**`158 / 75`**, **`665,511.2`**) | — | — | `—` / **`0.0418`** | — | **`true`** / **promoted** |
+
+- **Zero catastrophic forgetting — positive math transfer:** Unrelated `gsm8k` (`test n=500`) rose monotonically across both promoted SQL rounds (`76.2% → 77.4% → 78.4%`, **`+2.2 pts`**, `45 / 34`, `z = +1.238`, `p_loss = 0.912`).
+- **Near-exact orthogonal compounding (`PR-087`):** Round 3's update cosine against Round 1 was **`−0.000585`** (`undone_share = 0.00041`, `besides_columns +2.30 pts, z = 3.672`).
+- **111.6% dev-to-test retention & 11.86× tighter than Pinsker:** Dev gained `+4.25 pts` (`60.05% → 64.30%`) and fresh test slice 0 gained **`+4.74 pts`** (`59.89% → 64.63%`, `p = 5.70e-8`, `anytime_p = 1.50e-6`, `eval_cone_blake3: f1d9df45…`, **`113.59 pts/TV`**, `pinsker_looseness_x = 11.859×`).
+- **Exported `--strict`-valid record:** [`sdpo_compound_final_test_trialproof.json`](artifacts/campaign_2026-12-24_v2_compound/sdpo_compound_final_test_trialproof.json).
+
+### 16.2 `v2-tpl1-sdpo-r2` (Chained Round 2 `SDPO` on `tpl1_1_7b`, `40 min`)
+
+| Arm (`tpl1_novel_dsl`, `test n=500`) | Accuracy | Δ vs Base | Speed (`tok/row`, trunc) | 256-Anchor KL (`≤ 0.4303`) | 256-Anchor TV (`≤ 0.068`) | Spectral (`≤ 1.0`) | `envelope_pass` / `promote` |
+| :--- | ---: | ---: | :---: | ---: | ---: | ---: | :---: |
+| `v2-tpl1-1_7b` (R1 `CISPO`, baseline) | `52.40%` | `+41.60 pts` | `236.04 tok/s` (`72.9`, `1.8%`) | `0.3786` | `0.0479` | `0.0290` | **`true`** / **`true`** |
+| `v2-tpl1-sdpo-r2` (R2 `SDPO`, `init-adapter`) | `52.40%` | `+41.60 pts` | **`429.55 tok/s`** (**`54.1`**, **`0.0%`**) | **`0.6799`** (FAIL) | `0.0527` | `0.0696` | **`false`** / **`false`** |
+
+- **Healthy gate rejection:** Round 2 `SDPO` compressed completions by **`25.8%`** (`72.9 → 54.1 tok/row`), lifted throughput **`1.82×`** (`236.0 → 429.6 tok/s`), and eliminated truncation (`1.8% → 0.0%`), **but accuracy plateaued at the exact `262/500` (`52.40%`) ceiling while KL rose to `0.6799 > 0.430336`**. Durer's gate cleanly rejected promotion (`kl_pass: false`, `envelope_pass: false`, `promote: false`). Breaking past `52.40%` on `tpl1_novel_dsl` requires SFT warm-start, richer execution feedback, or larger scale.
+- **Exported `--strict`-valid record:** [`tpl1_sdpo_r2_trialproof.json`](artifacts/campaign_2026-12-24_v2_compound/tpl1_sdpo_r2_trialproof.json) (`promote: false` preserved faithfully).

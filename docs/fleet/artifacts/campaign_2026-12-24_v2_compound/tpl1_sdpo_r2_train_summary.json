@@ -1,0 +1,26 @@
+{
+  "task": "tpl1_novel_dsl",
+  "model": "Qwen/Qwen3-1.7B",
+  "adapter_type": "lora",
+  "objective": "sdpo",
+  "optimizer": "muon_ogd",
+  "device": "cuda",
+  "dtype": "torch.bfloat16",
+  "runtime": {
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "datasets": "5.2.0",
+    "safetensors": "0.8.0"
+  },
+  "steps_completed": 40,
+  "last_anchor_kl": 0.6753805557043546,
+  "last_max_logit_shift": 30.90625,
+  "last_round_tv": 0.0495060815735268,
+  "last_tv_vs_base": 0.0495060815735268,
+  "stopped_early_tv_cap": false,
+  "manifest_sha256": "c1b2add9bdb723f091122c781258dd510429344709a67065b00cd5bf5a9cd113",
+  "wall_s": 1768.59,
+  "final_dir": "/content/drive/MyDrive/durer-runs/v2-compound/tpl1_sdpo_r2/train/final"
+}
