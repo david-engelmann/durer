@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import types
 from pathlib import Path
 from typing import Any
@@ -252,7 +253,25 @@ def test_benchmark_adaptive_router_reports_calibration_metrics() -> None:
 def test_sweep_planner_includes_cand_eval_and_drift_gate_for_all_16(tmp_path: Path) -> None:
     suite_path = Path("/Users/david/personal/trialproof/suites/suite-v1-launch.json")
     if not suite_path.is_file():
-        pytest.skip("trialproof suite file not available locally")
+        suite_path = tmp_path / "suite-v1-launch.json"
+        regions = ("CN", "US", "EU")
+        models = [
+            {
+                "model": f"org/model-{i}",
+                "region": regions[i % 3],
+                "lab": f"Lab {i % 3}",
+                "tier_class": "tier1_edge_1_4b" if i < 10 else "tier2_workstation_7_9b",
+                "variant": "base" if i % 2 == 0 else "instruct",
+                "params_b": 3.0 if i < 10 else 8.0,
+                "min_vram_gb": 16 if i < 10 else 24,
+                "license": "Apache-2.0",
+            }
+            for i in range(16)
+        ]
+        suite_path.write_text(
+            json.dumps({"schema": "trialproof-suite-v1", "suite": "suite-v1", "models": models}),
+            encoding="utf-8",
+        )
     plan = plan_trialproof_sweep(
         suite_path,
         out_dir=tmp_path / "sweep",
