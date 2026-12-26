@@ -166,9 +166,12 @@ a:hover { text-decoration: underline; }
         code, admits an adapter only after paired statistical tests, measured total-variation drift
         caps, and retention checks pass, and seals promotions with multi-kernel Lean 4.36.0
         certificates and Ed25519 Merkle receipts &mdash; proven live on <code>text2sql_heldout</code>
-        (<code>SDPO</code>: <code>60.05% &rarr; 64.30%</code>) and zero-contamination
-        <code>TPL-1</code> (<code>10.8% &rarr; 52.4%</code>, <code>208/0</code>) with 3/3
-        <code>envelope_pass: true</code> Lean certificates.
+        (3-round <code>SDPO</code> CoDe-LoRA: <code>59.89% &rarr; 64.63%</code> sealed test,
+        <code>gsm8k +2.2 pts</code>), zero-contamination <code>TPL-1</code>
+        (<code>10.8% &rarr; 52.4%</code> <code>CISPO</code>, <code>208/0</code>;
+        <code>100.0%</code> <code>500/500</code> in <code>91.8 s</code> with 25-step
+        <code>SFT</code>), and executable <code>Spider</code> OOD
+        (<code>61.0%</code> / <code>61.4%</code> <code>repair=1</code>).
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="#live-viewer">Explore Live Workbench</a>
@@ -195,7 +198,7 @@ a:hover { text-decoration: underline; }
     <div class="section-head">
       <div>
         <h2>Interactive Live Workbench</h2>
-        <p class="section-sub">Switch tabs to inspect live SQL, SDPO, and zero-contamination TPL-1 (10.8% &rarr; 52.4%, 208/0) results, Lean 4.36.0 certificates, and the four-ring control plane.</p>
+        <p class="section-sub">Switch tabs to inspect live SQL, 3-round SDPO CoDe-LoRA (64.63% test, gsm8k +2.2), TPL-1 (52.4% CISPO / 100.0% SFT in 91.8 s), Spider OOD (61.4% repair=1), Lean 4.36.0 certificates, and the four-ring control plane.</p>
       </div>
       <div class="tabs">
         <button class="tab active" type="button" data-src="compounding_demo.html" data-url="david-engelmann.github.io/durer/compounding_demo.html">Compounding &amp; Scale</button>

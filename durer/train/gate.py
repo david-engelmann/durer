@@ -25,6 +25,73 @@ DEFAULT_EVALUE_ALPHA = 0.01
 # Five full-budget rounds under the per-round drift policy (ADR-0011):
 # 5 * sqrt(0.003362 / 2) = 5 * 0.041 = 0.205 mean total variation from the base.
 DEFAULT_TOTAL_DRIFT_TV_CAP = 0.205
+DEFAULT_ETA_SPECTRAL_MAX = 0.05
+
+VALID_DRIFT_REGIMES: tuple[str, ...] = ("rlvr", "sft", "hybrid")
+DRIFT_REGIME_PRESETS: dict[str, dict[str, float]] = {
+    "rlvr": {
+        "kl_budget": 0.430336,
+        "per_round_tv_cap": 0.068,
+        "total_drift_tv_cap": 0.205,
+        "eta_spectral_max": 1.0,
+    },
+    "sft": {
+        "kl_budget": 2.0,
+        "per_round_tv_cap": 0.20,
+        "total_drift_tv_cap": 0.35,
+        "eta_spectral_max": 1.0,
+    },
+    "hybrid": {
+        "kl_budget": 2.0,
+        "per_round_tv_cap": 0.20,
+        "total_drift_tv_cap": 0.40,
+        "eta_spectral_max": 1.0,
+    },
+}
+
+
+def resolve_regime_drift_caps(
+    regime: str | None = None,
+    *,
+    kl_budget: float | None = None,
+    per_round_tv_cap: float | None = None,
+    total_drift_tv_cap: float | None = None,
+    eta_spectral_max: float | None = None,
+) -> dict[str, Any]:
+    """Resolve regime-scoped drift caps with explicit overrides taking precedence.
+
+    When `regime` is `None`, legacy v1 defaults are returned so existing configs and
+    tests remain unchanged.
+    """
+    if regime is not None and regime not in DRIFT_REGIME_PRESETS:
+        expected = ", ".join(VALID_DRIFT_REGIMES)
+        raise ValueError(f"Unsupported drift regime {regime!r}; expected one of {expected}")
+
+    if regime is None:
+        base_kl = DEFAULT_KL_BUDGET
+        base_round_tv: float | None = None
+        base_total_tv = DEFAULT_TOTAL_DRIFT_TV_CAP
+        base_eta = DEFAULT_ETA_SPECTRAL_MAX
+    else:
+        preset = DRIFT_REGIME_PRESETS[regime]
+        base_kl = preset["kl_budget"]
+        base_round_tv = preset["per_round_tv_cap"]
+        base_total_tv = preset["total_drift_tv_cap"]
+        base_eta = preset["eta_spectral_max"]
+
+    resolved_round_tv = float(per_round_tv_cap) if per_round_tv_cap is not None else base_round_tv
+    return {
+        "regime": regime,
+        "kl_budget": float(kl_budget) if kl_budget is not None else float(base_kl),
+        "per_round_tv_cap": resolved_round_tv,
+        "total_drift_tv_cap": (
+            float(total_drift_tv_cap) if total_drift_tv_cap is not None else float(base_total_tv)
+        ),
+        "eta_spectral_max": (
+            float(eta_spectral_max) if eta_spectral_max is not None else float(base_eta)
+        ),
+        "preset_applied": regime is not None,
+    }
 
 
 def pinsker_tv_chain_bound(round_kls: list[float]) -> float:
@@ -151,7 +218,11 @@ def promotion_decision(
         kl_budget,
         min_n,
     )
-    return json.loads(raw)
+    result = dict(json.loads(raw))
+    result["kl_budget"] = float(kl_budget)
+    if abs(float(kl_budget) - DEFAULT_KL_BUDGET) > 1e-12:
+        result["kl_budget_source"] = f"explicit anchor-KL budget ({kl_budget} nats)"
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -173,9 +244,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--micro-batch", type=int, default=4)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--z-threshold", type=float, default=2.0)
-    parser.add_argument("--kl-budget", type=float, default=DEFAULT_KL_BUDGET)
+    parser.add_argument("--regime", choices=VALID_DRIFT_REGIMES, default=None)
+    parser.add_argument("--kl-budget", type=float, default=None)
     parser.add_argument("--min-n", type=int, default=DEFAULT_MIN_N)
     args = parser.parse_args(argv)
+
+    resolved_caps = resolve_regime_drift_caps(args.regime, kl_budget=args.kl_budget)
+    kl_budget = float(resolved_caps["kl_budget"])
 
     anchor_kl = args.anchor_kl
     max_logit_shift: float | None = None
@@ -204,9 +279,13 @@ def main(argv: list[str] | None = None) -> int:
         max_logit_shift=max_logit_shift,
         anchor_kl_source=anchor_kl_source,
         z_threshold=args.z_threshold,
-        kl_budget=args.kl_budget,
+        kl_budget=kl_budget,
         min_n=args.min_n,
     )
+    if args.regime is not None:
+        result["drift_regime"] = args.regime
+        if args.kl_budget is None:
+            result["kl_budget_source"] = f"regime '{args.regime}' preset ({kl_budget} nats)"
     result["task"] = args.task
     cand_path = Path(args.cand)
     out_path = cand_path.parent / "promotion.json"

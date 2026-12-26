@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 TRIALPROOF_SCHEMA = "trialproof-run-v1"
+VALID_TRIALPROOF_REGIMES: tuple[str, ...] = ("rlvr", "sft", "hybrid")
+VALID_TRIALPROOF_TRACKS: tuple[str, ...] = ("open-v1", "standard-v1")
 
 
 def build_trialproof_record(
@@ -39,6 +41,12 @@ def build_trialproof_record(
     notes: str | None = None,
 ) -> dict[str, Any]:
     """Compute all `trialproof-run-v1` malleability and refinability axes deterministically."""
+    if regime is not None and regime not in VALID_TRIALPROOF_REGIMES:
+        expected = ", ".join(VALID_TRIALPROOF_REGIMES)
+        raise ValueError(f"Invalid trialproof regime {regime!r}; expected one of {expected}")
+    if track is not None and track not in VALID_TRIALPROOF_TRACKS:
+        expected = ", ".join(VALID_TRIALPROOF_TRACKS)
+        raise ValueError(f"Invalid trialproof track {track!r}; expected one of {expected}")
     base_acc = float(base_summary["accuracy"])
     cand_acc = float(cand_summary["accuracy"])
     delta_pts = (cand_acc - base_acc) * 100.0

@@ -393,25 +393,28 @@ run_v2_tpl1_sft_sdpo() {
 
   for STAGE in \
     "tpl1_sft:$sft_ad:sft:qwen3-1.7b_tpl1-sft_v2-compound:1" \
-    "tpl1_sft_sdpo:$rl_ad:sft_rlvr:qwen3-1.7b_tpl1-sft-sdpo_v2-compound:2"; do
+    "tpl1_sft_sdpo:$rl_ad:hybrid:qwen3-1.7b_tpl1-sft-sdpo_v2-compound:2"; do
     IFS=':' read -r TAG AD REGIME RUN_ID ROUNDS <<< "$STAGE"
-    python - "$AD" "$evals/${TAG}_drift.json" "$evals/${TAG}_cert" "$evals/${TAG}_test" "$ROUNDS" <<'PY'
+    python - "$AD" "$evals/${TAG}_drift.json" "$evals/${TAG}_cert" "$evals/${TAG}_test" "$ROUNDS" "$REGIME" <<'PY'
 import json
 import sys
 from pathlib import Path
 from durer.tasks import get_task
 from durer.tasks.eval_cone import build_eval_cone
 from durer.train.certificate import generate_solution_lean, measure_certificate_metrics
+from durer.train.gate import resolve_regime_drift_caps
 from durer.train.kl import measure_adapter_anchor_kl
 from durer.train.splits import select_split_examples
 
-ad, drift_out, cert_dir, test_dir, rounds_n = (
+ad, drift_out, cert_dir, test_dir, rounds_n, regime = (
     Path(sys.argv[1]),
     Path(sys.argv[2]),
     Path(sys.argv[3]),
     Path(sys.argv[4]),
     int(sys.argv[5]),
+    sys.argv[6],
 )
+caps = resolve_regime_drift_caps(regime)
 cert_dir.mkdir(parents=True, exist_ok=True)
 if drift_out.is_file() and drift_out.stat().st_size > 0:
     drift = json.loads(drift_out.read_text(encoding="utf-8"))
@@ -449,14 +452,15 @@ metrics = measure_certificate_metrics(
     ad,
     anchor_kl=float(drift["anchor_kl"]),
     max_logit_shift=float(drift.get("max_logit_shift", 0.0)),
-    kl_budget=0.430336,
-    eta_spectral_max=1.0,
+    kl_budget=float(caps["kl_budget"]),
+    eta_spectral_max=float(caps["eta_spectral_max"]),
     extra={
+        "drift_regime": regime,
         "drift_envelope": "total_tv_le_measured_chain",
         "per_round_tv": tv_base,
         "tv_vs_base": tv_base,
-        "per_round_tv_cap": 0.068,
-        "total_drift_tv_cap": 0.205,
+        "per_round_tv_cap": float(caps["per_round_tv_cap"]),
+        "total_drift_tv_cap": float(caps["total_drift_tv_cap"]),
         "rounds_completed": rounds_n,
         "max_rounds": rounds_n,
         "n_anchors": int(drift.get("n_anchors", 256)),
@@ -465,16 +469,23 @@ metrics = measure_certificate_metrics(
 )
 (cert_dir / "certificate.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
 generate_solution_lean(metrics, out_path=cert_dir / "Solution.lean")
-print(json.dumps({"arm": test_dir.name, "tv_vs_base": tv_base, "spectral_pass": metrics["spectral_pass"]}))
+print(json.dumps({"arm": test_dir.name, "regime": regime, "tv_vs_base": tv_base, "spectral_pass": metrics["spectral_pass"]}))
 PY
 
-    python - "$base_eval/eval.jsonl" "$evals/${TAG}_test/eval.jsonl" "$evals/${TAG}_drift.json" "$evals/${TAG}_promotion.json" <<'PY'
+    python - "$base_eval/eval.jsonl" "$evals/${TAG}_test/eval.jsonl" "$evals/${TAG}_drift.json" "$evals/${TAG}_promotion.json" "$REGIME" <<'PY'
 import json
 import sys
 from pathlib import Path
-from durer.train.gate import promotion_decision
+from durer.train.gate import promotion_decision, resolve_regime_drift_caps
 
-base_j, cand_j, drift_j, promo_out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
+base_j, cand_j, drift_j, promo_out, regime = (
+    Path(sys.argv[1]),
+    Path(sys.argv[2]),
+    Path(sys.argv[3]),
+    Path(sys.argv[4]),
+    sys.argv[5],
+)
+caps = resolve_regime_drift_caps(regime)
 drift = json.loads(drift_j.read_text(encoding="utf-8"))
 res = promotion_decision(
     base_j,
@@ -483,9 +494,11 @@ res = promotion_decision(
     max_logit_shift=float(drift.get("max_logit_shift", 0.0)),
     anchor_kl_source="measured",
     z_threshold=2.0,
-    kl_budget=0.430336,
+    kl_budget=float(caps["kl_budget"]),
     min_n=30,
 )
+res["drift_regime"] = regime
+res["kl_budget_source"] = f"regime '{regime}' preset ({caps['kl_budget']} nats)"
 res["task"] = "tpl1_novel_dsl"
 promo_out.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
 PY

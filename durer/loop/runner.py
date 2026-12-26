@@ -38,10 +38,10 @@ from durer.train.eval_gsm8k import evaluate_task
 from durer.train.gate import (
     DEFAULT_EVALUE_ALPHA,
     DEFAULT_KL_BUDGET,
-    DEFAULT_TOTAL_DRIFT_TV_CAP,
     _load_eval_rows,
     pinsker_tv_chain_bound,
     promotion_decision,
+    resolve_regime_drift_caps,
     retention_decision,
     sequential_e_process,
 )
@@ -307,7 +307,29 @@ def run_loop(
 
     train_cfg: dict[str, Any] = dict(cfg.get("train", {}))
     gate_cfg: dict[str, Any] = dict(cfg.get("gate", {}))
-    kl_budget = float(gate_cfg.get("kl_budget", DEFAULT_KL_BUDGET))
+    raw_regime = gate_cfg.get("regime")
+    drift_regime = str(raw_regime) if raw_regime is not None else None
+    resolved_caps = resolve_regime_drift_caps(
+        drift_regime,
+        kl_budget=float(gate_cfg["kl_budget"]) if gate_cfg.get("kl_budget") is not None else None,
+        per_round_tv_cap=(
+            float(gate_cfg["per_round_tv_cap"])
+            if gate_cfg.get("per_round_tv_cap") is not None
+            else None
+        ),
+        total_drift_tv_cap=(
+            float(gate_cfg["total_drift_tv_cap"])
+            if gate_cfg.get("total_drift_tv_cap") is not None
+            else None
+        ),
+        eta_spectral_max=(
+            float(gate_cfg["eta_spectral_max"])
+            if gate_cfg.get("eta_spectral_max") is not None
+            else None
+        ),
+    )
+    kl_budget = float(resolved_caps["kl_budget"])
+    eta_spectral_max = float(resolved_caps["eta_spectral_max"])
     select_kl_margin = float(gate_cfg.get("select_kl_margin", 1.0))
     if not (0.0 < select_kl_margin <= 1.0):
         raise ValueError(f"gate.select_kl_margin must be in (0, 1], got {select_kl_margin}")
@@ -332,16 +354,12 @@ def run_loop(
         )
     if drift_policy == "per_round" and adapter_type != "lora":
         raise ValueError("gate.drift_policy='per_round' requires adapter_type='lora'")
-    total_drift_tv_cap = float(gate_cfg.get("total_drift_tv_cap", DEFAULT_TOTAL_DRIFT_TV_CAP))
+    total_drift_tv_cap = float(resolved_caps["total_drift_tv_cap"])
     if not (0.0 < total_drift_tv_cap <= 1.0):
         raise ValueError(f"gate.total_drift_tv_cap must be in (0, 1], got {total_drift_tv_cap}")
     per_round_drift = drift_policy == "per_round"
     # Measured TV of one round from its parent (ADR-0011 Amendment 1); None turns it off.
-    per_round_tv_cap = (
-        float(gate_cfg["per_round_tv_cap"])
-        if gate_cfg.get("per_round_tv_cap") is not None
-        else None
-    )
+    per_round_tv_cap = resolved_caps["per_round_tv_cap"]
     if per_round_tv_cap is not None and not (0.0 < per_round_tv_cap <= total_drift_tv_cap):
         raise ValueError("gate.per_round_tv_cap must be in (0, total_drift_tv_cap]")
     # The envelope theorem needs rounds * per-round cap <= total cap (MultiRoundEnvelope.lean).
@@ -1208,7 +1226,11 @@ def run_loop(
             )
             # The native gate reports the default budget's provenance whatever budget it got.
             gate_res["kl_budget"] = kl_budget
-            if abs(kl_budget - DEFAULT_KL_BUDGET) > 1e-12:
+            if drift_regime is not None:
+                gate_res["drift_regime"] = drift_regime
+            if drift_regime is not None and gate_cfg.get("kl_budget") is None:
+                gate_res["kl_budget_source"] = f"regime '{drift_regime}' preset ({kl_budget} nats)"
+            elif abs(kl_budget - DEFAULT_KL_BUDGET) > 1e-12:
                 gate_res["kl_budget_source"] = f"gate.kl_budget = {kl_budget} nats (config)"
             if effective_task_name.startswith("text2sql") and not dry_run:
                 from durer.train.arms import _besides_columns
@@ -1489,12 +1511,16 @@ def run_loop(
                         "anchor_kl_ucb95": gate_res.get("anchor_kl_ucb95"),
                         "eval_cone_blake3": cand_cone,
                     }
+                    if drift_regime is not None:
+                        cert_extra["drift_regime"] = drift_regime
+                elif drift_regime is not None:
+                    cert_extra = {"drift_regime": drift_regime}
                 cert_metrics = measure_certificate_metrics(
                     cand_adapter_path,
                     anchor_kl=gate_res["anchor_kl"],
                     max_logit_shift=gate_res["max_logit_shift"],
                     kl_budget=kl_budget,
-                    eta_spectral_max=float(gate_cfg.get("eta_spectral_max", 0.05)),
+                    eta_spectral_max=eta_spectral_max,
                     extra=cert_extra,
                 )
                 cert_metrics_path.write_text(
@@ -2010,6 +2036,8 @@ def run_loop(
             final_test_cert["eval_cone_blake3"] = cand_cone_hex
             final_test_cert["eval_cone_pass"] = base_cone_hex == cand_cone_hex
             final_test_cert["total_drift_tv_cap"] = total_drift_tv_cap
+            if drift_regime is not None:
+                final_test_cert["drift_regime"] = drift_regime
             tv_tot = f_drift["drift"].get("tv_vs_base")
             final_test_cert["total_drift_pass"] = bool(
                 tv_tot is not None and float(tv_tot) <= total_drift_tv_cap
@@ -2061,6 +2089,8 @@ def run_loop(
         "wall_s": round(time.time() - t0, 2),
         "rounds": round_summaries,
     }
+    if drift_regime is not None:
+        final_summary["drift_regime"] = drift_regime
     (out_root / "loop_summary.json").write_text(
         json.dumps(final_summary, indent=2) + "\n", encoding="utf-8"
     )

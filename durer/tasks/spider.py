@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -257,22 +258,31 @@ class SpiderText2SQLTask:
         test_all = self._collect("test", self.test_size)
         if not train_all:
             # Test-only external exam directory without train_spider.json.
+            splits_ids = {
+                "train": [],
+                "dev": [],
+                "anchor": [],
+                "test": [r["id"] for r in test_all],
+            }
+            manifest_sha256: str | None = None
+            if test_all:
+                canonical = json.dumps(
+                    {"task": self.name, "seed": seed, "splits_ids": splits_ids},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+                manifest_sha256 = hashlib.sha256(canonical).hexdigest()
             manifest = {
                 "task": self.name,
                 "seed": seed,
-                "manifest_sha256": None,
+                "manifest_sha256": manifest_sha256,
                 "splits_indices": {
                     "train": [],
                     "dev": [],
                     "anchor": [],
                     "test": list(range(len(test_all))),
                 },
-                "splits_ids": {
-                    "train": [],
-                    "dev": [],
-                    "anchor": [],
-                    "test": [r["id"] for r in test_all],
-                },
+                "splits_ids": splits_ids,
             }
             splits_map = {"train": [], "dev": [], "anchor": [], "test": test_all}
             self._cache[cache_key] = (manifest, splits_map)
