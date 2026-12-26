@@ -51,28 +51,45 @@ def apply_chat_prompt(
     system_instruction: str,
     user_content: str,
 ) -> str:
-    """Format system + user messages via `apply_chat_prompt` with thinking disabled if supported."""
+    """Format system + user messages safely across base, instruct, and no-system-role models."""
+    sys_text = system_instruction.strip()
+    user_text = user_content.strip()
+    fallback = f"{sys_text}\n\n{user_text}\n\nAnswer:\n"
+    if hasattr(tokenizer, "chat_template") and not tokenizer.chat_template:
+        return fallback
+
     msgs = [
         {"role": "system", "content": system_instruction},
         {"role": "user", "content": user_content},
     ]
+    merged = [{"role": "user", "content": f"{sys_text}\n\n{user_text}"}]
+
+    def _try_render(messages: list[dict[str, str]]) -> str:
+        try:
+            return str(
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                    enable_thinking=False,
+                )
+            )
+        except TypeError:
+            return str(
+                tokenizer.apply_chat_template(
+                    messages,
+                    tokenize=False,
+                    add_generation_prompt=True,
+                )
+            )
+
     try:
-        return str(
-            tokenizer.apply_chat_template(
-                msgs,
-                tokenize=False,
-                add_generation_prompt=True,
-                enable_thinking=False,
-            )
-        )
-    except TypeError:
-        return str(
-            tokenizer.apply_chat_template(
-                msgs,
-                tokenize=False,
-                add_generation_prompt=True,
-            )
-        )
+        return _try_render(msgs)
+    except Exception:
+        try:
+            return _try_render(merged)
+        except Exception:
+            return fallback
 
 
 def count_generated_tokens(

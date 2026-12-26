@@ -248,6 +248,10 @@ case "$JOB" in
     # Durer v2.0 Compound queue: Spider transfer + 3-round SDPO CoDe-LoRA + TPL-1 Round 2 SDPO.
     OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign_v2_compound.sh
     ;;
+  campaign-trialproof-16)
+    # 16-model CN/US/EU trialproof standard-v1 launch sweep (auto-selects Tier 1 on L4, all on A100).
+    OUT_ROOT="$OUT_ROOT" bash scripts/colab/campaign_trialproof_16.sh "$@"
+    ;;
   drift)
     # Anchor KL and TV drift of one adapter (ADAPTER) from its base model (MODEL), on the
     # gate's 512 anchors. With PARENT, also from that adapter (`tv_vs_parent`).
@@ -462,7 +466,7 @@ PY
           find grpo -type f \
             \( -name 'metrics.jsonl' -o -name 'summary.json' -o -name 'selection.json' -o -path '*/final/*.json' \)
         fi
-        for DIR in loop soup eval-dev confirm campaign campaign-drift campaign-push campaign-scale campaign-launch campaign-v2-turbo v2-turbo campaign-v2-turbo-r2 v2-turbo-r2 campaign-v2-compound v2-compound final-exam packages retention drift; do
+        for DIR in loop soup eval-dev confirm campaign campaign-drift campaign-push campaign-scale campaign-launch campaign-v2-turbo v2-turbo campaign-v2-turbo-r2 v2-turbo-r2 campaign-v2-compound v2-compound campaign-trialproof-16 trialproof-16 final-exam packages retention drift; do
           if [ -d "$DIR" ]; then
             find "$DIR" -type f \( -name '*.json' -o -name '*.jsonl' -o -name '*.txt' -o -name '*.log' -o -name 'Solution.lean' -o -name 'durer.receipt.sig' \)
           fi

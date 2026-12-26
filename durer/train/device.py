@@ -4,10 +4,36 @@ from __future__ import annotations
 
 import importlib.metadata
 import sys
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import torch
+
+DEFAULT_LORA_TARGET_MODULES: tuple[str, ...] = (
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "up_proj",
+    "down_proj",
+    "gate_proj",
+)
+FUSED_LORA_TARGET_MODULES: tuple[str, ...] = (
+    "qkv_proj",
+    "gate_up_proj",
+    "o_proj",
+    "down_proj",
+    "in_proj_qkv",
+    "out_proj",
+)
+_SKIP_MODULE_TOKENS: tuple[str, ...] = (
+    "vision",
+    "visual",
+    "multi_modal_projector",
+    "mm_projector",
+)
+_SKIP_LEAF_NAMES: frozenset[str] = frozenset({"lm_head", "embed_tokens"})
 
 
 def runtime_versions() -> dict[str, str | None]:
@@ -44,3 +70,94 @@ def sync_and_free(device: Any) -> None:
     elif dev_type == "cuda":
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
+
+
+def load_causal_lm(model_id: str, *, dtype: Any, device: Any | None = None) -> Any:
+    """Load causal or multimodal conditional-generation checkpoints via auto-class fallback."""
+    import transformers
+
+    last_err: ValueError | None = None
+    model: Any | None = None
+    try:
+        model = transformers.AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype)
+    except ValueError as exc:
+        last_err = exc
+
+    if model is None:
+        for cls_name in ("AutoModelForImageTextToText", "AutoModelForMultimodalLM", "AutoModel"):
+            auto_cls = getattr(transformers, cls_name, None)
+            if auto_cls is None:
+                continue
+            try:
+                model = auto_cls.from_pretrained(model_id, dtype=dtype)
+                break
+            except ValueError as exc:
+                last_err = exc
+
+    if model is None:
+        assert last_err is not None
+        raise last_err
+    return model.to(device) if device is not None else model
+
+
+def configure_pad_token(model: Any, tok: Any) -> int:
+    """Configure left-padding and propagate `pad_token_id` onto model/text/generation configs."""
+    tok.padding_side = "left"
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    pad_id = int(tok.pad_token_id)
+    model.config.pad_token_id = pad_id
+    text_cfg = getattr(model.config, "text_config", None)
+    if text_cfg is not None:
+        text_cfg.pad_token_id = pad_id
+    gen_cfg = getattr(model, "generation_config", None)
+    if gen_cfg is not None:
+        gen_cfg.pad_token_id = pad_id
+    return pad_id
+
+
+def _is_linear_like(module: Any) -> bool:
+    try:
+        import torch.nn as nn
+
+        if isinstance(module, nn.Linear):
+            return True
+    except ImportError:
+        pass
+    weight = getattr(module, "weight", None)
+    return (
+        weight is not None
+        and getattr(weight, "ndim", None) == 2
+        and hasattr(module, "out_features")
+        and hasattr(module, "in_features")
+    )
+
+
+def resolve_lora_target_modules(
+    model: Any,
+    preferred: Sequence[str] = DEFAULT_LORA_TARGET_MODULES,
+) -> list[str]:
+    """Auto-detect text-only LoRA linear targets, skipping vision towers and `lm_head`."""
+    present_leaves: set[str] = set()
+    for name, module in model.named_modules():
+        if not name or not _is_linear_like(module):
+            continue
+        lower_name = name.lower()
+        if any(tok in lower_name for tok in _SKIP_MODULE_TOKENS):
+            continue
+        leaf = name.rsplit(".", 1)[-1]
+        if leaf in _SKIP_LEAF_NAMES:
+            continue
+        present_leaves.add(leaf)
+
+    matched = [m for m in preferred if m in present_leaves]
+    has_separate_attn = any(m in matched for m in ("q_proj", "k_proj", "v_proj"))
+    if not has_separate_attn and ("qkv_proj" in present_leaves or "in_proj_qkv" in present_leaves):
+        for name in FUSED_LORA_TARGET_MODULES:
+            if name in present_leaves and name not in matched:
+                matched.append(name)
+
+    if not matched:
+        sample = sorted(present_leaves)[:12]
+        raise ValueError(f"No supported LoRA linear target modules found in model (saw: {sample})")
+    return matched

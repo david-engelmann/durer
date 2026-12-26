@@ -585,3 +585,57 @@ class _SimplePromptTok:
     ) -> str:
         _ = tokenize, add_generation_prompt, enable_thinking
         return "\n".join(str(m["content"]) for m in msgs)
+
+
+def benchmark_adaptive_router(
+    router: AdaptiveExecutionRouter,
+    examples: list[dict[str, Any]],
+    *,
+    model: str,
+    max_tokens: int = 256,
+    repair_turns: int = 1,
+    vote_n: int = 1,
+    calibrator: Any | None = None,
+    confidence_threshold: float | None = None,
+) -> dict[str, Any]:
+    """Run `AdaptiveExecutionRouter.infer` over `examples` and report calibration metrics."""
+    from durer.train.brier_cal import brier_score, compute_ece
+
+    if not examples:
+        raise ValueError("examples must be non-empty")
+
+    confs: list[float] = []
+    labels: list[float] = []
+    turns: list[int] = []
+    votes = 0
+    exec_ok = 0
+
+    for ex in examples:
+        res = router.infer(
+            ex,
+            model=model,
+            max_tokens=max_tokens,
+            repair_turns=repair_turns,
+            vote_n=vote_n,
+            calibrator=calibrator,
+            confidence_threshold=confidence_threshold,
+        )
+        ok = bool(router.task.is_correct(ex, res["completion"]))
+        labels.append(1.0 if ok else 0.0)
+        confs.append(float(res["calibrated_confidence"]))
+        turns.append(int(res["turns_used"]))
+        if res.get("voted"):
+            votes += 1
+        if res.get("execution_ok"):
+            exec_ok += 1
+
+    n = len(examples)
+    return {
+        "n": n,
+        "accuracy": round(sum(labels) / n, 6),
+        "execution_ok_rate": round(exec_ok / n, 6),
+        "mean_turns": round(sum(turns) / n, 4),
+        "vote_rate": round(votes / n, 6),
+        "brier_score": round(brier_score(confs, labels), 6),
+        "ece": round(compute_ece(confs, labels), 6),
+    }

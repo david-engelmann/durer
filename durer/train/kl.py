@@ -8,7 +8,12 @@ import math
 from typing import Any
 
 from durer.tasks import Task, count_generated_tokens, get_task
-from durer.train.device import pick_device_and_dtype, sync_and_free
+from durer.train.device import (
+    configure_pad_token,
+    load_causal_lm,
+    pick_device_and_dtype,
+    sync_and_free,
+)
 from durer.train.tinylora_torch import TinyLoRAModel
 
 
@@ -273,24 +278,18 @@ def measure_adapter_anchor_kl(
     With `parent_adapter_path`, `anchor_kl` is measured against base + parent adapter
     (per-round drift policy) and drift from the base is reported alongside it.
     """
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
 
     task = get_task(task_name)
     anchor_examples = task.splits(seed=seed)["anchor"][:anchor_limit]
     device, dtype = pick_device_and_dtype()
 
     tok = AutoTokenizer.from_pretrained(model_id)
-    tok.padding_side = "left"
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
-
-    model: Any = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype).to(device)
+    model: Any = load_causal_lm(model_id, dtype=dtype, device=device)
     adapter: Any = None
     anchor_batches: list[dict[str, Any]] = []
     try:
-        model.config.pad_token_id = tok.pad_token_id
-        if getattr(model, "generation_config", None) is not None:
-            model.generation_config.pad_token_id = tok.pad_token_id
+        configure_pad_token(model, tok)
 
         if adapter_type == "tinylora":
             adapter = TinyLoRAModel.load(model, adapter_path)

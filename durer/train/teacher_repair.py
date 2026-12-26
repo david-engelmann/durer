@@ -52,10 +52,14 @@ def propose_verified_minimal_repair(
     candidate = str(batches[0][0]).strip()
     if not candidate:
         return None
-    try:
-        passed = bool(task.score(example, candidate))
-    except TypeError:
-        passed = bool(task.score(candidate, example))
+    is_correct_fn = getattr(task, "is_correct", None)
+    if callable(is_correct_fn):
+        passed = bool(is_correct_fn(example, candidate))
+    else:
+        try:
+            passed = bool(task.score(example, candidate))
+        except TypeError:
+            passed = bool(task.score(candidate, example))
     return candidate if passed else None
 
 

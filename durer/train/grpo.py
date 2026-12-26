@@ -14,7 +14,14 @@ from typing import Any
 import numpy as np
 
 from durer.tasks import count_generated_tokens, get_task
-from durer.train.device import pick_device_and_dtype, runtime_versions, sync_and_free
+from durer.train.device import (
+    configure_pad_token,
+    load_causal_lm,
+    pick_device_and_dtype,
+    resolve_lora_target_modules,
+    runtime_versions,
+    sync_and_free,
+)
 from durer.train.frontier import FrontierSampler
 from durer.train.grpo_math import (
     dr_grpo_advantages,
@@ -157,12 +164,12 @@ def rft_weights(rewards: np.ndarray, *, pass_at_k: int, soft_reward: bool) -> np
 
 
 def _load_teacher(teacher_id: str, *, student: Any, tok: Any, dtype: Any) -> Any:
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
 
     teacher_tok = AutoTokenizer.from_pretrained(teacher_id)
     if teacher_tok.get_vocab() != tok.get_vocab():
         raise ValueError(f"Teacher {teacher_id!r} does not share the student's tokenizer")
-    teacher: Any = AutoModelForCausalLM.from_pretrained(teacher_id, dtype=dtype)
+    teacher: Any = load_causal_lm(teacher_id, dtype=dtype)
     if teacher.config.get_text_config().vocab_size != student.config.get_text_config().vocab_size:
         raise ValueError(f"Teacher {teacher_id!r} does not share the student's output vocabulary")
     teacher.requires_grad_(False)
@@ -239,6 +246,7 @@ def run_grpo(
     stop_on_tv_cap: float | None = None,
     teacher_repair_url: str | None = None,
     teacher_repair_model: str | None = None,
+    gradient_checkpointing: bool = False,
 ) -> dict[str, Any]:
     """Run on-policy GRPO/DAPO or KL-anchored SFT over a registered Task train split.
 
@@ -268,7 +276,7 @@ def run_grpo(
         raise ValueError("reference_adapter requires adapter_type='lora'")
     import torch
     import torch.nn.functional as F
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
 
     from durer.train.manifold_torch import build_manifold_optimizer
     from durer.train.rollout_backend import (
@@ -304,12 +312,7 @@ def run_grpo(
     device, dtype = pick_device_and_dtype()
 
     tok = AutoTokenizer.from_pretrained(model_id)
-    tok.padding_side = "left"
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
-    pad_id = int(tok.pad_token_id)
-
-    model: Any = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype).to(device)
+    model: Any = load_causal_lm(model_id, dtype=dtype, device=device)
     adapter: Any = None
     optimizer: Any = None
     scheduler: Any = None
@@ -318,9 +321,16 @@ def run_grpo(
     teacher: Any = None
     distill_horizon = max(int(distill_steps if distill_steps is not None else steps), 1)
     try:
-        model.config.pad_token_id = pad_id
-        if getattr(model, "generation_config", None) is not None:
-            model.generation_config.pad_token_id = pad_id
+        pad_id = configure_pad_token(model, tok)
+        if gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
+            try:
+                model.gradient_checkpointing_enable(
+                    gradient_checkpointing_kwargs={"use_reentrant": False}
+                )
+            except TypeError:
+                model.gradient_checkpointing_enable()
+            if hasattr(model, "enable_input_require_grads"):
+                model.enable_input_require_grads()
 
         if adapter_type == "tinylora":
             adapter = TinyLoRAModel.attach(
@@ -364,7 +374,7 @@ def run_grpo(
                     r=rank,
                     lora_alpha=2 * rank,
                     lora_dropout=0.0,
-                    target_modules=list(DEFAULT_TINYLORA_TARGETS),
+                    target_modules=resolve_lora_target_modules(model, DEFAULT_TINYLORA_TARGETS),
                     task_type="CAUSAL_LM",
                 )
                 model = get_peft_model(model, lora_cfg).to(device)
@@ -1308,6 +1318,11 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Model name on --teacher-repair-url for PR-086 minimal repairs",
     )
+    parser.add_argument(
+        "--gradient-checkpointing",
+        action="store_true",
+        help="Enable gradient checkpointing to fit larger checkpoints in 24 GB VRAM",
+    )
     args = parser.parse_args(argv)
 
     run_grpo(
@@ -1350,6 +1365,7 @@ def main(argv: list[str] | None = None) -> int:
         stop_on_tv_cap=args.stop_on_tv_cap,
         teacher_repair_url=args.teacher_repair_url,
         teacher_repair_model=args.teacher_repair_model,
+        gradient_checkpointing=args.gradient_checkpointing,
     )
     return 0
 

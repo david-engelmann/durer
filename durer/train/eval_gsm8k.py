@@ -10,7 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from durer.tasks import count_generated_tokens, get_task
-from durer.train.device import pick_device_and_dtype, runtime_versions, sync_and_free
+from durer.train.device import (
+    configure_pad_token,
+    load_causal_lm,
+    pick_device_and_dtype,
+    runtime_versions,
+    sync_and_free,
+)
 from durer.train.splits import (
     select_split_examples,
     select_split_slice,
@@ -69,7 +75,7 @@ def evaluate_task(
     if vote_n > 1 and not hasattr(get_task(task_name), "execution_key"):
         raise ValueError(f"Task {task_name!r} has no execution_key, so it cannot vote")
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoTokenizer
 
     task = get_task(task_name)
     partition_seed = seed if split_seed is None else split_seed
@@ -82,15 +88,9 @@ def evaluate_task(
     out_root.mkdir(parents=True, exist_ok=True)
 
     tok = AutoTokenizer.from_pretrained(model_id)
-    tok.padding_side = "left"
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
-
-    model: Any = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype).to(device)
+    model: Any = load_causal_lm(model_id, dtype=dtype, device=device)
     try:
-        model.config.pad_token_id = tok.pad_token_id
-        if getattr(model, "generation_config", None) is not None:
-            model.generation_config.pad_token_id = tok.pad_token_id
+        configure_pad_token(model, tok)
 
         resolved_adapter = adapter_path
         if adapter_type == "tinylora":
