@@ -130,6 +130,26 @@ def test_resolve_lora_target_modules_standard_fused_and_skip_vision() -> None:
 
 
 def test_resolve_lora_target_modules_wraps_inner_linear_for_clippable_wrappers() -> None:
+    wrapper_model = _FakeModel(
+        [
+            "model.layers.0.self_attn.q_proj.linear",
+            "model.layers.0.self_attn.k_proj.linear",
+            "model.layers.0.self_attn.v_proj.linear",
+            "model.layers.0.self_attn.o_proj.linear",
+            "vision_tower.q_proj.linear",
+            "lm_head",
+        ]
+    )
+    # Mark parent wrapper names as non-Linear (matching Gemma4ClippableLinear hierarchy).
+    for proj in ("q_proj", "k_proj", "v_proj", "o_proj"):
+        wrapper_model._mods.append((f"model.layers.0.self_attn.{proj}", object()))
+    targets = resolve_lora_target_modules(wrapper_model)
+    assert targets == ["q_proj.linear", "k_proj.linear", "v_proj.linear", "o_proj.linear"]
+
+
+def test_peft_attaches_inner_linear_excluding_vision_tower() -> None:
+    pytest.importorskip("torch")
+    pytest.importorskip("peft")
     import torch.nn as nn
     from peft import LoraConfig, get_peft_model
 
