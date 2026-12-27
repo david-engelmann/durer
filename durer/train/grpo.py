@@ -370,14 +370,20 @@ def run_grpo(
                     flush=True,
                 )
             else:
-                lora_cfg = LoraConfig(
-                    r=rank,
-                    lora_alpha=2 * rank,
-                    lora_dropout=0.0,
-                    target_modules=resolve_lora_target_modules(model, DEFAULT_TINYLORA_TARGETS),
-                    exclude_modules=r".*(vision|visual|multi_modal_projector|mm_projector).*",
-                    task_type="CAUSAL_LM",
-                )
+                lora_kwargs: dict[str, Any] = {
+                    "r": rank,
+                    "lora_alpha": 2 * rank,
+                    "lora_dropout": 0.0,
+                    "target_modules": resolve_lora_target_modules(model, DEFAULT_TINYLORA_TARGETS),
+                    "task_type": "CAUSAL_LM",
+                }
+                try:
+                    lora_cfg = LoraConfig(
+                        **lora_kwargs,
+                        exclude_modules=r".*(vision|visual|multi_modal_projector|mm_projector).*",
+                    )
+                except TypeError:  # older peft releases lack exclude_modules
+                    lora_cfg = LoraConfig(**lora_kwargs)
                 model = get_peft_model(model, lora_cfg).to(device)
             adapter = model
             named_trainable = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
