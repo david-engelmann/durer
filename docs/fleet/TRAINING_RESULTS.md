@@ -671,3 +671,16 @@ Unattended run of [`scripts/colab/campaign_trialproof_16.sh`](../../scripts/cola
 - **Clean Qwen3 scaling ladder (`standard-v1`):** `0.6B` (`0.0%`) → `1.7B` (`29.6%`, `392.47 pts/TV`) → `Qwen3.5-4B` (`100.0%`, `1,221.32 pts/TV`).
 - **Mid-run fix confirmed live:** `Gemma4ClippableLinear` `<name>.linear` targeting + vision `exclude_modules` (`durer/train/device.py`, `durer/train/grpo.py`) and `step()` subshell isolation let the final 4 Tier 1 checkpoints finish `4/4` with zero failures.
 - **EU zero-shot leader collapsed at `lr=8e-5`:** `mistralai/Ministral-3-3B-Instruct-2512` started at `23.80%` but collapsed to `4.00%` (`0 / 99`, cleanly rejected).
+
+---
+
+## 19. Campaign of 2026-12-27: `campaign-trialproof-16` Option B Tier 3 Flagships &amp; Tier 2 (`NVIDIA A100-SXM4-80GB`, in progress)
+
+Unattended continuation of [`scripts/colab/campaign_trialproof_16.sh`](../../scripts/colab/campaign_trialproof_16.sh) on Colab **`NVIDIA A100-SXM4-80GB`** (`81920 MiB`, `tier=all`, `domain=tpl1_novel_dsl`, `objective=sdpo`, `steps=30`, `test n=500`, `manifest 9bb0b45b…`; all 10 Tier 1 `.done` checkpoints skipped cleanly; verbatim archived artifacts under [`artifacts/campaign_2026-12-27_trialproof_tier3_tier2/`](artifacts/campaign_2026-12-27_trialproof_tier3_tier2/)).
+
+| Model (`Region`, `Params`, `Variant`, `License`) | Wall | Base → Cand | Δ (pts) | ERR | TV / KL | Pinsker × | Speed (`base → cand`) | Paired `z` (`W / L`, `e`-value) | `promote` |
+| :--- | ---: | :---: | ---: | ---: | :---: | ---: | :---: | :---: | :---: |
+| `thinkingmachines/Inkling-2-Mini-Base` (`US`, `26.4B`, base, Apache-2.0) | `56m` | `0.00% → 0.00%` | `0.0` | `0.0%` | `0.0206` / `0.0103` | `3.484×` | `11.76 → 10.88 tok/s` | `0.00` (`0 / 0`, `1.0`) | `false` |
+
+- **Early Tier 3 flagship signal (`Inkling2LoopForConditionalGeneration`, `modelopt`):** `Inkling-2-Mini-Base` ran cleanly with zero errors in `56 min` (`11.76 → 10.88 tok/s`) but barely shifted (`TV = 0.020634`, `KL = 0.010334`, ~`41.6×` below the `0.430336` RLVR KL cap), staying at `0.00%`.
+- **In flight (`inkling-2-mini`, `26.4B` instruct):** Started `2026-12-27 15:45 UTC`; completed all 30 SDPO training steps (`GRPO_OK steps=30 last_anchor_kl=0.0174882035353221`, `reward=0.000`, `zero_sig=0.00`, `loss=0.0029–0.0046`, ~`377–419 s/step`) and entered `cand_test` at `20:15 UTC`. `gpt-oss-20b` and all 10 Tier 2 models (`7B–12B`) remain queued.
