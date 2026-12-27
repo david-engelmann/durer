@@ -142,8 +142,10 @@ def test_trialproof_sweep_planner_generates_16_model_plan(tmp_path: Path) -> Non
     suite_path = Path("/Users/david/personal/trialproof/suites/suite-v1-launch.json")
     if not suite_path.is_file():
         return
+    suite_data = json.loads(suite_path.read_text(encoding="utf-8"))
     plan = plan_trialproof_sweep(suite_path, out_dir=tmp_path / "sweep")
-    assert plan["model_count"] == 16
+    assert plan["model_count"] == len(suite_data["models"])
+    assert plan["model_count"] >= 16
     assert (tmp_path / "sweep" / "sweep_plan.json").is_file()
     assert (tmp_path / "sweep" / "run_sweep.sh").is_file()
     regions = {j["region"] for j in plan["jobs"]}

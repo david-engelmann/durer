@@ -647,23 +647,27 @@ Final two steps of [`scripts/colab/campaign_v2_compound.sh`](../../scripts/colab
 
 ---
 
-## 18. Campaign of 2026-12-26: `campaign-trialproof-16` Tier 1 CN/US/EU Sweep (6/10 Done)
+## 18. Campaign of 2026-12-26–27: `campaign-trialproof-16` Tier 1 CN/US/EU Sweep (10/10 Done, `fail=0`)
 
-Unattended run of [`scripts/colab/campaign_trialproof_16.sh`](../../scripts/colab/campaign_trialproof_16.sh) on Colab **NVIDIA L4** (`15:56–18:02 UTC`, `tier=tier1`, `domain=tpl1_novel_dsl`, `objective=sdpo`, `optimizer=muon_ogd`, `steps=30`, `test n=500`, `manifest 9bb0b45b…`; verbatim artifacts archived under [`artifacts/campaign_2026-12-26_trialproof_tier1/`](artifacts/campaign_2026-12-26_trialproof_tier1/)). Completed **6/10 Tier 1 checkpoints** spanning CN, US, and EU with live Crystallization Gap pairs before stopping on model 7 (`google/gemma-4-E4B`).
+Unattended run of [`scripts/colab/campaign_trialproof_16.sh`](../../scripts/colab/campaign_trialproof_16.sh) on Colab **NVIDIA L4** (`2026-12-26 15:56–18:02 UTC` + resumed `2026-12-27 04:14–06:10 UTC`, `tier=tier1`, `domain=tpl1_novel_dsl`, `objective=sdpo`, `optimizer=muon_ogd`, `steps=30`, `test n=500`, `manifest 9bb0b45b…`; `TRIALPROOF_16_FINISHED: done=10 fail=0`; verbatim artifacts archived under [`artifacts/campaign_2026-12-26_trialproof_tier1/`](artifacts/campaign_2026-12-26_trialproof_tier1/)).
 
 | Model (`Region`, `Params`, `Variant`, `License`) | Wall | Base → Cand | Δ (pts) | ERR | TV / KL | Malleability (`Δ/TV`) | Paired `z` (`W / L`, `e`-value) | `promote` |
 | :--- | ---: | :---: | ---: | ---: | :---: | ---: | :---: | :---: |
 | **`Qwen/Qwen3.5-4B-Base`** (`CN`, `4.0B`, base, Apache-2.0) | `24m` | `0.00% →` **`100.00%`** | **`+100.0`** | **`100.0%`** | `0.0819` / `0.3664` | **`1,221.32`** | `22.36` (`500 / 0`, `2.79e+114`) | **`true`** |
 | **`Qwen/Qwen3.5-4B`** (`CN`, `4.0B`, instruct, Apache-2.0) | `17m` | `7.80% →` **`100.00%`** | **`+92.2`** | **`100.0%`** | `0.0824` / `0.3987` | **`1,118.98`** | `76.80` (`461 / 0`, `2.88e+105`) | **`true`** |
 | **`microsoft/Phi-4-mini-instruct`** (`US`, `3.8B`, instruct, MIT) | `14m` | `3.60% →` **`52.40%`** | **`+48.8`** | **`50.6%`** | **`0.0550`** / `0.2427` | **`886.56`** | `21.81` (`244 / 0`, `2.83e+55`) | **`true`** |
+| **`google/gemma-4-E4B-it`** (`US`, `4.0B`, instruct, Apache-2.0) | `23m` | **`52.40% → 100.00%`** | **`+47.6`** | **`100.0%`** | **`0.0548`** / `0.4861` | **`867.92`** | `21.29` (`238 / 0`, `1.17e+54`) | `false` *(KL `0.486 > 0.430`)* |
 | **`HuggingFaceTB/SmolLM3-3B-Base`** (`US`, `3.0B`, base, Apache-2.0) | `24m` | `8.20% →` **`42.80%`** | **`+34.6`** | **`37.7%`** | `0.0764` / `0.1098` | **`453.15`** | `16.25` (`173 / 0`, `1.23e+39`) | **`true`** |
+| **`Qwen/Qwen3-1.7B`** (`CN`, `1.7B`, base, Apache-2.0) | `23m` | `10.80% → 29.60%` | **`+18.8`** | `21.1%` | **`0.0479`** / `0.4275` | **`392.47`** | `7.87` (`127 / 33`, `6.24e+11`) | **`true`** |
+| **`google/gemma-4-E4B`** (`US`, `4.0B`, base, Apache-2.0) | `21m` | `3.20% → 7.60%` | `+4.4` | `4.5%` | `0.0863` / `0.0891` | `50.96` | `3.28` (`34 / 12`, `78.47`) | **`true`** |
+| `Qwen/Qwen3-0.6B` (`CN`, `0.6B`, base, Apache-2.0) | `15m` | `0.00% → 0.00%` | `0.0` | `0.0%` | `0.0671` / `0.6921` | `0.00` | `0.00` (`0 / 0`, `1.0`) | `false` |
 | `HuggingFaceTB/SmolLM3-3B` (`US`, `3.0B`, instruct, Apache-2.0) | `12m` | `0.00% → 0.00%` | `0.0` | `0.0%` | `0.0739` / `0.2932` | `0.00` | `0.00` (`0 / 0`, `1.0`) | `false` |
 | `mistralai/Ministral-3-3B-Instruct-2512` (`EU`, `3.0B`, instruct, Apache-2.0) | `26m` | `23.80% → 4.00%` | `−19.8` | `−26.0%` | `0.0954` / `0.1282` | `−207.46` | `−11.10` (`0 / 99`, `0.0010`) | `false` |
 
-### Key Findings & Failure Diagnosis
-- **First two live Crystallization Gap pairs:**
-  - **US `SmolLM3-3B`:** Base `ERR = 37.7%` vs Instruct `ERR = 0.0%` → **`+37.7 pt` Crystallization Gap** (post-training froze zero-contamination RL plasticity under identical `SDPO` + `MuonOGD` settings).
-  - **CN `Qwen3.5-4B`:** Base `ERR = 100.0%` (`500/500`) vs Instruct `ERR = 100.0%` (`500/500`) → **`0.0 pt` gap**, with `Qwen3.5-4B-Base` setting a new **`1,221.32 pts/TV`** record (`500 / 0`, zero regressions).
-- **Fused projections verified live:** `microsoft/Phi-4-mini-instruct` auto-detected `qkv_proj`/`gate_up_proj` and hit **`+48.8 pts` (`244 / 0`, `886.56 pts/TV` at `0.0550` TV)**.
-- **EU zero-shot leader collapsed at `lr=8e-5`:** `mistralai/Ministral-3-3B-Instruct-2512` had the highest zero-shot `TPL-1` score (`23.80%`) but collapsed to `4.00%` (`0 / 99`, cleanly rejected by the gate).
-- **Stop root cause (`gemma-4-e4b`):** (1) `peft==0.22.0` rejected `Gemma4ClippableLinear` wrapping `nn.Linear` inside `q_proj`/`k_proj`/`v_proj`/`o_proj` (fixed in `durer/train/device.py` by targeting inner `<name>.linear`); (2) `set -e` inside `run_model_trial` exited the parent `step()` loop instead of continuing to `qwen3-0.6b` and `qwen3-1.7b` (fixed in `scripts/colab/campaign_trialproof_16.sh` by running `step()` commands in a subshell with `trap clear_hf_cache EXIT`).
+### Key Findings (All 3 Tier 1 Crystallization Gap Regimes Observed)
+- **US `SmolLM3-3B` (`+37.7%` gap — crystallized):** Base `ERR = 37.7%` vs Instruct `ERR = 0.0%`. Post-training froze zero-contamination RL plasticity under identical `SDPO` + `MuonOGD` settings.
+- **CN `Qwen3.5-4B` (`0.0%` gap — dual saturation):** Base `ERR = 100.0%` (`500/500`, **`1,221.32 pts/TV`**) vs Instruct `ERR = 100.0%` (`500/500`, **`1,118.98 pts/TV`**).
+- **US `gemma-4-E4B` (`−95.5%` gap — scaffolded plasticity):** Base `ERR = 4.5%` vs **Instruct `ERR = 100.0%`** (`52.40% → 100.00%`, `238 / 0`, **`867.92 pts/TV`** at `TV = 0.0548`, KL `0.4861 > 0.4303` honestly rejected by the strict RLVR KL cap). Instruction scaffolding unlocked massive zero-contamination RL malleability.
+- **Clean Qwen3 scaling ladder (`standard-v1`):** `0.6B` (`0.0%`) → `1.7B` (`29.6%`, `392.47 pts/TV`) → `Qwen3.5-4B` (`100.0%`, `1,221.32 pts/TV`).
+- **Mid-run fix confirmed live:** `Gemma4ClippableLinear` `<name>.linear` targeting + vision `exclude_modules` (`durer/train/device.py`, `durer/train/grpo.py`) and `step()` subshell isolation let the final 4 Tier 1 checkpoints finish `4/4` with zero failures.
+- **EU zero-shot leader collapsed at `lr=8e-5`:** `mistralai/Ministral-3-3B-Instruct-2512` started at `23.80%` but collapsed to `4.00%` (`0 / 99`, cleanly rejected).

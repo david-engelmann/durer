@@ -16,3 +16,24 @@ PREFLIGHT_DEPS torch=2.14.1+cu130 transformers=5.27.0 peft=0.22.0 domain=tpl1_no
 2026-12-26 17:38 START qwen3.5-4b (try 1)
 2026-12-26 17:56 DONE qwen3.5-4b (17 min)
 2026-12-26 17:56 START gemma-4-e4b (try 1)
+2026-12-27 04:14 === session start: NVIDIA L4 (23034 MiB) tier=tier1 domain=tpl1_novel_dsl objective=sdpo steps=30 ===
+2026-12-27 04:14 START preflight
+GPU 0: NVIDIA L4 (UUID: GPU-58ea9100-8c2d-d266-f294-2616f36f4793)
+PREFLIGHT_DEPS torch=2.14.1+cu130 transformers=5.27.0 peft=0.22.0 domain=tpl1_novel_dsl manifest=9bb0b45b515c... test_n=500 kl_budget=0.430336
+2026-12-27 04:14 PREFLIGHT_OK. The 16-model trialproof sweep is starting; it is safe to leave it alone.
+2026-12-27 04:14 SKIP smollm3-3b-base (already done)
+2026-12-27 04:14 SKIP smollm3-3b (already done)
+2026-12-27 04:14 SKIP ministral-3-3b-instruct-2512 (already done)
+2026-12-27 04:14 SKIP phi-4-mini-instruct (already done)
+2026-12-27 04:14 SKIP qwen3.5-4b-base (already done)
+2026-12-27 04:14 SKIP qwen3.5-4b (already done)
+2026-12-27 04:14 START gemma-4-e4b (try 1)
+2026-12-27 04:35 DONE gemma-4-e4b (21 min)
+2026-12-27 04:35 START gemma-4-e4b-it (try 1)
+2026-12-27 04:58 DONE gemma-4-e4b-it (23 min)
+2026-12-27 04:58 START qwen3-0.6b (try 1)
+2026-12-27 05:14 DONE qwen3-0.6b (15 min)
+2026-12-27 05:14 START qwen3-1.7b (try 1)
+2026-12-27 05:37 DONE qwen3-1.7b (23 min)
+2026-12-27 06:10 TRIALPROOF_16_FINISHED: done=10 fail=0
+0 tier=tier1. Results: durer-runs/durer-results.zip

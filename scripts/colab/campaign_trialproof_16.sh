@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Resumable, crash-safe 16-model CN / US / EU trialproof standard-v1 launch sweep.
+# Resumable, crash-safe 23-model CN / US / EU trialproof standard-v1 launch sweep (Option B).
 # Strictly isolated under $OUT_ROOT/campaign-trialproof-16 and $OUT_ROOT/trialproof-16.
-# Auto-selects Tier 1 (10 models, <= 16 GB) on L4 (24 GB) and Tier 1+2 (all 16) on A100 (>= 36 GB).
+# Auto-selects:
+#   - VRAM >= 72000 MiB (A100 80 GB / H100): all (Tier 1 + Tier 3 flagships + Tier 2, 23 models)
+#   - VRAM >= 36000 MiB (A100 40 GB):        tier1_tier2 (Tier 1 + Tier 2, 20 models)
+#   - VRAM <  36000 MiB (L4 24 GB):          tier1 (10 models, <= 16 GB)
 set -uo pipefail
 export PYTHONUNBUFFERED=1
 
@@ -77,7 +80,7 @@ PY
     exit 1
   fi
   tail -n 5 "$log" | tee -a "$STATUS"
-  note "PREFLIGHT_OK. The 16-model trialproof sweep is starting; it is safe to leave it alone."
+  note "PREFLIGHT_OK. The 23-model trialproof Option B sweep is starting; it is safe to leave it alone."
 }
 
 step() {
@@ -120,13 +123,26 @@ run_model_trial() {
   local mroot="$RUNS/$slug"
   mkdir -p "$mroot"
 
-  echo "=== [$region] $model_id ($tier_class, $variant, ${params_b}B, $license_id) ==="
+  local eval_batch=32
+  local anchor_micro=2
+  local rollout_batch=16
+  if [ "$tier_class" = "tier2_workstation_7_9b" ]; then
+    eval_batch=16
+    anchor_micro=1
+    rollout_batch=8
+  elif [ "$tier_class" = "tier3_flagship_20_26b" ]; then
+    eval_batch=8
+    anchor_micro=1
+    rollout_batch=4
+  fi
+
+  echo "=== [$region] $model_id ($tier_class, $variant, ${params_b}B, $license_id, eval_bs=$eval_batch) ==="
   set -e
   trap clear_hf_cache EXIT
 
   python -m durer.train.eval_gsm8k \
     --task "$DOMAIN" --split test --limit "$LIMIT" --seed 0 --split-seed 0 \
-    --model "$model_id" --batch-size 32 --max-new-tokens 192 --resume \
+    --model "$model_id" --batch-size "$eval_batch" --max-new-tokens 192 --resume \
     --out "$mroot/base_test"
 
   python -m durer.train.grpo \
@@ -134,7 +150,7 @@ run_model_trial() {
     --objective "$OBJECTIVE" --optimizer muon_ogd --rank 16 \
     --lr "$LR" --kl-beta "$KL_BETA" --sdpo-beta "$SDPO_BETA" \
     --steps "$STEPS" --prompts-per-step 4 --group-size 4 \
-    --max-new-tokens 192 --micro-batch 1 --rollout-batch-size 16 \
+    --max-new-tokens 192 --micro-batch 1 --rollout-batch-size "$rollout_batch" \
     --min-kept-groups 2 --max-resample-rounds 3 \
     --kl-every 10 --save-every 10 --stop-on-tv-cap "$TV_CAP" \
     --gradient-checkpointing --seed 0 --resume \
@@ -143,12 +159,12 @@ run_model_trial() {
   python -m durer.train.eval_gsm8k \
     --task "$DOMAIN" --split test --limit "$LIMIT" --seed 0 --split-seed 0 \
     --model "$model_id" --adapter-type lora --adapter "$mroot/train/final" \
-    --batch-size 32 --max-new-tokens 192 --resume \
+    --batch-size "$eval_batch" --max-new-tokens 192 --resume \
     --out "$mroot/cand_test"
 
   python - "$model_id" "$DOMAIN" "$mroot/train/final" \
     "$mroot/base_test/eval.jsonl" "$mroot/cand_test/eval.jsonl" \
-    "$mroot/drift.json" "$mroot/promotion.json" <<'PY'
+    "$mroot/drift.json" "$mroot/promotion.json" "$anchor_micro" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -157,6 +173,7 @@ from durer.train.kl import measure_adapter_anchor_kl
 
 model_id, domain = sys.argv[1], sys.argv[2]
 ad, base_j, cand_j, drift_p, promo_p = map(Path, sys.argv[3:8])
+anchor_micro = int(sys.argv[8])
 caps = resolve_regime_drift_caps("rlvr")
 
 if drift_p.is_file() and drift_p.stat().st_size > 0:
@@ -169,7 +186,7 @@ else:
         task_name=domain,
         anchor_limit=256,
         max_new_tokens=64,
-        micro_batch=2,
+        micro_batch=anchor_micro,
         seed=0,
     )
     drift_p.write_text(json.dumps(drift, indent=2) + "\n", encoding="utf-8")
@@ -212,8 +229,10 @@ PY
 
 VRAM_MIB=$(detect_vram_mib)
 if [ "$TIER" = "auto" ]; then
-  if [ "$VRAM_MIB" -ge 36000 ]; then
+  if [ "$VRAM_MIB" -ge 72000 ]; then
     EFFECTIVE_TIER="all"
+  elif [ "$VRAM_MIB" -ge 36000 ]; then
+    EFFECTIVE_TIER="tier1_tier2"
   else
     EFFECTIVE_TIER="tier1"
   fi
@@ -222,6 +241,9 @@ else
 fi
 
 note "=== session start: $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo 'no GPU') (${VRAM_MIB} MiB) tier=$EFFECTIVE_TIER domain=$DOMAIN objective=$OBJECTIVE steps=$STEPS ==="
+if [ "$EFFECTIVE_TIER" = "tier1_tier2" ]; then
+  note "NOTE: VRAM < 72 GB; running Tier 1 (skipping .done) + Tier 2 (10 models). Tier 3 (Inkling-2-Mini, gpt-oss-20b) needs an 80 GB A100 or TIER=tier3."
+fi
 preflight_or_exit
 
 TIER1_MODELS=(
@@ -237,20 +259,33 @@ TIER1_MODELS=(
   "Qwen/Qwen3-1.7B|qwen3-1.7b|CN|Alibaba Qwen|tier1_edge_1_4b|base|1.7|Apache-2.0"
 )
 
+TIER3_MODELS=(
+  "thinkingmachines/Inkling-2-Mini-Base|inkling-2-mini-base|US|Thinking Machines Lab|tier3_flagship_20_26b|base|26.4|Apache-2.0"
+  "thinkingmachines/Inkling-2-Mini|inkling-2-mini|US|Thinking Machines Lab|tier3_flagship_20_26b|instruct|26.4|Apache-2.0"
+  "openai/gpt-oss-20b|gpt-oss-20b|US|OpenAI|tier3_flagship_20_26b|instruct|20.9|Apache-2.0"
+)
+
 TIER2_MODELS=(
-  "Qwen/Qwen3-8B|qwen3-8b|CN|Alibaba Qwen|tier2_workstation_7_9b|base|8.0|Apache-2.0"
+  "google/gemma-4-12B|gemma-4-12b|US|Google|tier2_workstation_7_9b|base|12.0|Apache-2.0"
+  "google/gemma-4-12B-it|gemma-4-12b-it|US|Google|tier2_workstation_7_9b|instruct|12.0|Apache-2.0"
+  "swiss-ai/Apertus-8B-2509|apertus-8b-2509|EU|Swiss AI|tier2_workstation_7_9b|base|8.0|Apache-2.0"
+  "swiss-ai/Apertus-8B-Instruct-2509|apertus-8b-instruct-2509|EU|Swiss AI|tier2_workstation_7_9b|instruct|8.0|Apache-2.0"
   "Qwen/Qwen3.5-9B-Base|qwen3.5-9b-base|CN|Alibaba Qwen|tier2_workstation_7_9b|base|9.0|Apache-2.0"
   "Qwen/Qwen3.5-9B|qwen3.5-9b|CN|Alibaba Qwen|tier2_workstation_7_9b|instruct|9.0|Apache-2.0"
+  "Qwen/Qwen3-8B|qwen3-8b|CN|Alibaba Qwen|tier2_workstation_7_9b|base|8.0|Apache-2.0"
   "allenai/Olmo-3-1025-7B|olmo-3-1025-7b|US|AllenAI|tier2_workstation_7_9b|base|7.0|Apache-2.0"
   "ibm-granite/granite-4.2-8b|granite-4.2-8b|US|IBM|tier2_workstation_7_9b|instruct|8.0|Apache-2.0"
   "mistralai/Ministral-3-8B-Instruct-2512|ministral-3-8b-instruct-2512|EU|Mistral AI|tier2_workstation_7_9b|instruct|8.0|Apache-2.0"
 )
 
 QUEUE=()
-if [ "$EFFECTIVE_TIER" = "tier1" ] || [ "$EFFECTIVE_TIER" = "all" ]; then
+if [ "$EFFECTIVE_TIER" = "tier1" ] || [ "$EFFECTIVE_TIER" = "tier1_tier2" ] || [ "$EFFECTIVE_TIER" = "all" ]; then
   QUEUE+=("${TIER1_MODELS[@]}")
 fi
-if [ "$EFFECTIVE_TIER" = "tier2" ] || [ "$EFFECTIVE_TIER" = "all" ]; then
+if [ "$EFFECTIVE_TIER" = "tier3" ] || [ "$EFFECTIVE_TIER" = "all" ]; then
+  QUEUE+=("${TIER3_MODELS[@]}")
+fi
+if [ "$EFFECTIVE_TIER" = "tier2" ] || [ "$EFFECTIVE_TIER" = "tier1_tier2" ] || [ "$EFFECTIVE_TIER" = "all" ]; then
   QUEUE+=("${TIER2_MODELS[@]}")
 fi
 
@@ -260,6 +295,7 @@ for ENTRY in "${QUEUE[@]}"; do
 done
 
 DONE_COUNT=$(find "$CAMP" -maxdepth 1 -name '*.done' | wc -l | tr -d '[:space:]')
-FAIL_COUNT=$(grep -c ' FAIL ' "$STATUS" 2>/dev/null || echo 0)
+FAIL_COUNT=$(grep -c ' FAIL ' "$STATUS" 2>/dev/null || true)
+FAIL_COUNT=${FAIL_COUNT:-0}
 bash scripts/colab/run_job.sh bundle || true
 note "TRIALPROOF_16_FINISHED: done=$DONE_COUNT fail=$FAIL_COUNT tier=$EFFECTIVE_TIER. Results: durer-runs/durer-results.zip"

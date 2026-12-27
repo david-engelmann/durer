@@ -362,7 +362,9 @@ def test_sweep_planner_includes_cand_eval_and_drift_gate_for_all_16(tmp_path: Pa
         regime="rlvr",
         skip_lr_sweep=True,
     )
-    assert plan["model_count"] == 16
+    suite_data = json.loads(suite_path.read_text(encoding="utf-8"))
+    assert plan["model_count"] == len(suite_data["models"])
+    assert plan["model_count"] >= 16
     assert plan["objective"] == "sdpo"
     assert plan["regime"] == "rlvr"
     for job in plan["jobs"]:
