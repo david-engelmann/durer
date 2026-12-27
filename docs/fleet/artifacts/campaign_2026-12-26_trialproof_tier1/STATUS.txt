@@ -1,0 +1,18 @@
+2026-12-26 15:56 === session start: NVIDIA L4 (23034 MiB) tier=tier1 domain=tpl1_novel_dsl objective=sdpo steps=30 ===
+2026-12-26 15:56 START preflight
+GPU 0: NVIDIA L4 (UUID: GPU-a5b53019-8368-9a9e-d927-2c9486ebba81)
+PREFLIGHT_DEPS torch=2.14.1+cu130 transformers=5.27.0 peft=0.22.0 domain=tpl1_novel_dsl manifest=9bb0b45b515c... test_n=500 kl_budget=0.430336
+2026-12-26 15:56 PREFLIGHT_OK. The 16-model trialproof sweep is starting; it is safe to leave it alone.
+2026-12-26 15:56 START smollm3-3b-base (try 1)
+2026-12-26 16:20 DONE smollm3-3b-base (24 min)
+2026-12-26 16:20 START smollm3-3b (try 1)
+2026-12-26 16:33 DONE smollm3-3b (12 min)
+2026-12-26 16:33 START ministral-3-3b-instruct-2512 (try 1)
+2026-12-26 16:59 DONE ministral-3-3b-instruct-2512 (26 min)
+2026-12-26 16:59 START phi-4-mini-instruct (try 1)
+2026-12-26 17:13 DONE phi-4-mini-instruct (14 min)
+2026-12-26 17:13 START qwen3.5-4b-base (try 1)
+2026-12-26 17:38 DONE qwen3.5-4b-base (24 min)
+2026-12-26 17:38 START qwen3.5-4b (try 1)
+2026-12-26 17:56 DONE qwen3.5-4b (17 min)
+2026-12-26 17:56 START gemma-4-e4b (try 1)

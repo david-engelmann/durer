@@ -644,3 +644,26 @@ Final two steps of [`scripts/colab/campaign_v2_compound.sh`](../../scripts/colab
 - **Saturated zero-contamination task in `91.8 s` (`49.7×` faster than `CISPO`):** 25 steps of `SFT` + `MuonOGD` jumped `Qwen/Qwen3-1.7B` from **`10.80% → 100.00%`** (`500/500`, **`446` wins / `0` losses**, McNemar exact `p = 1.10e-134`, `anytime_p = 9.95e-103`, `429.42 tok/s`, `51.7 tok/row`, `0.0%` trunc). Follow-up `SDPO` hit the TV early-stop at step `10` (`wall_s = 277.83s`) while holding **`100.00%`** (`repair=1` repaired `0` rows because none failed).
 - **Critical gating finding — regime-scoped drift caps needed:** Both `tpl1_sft` and `tpl1_sft_sdpo` passed `spectral_pass: true` (`0.0638` / `0.0639 ≤ 1.0`) and `null_space_pass: true` (`0.0`), **but the RLVR anchor-drift envelope (`KL ≤ 0.430336`, `per_round_tv ≤ 0.068`) honestly rejected both** (`KL = 1.5475` / `1.6224`, `TV = 0.1329` / `0.1360`, `pinsker_looseness_x = 6.62×`). Teaching a brand-new grammar from `10.8%` base competence inherently requires ~`0.13` TV and ~`1.55` nats KL — motivating regime-scoped `sft` vs `rlvr` drift budgets in Durer's gate.
 - **Exported `--strict`-valid records:** [`tpl1_sft_trialproof.json`](artifacts/campaign_2026-12-25_v2_spider_and_tpl1_sft/tpl1_sft_trialproof.json) and [`tpl1_sft_sdpo_trialproof.json`](artifacts/campaign_2026-12-25_v2_spider_and_tpl1_sft/tpl1_sft_sdpo_trialproof.json) (`promote: false` preserved faithfully).
+
+---
+
+## 18. Campaign of 2026-12-26: `campaign-trialproof-16` Tier 1 CN/US/EU Sweep (6/10 Done)
+
+Unattended run of [`scripts/colab/campaign_trialproof_16.sh`](../../scripts/colab/campaign_trialproof_16.sh) on Colab **NVIDIA L4** (`15:56–18:02 UTC`, `tier=tier1`, `domain=tpl1_novel_dsl`, `objective=sdpo`, `optimizer=muon_ogd`, `steps=30`, `test n=500`, `manifest 9bb0b45b…`; verbatim artifacts archived under [`artifacts/campaign_2026-12-26_trialproof_tier1/`](artifacts/campaign_2026-12-26_trialproof_tier1/)). Completed **6/10 Tier 1 checkpoints** spanning CN, US, and EU with live Crystallization Gap pairs before stopping on model 7 (`google/gemma-4-E4B`).
+
+| Model (`Region`, `Params`, `Variant`, `License`) | Wall | Base → Cand | Δ (pts) | ERR | TV / KL | Malleability (`Δ/TV`) | Paired `z` (`W / L`, `e`-value) | `promote` |
+| :--- | ---: | :---: | ---: | ---: | :---: | ---: | :---: | :---: |
+| **`Qwen/Qwen3.5-4B-Base`** (`CN`, `4.0B`, base, Apache-2.0) | `24m` | `0.00% →` **`100.00%`** | **`+100.0`** | **`100.0%`** | `0.0819` / `0.3664` | **`1,221.32`** | `22.36` (`500 / 0`, `2.79e+114`) | **`true`** |
+| **`Qwen/Qwen3.5-4B`** (`CN`, `4.0B`, instruct, Apache-2.0) | `17m` | `7.80% →` **`100.00%`** | **`+92.2`** | **`100.0%`** | `0.0824` / `0.3987` | **`1,118.98`** | `76.80` (`461 / 0`, `2.88e+105`) | **`true`** |
+| **`microsoft/Phi-4-mini-instruct`** (`US`, `3.8B`, instruct, MIT) | `14m` | `3.60% →` **`52.40%`** | **`+48.8`** | **`50.6%`** | **`0.0550`** / `0.2427` | **`886.56`** | `21.81` (`244 / 0`, `2.83e+55`) | **`true`** |
+| **`HuggingFaceTB/SmolLM3-3B-Base`** (`US`, `3.0B`, base, Apache-2.0) | `24m` | `8.20% →` **`42.80%`** | **`+34.6`** | **`37.7%`** | `0.0764` / `0.1098` | **`453.15`** | `16.25` (`173 / 0`, `1.23e+39`) | **`true`** |
+| `HuggingFaceTB/SmolLM3-3B` (`US`, `3.0B`, instruct, Apache-2.0) | `12m` | `0.00% → 0.00%` | `0.0` | `0.0%` | `0.0739` / `0.2932` | `0.00` | `0.00` (`0 / 0`, `1.0`) | `false` |
+| `mistralai/Ministral-3-3B-Instruct-2512` (`EU`, `3.0B`, instruct, Apache-2.0) | `26m` | `23.80% → 4.00%` | `−19.8` | `−26.0%` | `0.0954` / `0.1282` | `−207.46` | `−11.10` (`0 / 99`, `0.0010`) | `false` |
+
+### Key Findings & Failure Diagnosis
+- **First two live Crystallization Gap pairs:**
+  - **US `SmolLM3-3B`:** Base `ERR = 37.7%` vs Instruct `ERR = 0.0%` → **`+37.7 pt` Crystallization Gap** (post-training froze zero-contamination RL plasticity under identical `SDPO` + `MuonOGD` settings).
+  - **CN `Qwen3.5-4B`:** Base `ERR = 100.0%` (`500/500`) vs Instruct `ERR = 100.0%` (`500/500`) → **`0.0 pt` gap**, with `Qwen3.5-4B-Base` setting a new **`1,221.32 pts/TV`** record (`500 / 0`, zero regressions).
+- **Fused projections verified live:** `microsoft/Phi-4-mini-instruct` auto-detected `qkv_proj`/`gate_up_proj` and hit **`+48.8 pts` (`244 / 0`, `886.56 pts/TV` at `0.0550` TV)**.
+- **EU zero-shot leader collapsed at `lr=8e-5`:** `mistralai/Ministral-3-3B-Instruct-2512` had the highest zero-shot `TPL-1` score (`23.80%`) but collapsed to `4.00%` (`0 / 99`, cleanly rejected by the gate).
+- **Stop root cause (`gemma-4-e4b`):** (1) `peft==0.22.0` rejected `Gemma4ClippableLinear` wrapping `nn.Linear` inside `q_proj`/`k_proj`/`v_proj`/`o_proj` (fixed in `durer/train/device.py` by targeting inner `<name>.linear`); (2) `set -e` inside `run_model_trial` exited the parent `step()` loop instead of continuing to `qwen3-0.6b` and `qwen3-1.7b` (fixed in `scripts/colab/campaign_trialproof_16.sh` by running `step()` commands in a subshell with `trap clear_hf_cache EXIT`).

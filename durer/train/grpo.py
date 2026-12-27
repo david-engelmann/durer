@@ -375,6 +375,7 @@ def run_grpo(
                     lora_alpha=2 * rank,
                     lora_dropout=0.0,
                     target_modules=resolve_lora_target_modules(model, DEFAULT_TINYLORA_TARGETS),
+                    exclude_modules=r".*(vision|visual|multi_modal_projector|mm_projector).*",
                     task_type="CAUSAL_LM",
                 )
                 model = get_peft_model(model, lora_cfg).to(device)

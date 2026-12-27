@@ -93,7 +93,7 @@ step() {
   t0=$(date +%s)
   for try in 1 2; do
     note "START $name (try $try)"
-    "$@" > "$log" 2>&1
+    ( "$@" ) > "$log" 2>&1
     rc=$?
     if [ "$rc" -eq 0 ]; then
       touch "$marker"
@@ -122,7 +122,7 @@ run_model_trial() {
 
   echo "=== [$region] $model_id ($tier_class, $variant, ${params_b}B, $license_id) ==="
   set -e
-  trap clear_hf_cache RETURN
+  trap clear_hf_cache EXIT
 
   python -m durer.train.eval_gsm8k \
     --task "$DOMAIN" --split test --limit "$LIMIT" --seed 0 --split-seed 0 \

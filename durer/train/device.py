@@ -137,27 +137,66 @@ def resolve_lora_target_modules(
     model: Any,
     preferred: Sequence[str] = DEFAULT_LORA_TARGET_MODULES,
 ) -> list[str]:
-    """Auto-detect text-only LoRA linear targets, skipping vision towers and `lm_head`."""
+    """Auto-detect text-only LoRA linear targets, unwrapping `Gemma4ClippableLinear`-style modules.
+
+    Skips vision towers, multimodal projectors, `lm_head`, and `embed_tokens`. When a target
+    module (e.g. `q_proj`) is a non-Linear wrapper holding an inner `.linear` `nn.Linear`,
+    returns `<target>.linear` so `peft` attaches cleanly to the inner linear layer.
+    """
     present_leaves: set[str] = set()
+    non_linear_leaves: set[str] = set()
+    present_wrapped: set[str] = set()
     for name, module in model.named_modules():
-        if not name or not _is_linear_like(module):
+        if not name:
             continue
         lower_name = name.lower()
         if any(tok in lower_name for tok in _SKIP_MODULE_TOKENS):
             continue
-        leaf = name.rsplit(".", 1)[-1]
+        parts = name.split(".")
+        leaf = parts[-1]
         if leaf in _SKIP_LEAF_NAMES:
             continue
-        present_leaves.add(leaf)
+        if _is_linear_like(module):
+            present_leaves.add(leaf)
+            if leaf == "linear" and len(parts) >= 2 and parts[-2] not in _SKIP_LEAF_NAMES:
+                present_wrapped.add(f"{parts[-2]}.linear")
+        else:
+            non_linear_leaves.add(leaf)
 
-    matched = [m for m in preferred if m in present_leaves]
-    has_separate_attn = any(m in matched for m in ("q_proj", "k_proj", "v_proj"))
-    if not has_separate_attn and ("qkv_proj" in present_leaves or "in_proj_qkv" in present_leaves):
+    def _pick(target: str) -> str | None:
+        wrapped = f"{target}.linear"
+        if wrapped in present_wrapped and target in non_linear_leaves:
+            return wrapped
+        if target in present_leaves and target not in non_linear_leaves:
+            return target
+        if wrapped in present_wrapped:
+            return wrapped
+        return None
+
+    matched: list[str] = []
+    for name in preferred:
+        picked = _pick(name)
+        if picked is not None and picked not in matched:
+            matched.append(picked)
+
+    attn_keys = {
+        "q_proj",
+        "k_proj",
+        "v_proj",
+        "q_proj.linear",
+        "k_proj.linear",
+        "v_proj.linear",
+    }
+    has_separate_attn = any(m in attn_keys for m in matched)
+    if not has_separate_attn and (
+        _pick("qkv_proj") is not None or _pick("in_proj_qkv") is not None
+    ):
         for name in FUSED_LORA_TARGET_MODULES:
-            if name in present_leaves and name not in matched:
-                matched.append(name)
+            picked = _pick(name)
+            if picked is not None and picked not in matched:
+                matched.append(picked)
 
     if not matched:
-        sample = sorted(present_leaves)[:12]
+        sample = sorted(present_leaves | present_wrapped)[:12]
         raise ValueError(f"No supported LoRA linear target modules found in model (saw: {sample})")
     return matched

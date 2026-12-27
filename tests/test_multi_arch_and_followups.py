@@ -129,6 +129,62 @@ def test_resolve_lora_target_modules_standard_fused_and_skip_vision() -> None:
         resolve_lora_target_modules(_FakeModel(["lm_head", "embed_tokens"]))
 
 
+def test_resolve_lora_target_modules_wraps_inner_linear_for_clippable_wrappers() -> None:
+    import torch.nn as nn
+    from peft import LoraConfig, get_peft_model
+
+    class _Gemma4ClippableLinear(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.linear = nn.Linear(8, 8, bias=False)
+
+        def forward(self, x: Any) -> Any:
+            return self.linear(x)
+
+    class _FakeGemma4(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.model = nn.ModuleDict(
+                {
+                    "layers": nn.ModuleList(
+                        [
+                            nn.ModuleDict(
+                                {
+                                    "self_attn": nn.ModuleDict(
+                                        {
+                                            "q_proj": _Gemma4ClippableLinear(),
+                                            "k_proj": _Gemma4ClippableLinear(),
+                                            "v_proj": _Gemma4ClippableLinear(),
+                                            "o_proj": _Gemma4ClippableLinear(),
+                                        }
+                                    )
+                                }
+                            )
+                        ]
+                    )
+                }
+            )
+            self.vision_tower = nn.ModuleDict({"q_proj": _Gemma4ClippableLinear()})
+            self.lm_head = nn.Linear(8, 8, bias=False)
+
+    model = _FakeGemma4()
+    targets = resolve_lora_target_modules(model)
+    assert targets == ["q_proj.linear", "k_proj.linear", "v_proj.linear", "o_proj.linear"]
+
+    peft_model = get_peft_model(
+        model,
+        LoraConfig(
+            r=4,
+            lora_alpha=8,
+            target_modules=targets,
+            exclude_modules=r".*(vision|visual|multi_modal_projector|mm_projector).*",
+        ),
+    )
+    lora_params = [n for n, _ in peft_model.named_parameters() if "lora_" in n]
+    assert len(lora_params) == 8
+    assert all("vision_tower" not in n for n in lora_params)
+
+
 def test_load_causal_lm_falls_back_to_multimodal_and_sets_pad_token(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
