@@ -29,7 +29,7 @@ export const TrajectoryChart: React.FC<{ mode: "all" | "0.6b" | "1.7b" }> = ({ m
       color: "var(--brass)",
       pts: TRAJECTORY_DATA.s1,
       endTag: "0.6B s1 R3",
-      dy: 14
+      dy: 12
     });
     series.push({
       id: "s0",
@@ -37,7 +37,7 @@ export const TrajectoryChart: React.FC<{ mode: "all" | "0.6b" | "1.7b" }> = ({ m
       color: "var(--steel)",
       pts: TRAJECTORY_DATA.s0,
       endTag: "0.6B R4 hot",
-      dy: 4
+      dy: 7
     });
   }
   if (mode === "all" || mode === "1.7b") {
@@ -47,7 +47,7 @@ export const TrajectoryChart: React.FC<{ mode: "all" | "0.6b" | "1.7b" }> = ({ m
       color: "var(--verdigris)",
       pts: TRAJECTORY_DATA.m1_7b,
       endTag: "1.7B blaze",
-      dy: 4
+      dy: 6
     });
   }
 
@@ -119,7 +119,7 @@ export const TrajectoryChart: React.FC<{ mode: "all" | "0.6b" | "1.7b" }> = ({ m
               />
               <text
                 x={pad.l + pw + 8}
-                y={y + (ref.name.includes("1.7B") ? 9 : -5)}
+                y={y + (ref.name.includes("1.7B") ? -4 : -5)}
                 fill="var(--ink-secondary)"
                 fontSize="10.4"
                 fontFamily="var(--font-mono)"
