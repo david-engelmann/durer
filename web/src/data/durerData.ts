@@ -242,10 +242,10 @@ export const HARDWARE_MATRIX: VerificationRow[] = [
     evidence: "L4: 10.80% -> 100.00% in 91.8 s (446/0, KL=1.5475 RLVR-vetoed)"
   },
   {
-    capability: "23-model CN/US/EU Option B sweep + 4/8 open-v1 ablations (0.6B-26.4B)",
+    capability: "23-model CN/US/EU Option B sweep + 6/8 open-v1 ablations (0.6B-26.4B)",
     status: "GPU VERIFIED",
     badge: "pass",
-    evidence: "A100-80GB 23/23 done (fail=0); 4/8 open-v1 on L4 (3 new promote: true); 4 queued for 80GB+"
+    evidence: "A100-80GB 23/23 done (fail=0); 6/8 open-v1 done (5 new promote: true, 4/4 Arm 1 klguard rescues); 2 Tier 3 running on A100-80GB"
   },
   {
     capability: "Per-adapter Solution.lean scope",
@@ -304,6 +304,8 @@ export interface PinskerPoint {
 
 export const PINSKER_DATA: PinskerPoint[] = [
   { label: "Qwen3-8B open-v1", tv: 0.0322, kl: 0.2904 },
+  { label: "gemma-4-12B-it open-v1", tv: 0.0344, kl: 0.3472 },
+  { label: "gemma-4-12B open-v1", tv: 0.0526, kl: 0.1424 },
   { label: "gemma-4-E4B-it open-v1", tv: 0.0405, kl: 0.3602 },
   { label: "Ministral-3-3B lr=2e-5", tv: 0.0552, kl: 0.0772 },
   { label: "1.7B final exam (512)", tv: 0.0483, kl: 0.3003 },
@@ -355,6 +357,38 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     kl: 0.2904,
     ptsPerTv: 2398.2,
     status: "promoted (#1 record)",
+    outcome: "promoted"
+  },
+  {
+    model: "gemma-4-12B-it",
+    run: "open-v1 Arm 1 (klguard)",
+    task: "tpl1_novel_dsl",
+    category: "open-v1",
+    split: "test (500)",
+    baseAcc: 49.6,
+    acc: 100.0,
+    delta: 50.4,
+    z: 22.52,
+    tv: 0.0344,
+    kl: 0.3472,
+    ptsPerTv: 1465.8,
+    status: "promoted (#2 record)",
+    outcome: "promoted"
+  },
+  {
+    model: "gemma-4-12B",
+    run: "open-v1 Arm 1 (klguard)",
+    task: "tpl1_novel_dsl",
+    category: "open-v1",
+    split: "test (500)",
+    baseAcc: 24.8,
+    acc: 99.4,
+    delta: 74.6,
+    z: 37.88,
+    tv: 0.0526,
+    kl: 0.1424,
+    ptsPerTv: 1417.2,
+    status: "promoted (trunc 0.974)",
     outcome: "promoted"
   },
   {
