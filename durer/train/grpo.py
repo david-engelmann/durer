@@ -57,6 +57,22 @@ def _find_latest_step_checkpoint(out_root: Path) -> tuple[int, Path] | None:
 PASS_REWARD = 1.0 - 1e-6
 
 
+def should_stop_on_drift_caps(
+    anchor_kl: float | None,
+    round_tv: float | None,
+    stop_on_kl_cap: float | None,
+    stop_on_tv_cap: float | None,
+) -> tuple[bool, bool, bool]:
+    """Evaluate drift early-stop caps.
+
+    Returns `(within_budget, hit_tv_cap, hit_kl_cap)`.
+    """
+    hit_tv = stop_on_tv_cap is not None and round_tv is not None and round_tv > stop_on_tv_cap
+    hit_kl = stop_on_kl_cap is not None and anchor_kl is not None and anchor_kl > stop_on_kl_cap
+    within_budget = not hit_tv and not hit_kl
+    return (within_budget, hit_tv, hit_kl)
+
+
 def _save_adapter(
     *,
     adapter: Any,
@@ -244,6 +260,7 @@ def run_grpo(
     distill_lambda: float = 0.0,
     distill_steps: int | None = None,
     stop_on_tv_cap: float | None = None,
+    stop_on_kl_cap: float | None = None,
     teacher_repair_url: str | None = None,
     teacher_repair_model: str | None = None,
     gradient_checkpointing: bool = False,
@@ -464,6 +481,11 @@ def run_grpo(
         last_round_tv: float | None = None
         last_tv_vs_base: float | None = None
         stopped_early_tv_cap = False
+        stopped_early_kl_cap = False
+        best_in_budget_step: int | None = None
+        best_in_budget_kl: float | None = None
+        best_in_budget_tv: float | None = None
+        best_in_budget_dir: str | None = None
         completed_steps = ckpt[0] if ckpt is not None else 0
         metrics_mode = "a" if (ckpt is not None and metrics_path.exists()) else "w"
         if metrics_mode == "a":
@@ -1204,15 +1226,45 @@ def run_grpo(
                         save_dir=out_root / f"step_{step:04d}",
                     )
 
+                within_budget, hit_tv_cap, hit_kl_cap = should_stop_on_drift_caps(
+                    anchor_kl_val,
+                    round_tv_val,
+                    stop_on_kl_cap,
+                    stop_on_tv_cap,
+                )
                 if (
-                    stop_on_tv_cap is not None
-                    and round_tv_val is not None
-                    and round_tv_val > stop_on_tv_cap
+                    anchor_kl_val is not None
+                    and within_budget
+                    and (stop_on_kl_cap is not None or stop_on_tv_cap is not None)
                 ):
+                    bib_dir = out_root / "best_in_budget"
+                    _save_adapter(
+                        adapter=adapter,
+                        model=model,
+                        adapter_type=adapter_type,
+                        save_dir=bib_dir,
+                    )
+                    best_in_budget_step = step
+                    best_in_budget_kl = round(anchor_kl_val, 8)
+                    best_in_budget_tv = (
+                        round(round_tv_val, 8) if round_tv_val is not None else None
+                    )
+                    best_in_budget_dir = str(bib_dir)
+
+                if hit_tv_cap:
                     stopped_early_tv_cap = True
                     print(
                         f"[{objective}] stopping early at step={step}: "
                         f"round_tv={round_tv_val:.6f} > stop_on_tv_cap={stop_on_tv_cap:.6f}",
+                        flush=True,
+                    )
+                    break
+
+                if hit_kl_cap:
+                    stopped_early_kl_cap = True
+                    print(
+                        f"[{objective}] stopping early at step={step}: "
+                        f"anchor_kl={anchor_kl_val:.6f} > stop_on_kl_cap={stop_on_kl_cap:.6f}",
                         flush=True,
                     )
                     break
@@ -1240,6 +1292,11 @@ def run_grpo(
             "last_round_tv": last_round_tv,
             "last_tv_vs_base": last_tv_vs_base,
             "stopped_early_tv_cap": stopped_early_tv_cap,
+            "stopped_early_kl_cap": stopped_early_kl_cap,
+            "best_in_budget_step": best_in_budget_step,
+            "best_in_budget_kl": best_in_budget_kl,
+            "best_in_budget_tv": best_in_budget_tv,
+            "best_in_budget_dir": best_in_budget_dir,
             "manifest_sha256": manifest["manifest_sha256"] if manifest is not None else None,
             "wall_s": round(time.time() - run_t0, 2),
             "final_dir": str(final_dir),
@@ -1316,6 +1373,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional measured round TV cap for early stopping (PR-080)",
     )
     parser.add_argument(
+        "--stop-on-kl-cap",
+        type=float,
+        default=None,
+        help="Optional measured anchor KL cap for early stopping and best_in_budget snapshots",
+    )
+    parser.add_argument(
         "--teacher-repair-url",
         default=None,
         help="Optional OpenAI/vLLM URL for PR-086 reward-gated minimal-repair teacher",
@@ -1370,6 +1433,7 @@ def main(argv: list[str] | None = None) -> int:
         sdpo_beta=args.sdpo_beta,
         max_turns=args.max_turns,
         stop_on_tv_cap=args.stop_on_tv_cap,
+        stop_on_kl_cap=args.stop_on_kl_cap,
         teacher_repair_url=args.teacher_repair_url,
         teacher_repair_model=args.teacher_repair_model,
         gradient_checkpointing=args.gradient_checkpointing,

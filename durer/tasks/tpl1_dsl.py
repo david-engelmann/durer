@@ -432,10 +432,25 @@ class TrialproofDSLTask(Task):
         return prog if prog else None
 
     def _extract_program(self, completion: str) -> str:
-        think_end = completion.rfind("</think>")
-        if think_end != -1:
-            completion = completion[think_end + len("</think>") :]
+        # 1. OpenAI Harmony final-channel extraction (e.g. gpt-oss-20b)
+        harmony_marker = "<|channel|>final<|message|>"
+        h_idx = completion.rfind(harmony_marker)
+        if h_idx != -1:
+            completion = completion[h_idx + len(harmony_marker) :]
+
+        # 2. Strip reasoning close tags (preserving existing </think> handling)
+        for close_tag in ("</think>", "</thought>", "<|/thought|>"):
+            tag_idx = completion.rfind(close_tag)
+            if tag_idx != -1:
+                completion = completion[tag_idx + len(close_tag) :]
+
+        # 3. Strip trailing special end markers
         txt = completion.strip()
+        for end_tok in ("<|return|>", "<|end|>", "<|eot_id|>", "<|im_end|>"):
+            if end_tok in txt:
+                txt = txt.split(end_tok, 1)[0].strip()
+
+        # 4. Unwrap fenced code block if present
         if "```" in txt:
             parts = txt.split("```")
             if len(parts) >= 3:
@@ -444,7 +459,81 @@ class TrialproofDSLTask(Task):
                 if lines and lines[0].strip().lower() in {"tpl", "tpl1", "tpl-1", "text"}:
                     lines = lines[1:]
                 txt = " ".join(line.strip() for line in lines if line.strip())
-        return " ".join(txt.splitlines()).strip()
+
+        joined = " ".join(txt.splitlines()).strip()
+        if not joined:
+            return joined
+        try:
+            parse_tpl1_program(joined)
+            return joined
+        except ValueError:
+            pass
+
+        # 5. Fallback: scan individual lines (stripping leading prose before WHEN / ELSE)
+        for raw_line in txt.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            cand = self._slice_from_keyword(line)
+            if cand is not None:
+                try:
+                    parse_tpl1_program(cand)
+                    return cand
+                except ValueError:
+                    pass
+
+        # 6. Fallback: trim joined string from first WHEN/ELSE through ELSE => <action>
+        cand = self._slice_from_keyword(joined)
+        if cand is not None:
+            trimmed = self._trim_after_else_action(cand)
+            if trimmed is not None:
+                try:
+                    parse_tpl1_program(trimmed)
+                    return trimmed
+                except ValueError:
+                    pass
+
+        return joined
+
+    @staticmethod
+    def _slice_from_keyword(text: str) -> str | None:
+        upper = text.upper()
+        starts: list[int] = []
+        for kw in ("WHEN ", "ELSE "):
+            pos = upper.find(kw)
+            if pos != -1:
+                starts.append(pos)
+        if not starts:
+            return None
+        return text[min(starts) :].strip()
+
+    @staticmethod
+    def _trim_after_else_action(text: str) -> str | None:
+        upper = text.upper()
+        else_idx = upper.rfind("ELSE ")
+        if else_idx == -1:
+            else_idx = upper.rfind("ELSE=>")
+        if else_idx == -1:
+            return None
+        tail = text[else_idx:]
+        arrow_idx = tail.find("=>")
+        if arrow_idx == -1:
+            return None
+        prefix = text[: else_idx + arrow_idx + 2]
+        after_tokens = tail[arrow_idx + 2 :].strip().split()
+        if not after_tokens:
+            return None
+        action = after_tokens[0].upper()
+        if action == "CLAMP":
+            n_args = 3
+        elif action in {"SET", "ADD", "MUL", "TAG"}:
+            n_args = 2
+        else:
+            return None
+        if len(after_tokens) < n_args:
+            return None
+        kept = " ".join(after_tokens[:n_args]).rstrip(";,.")
+        return f"{prefix} {kept}".strip()
 
     def is_correct(self, example: dict[str, Any], completion: str) -> bool:
         prog = self._extract_program(completion)

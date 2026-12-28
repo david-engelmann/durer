@@ -821,6 +821,18 @@ def run_loop(
                         and per_round_tv_cap is not None
                         else None
                     ),
+                    stop_on_kl_cap=(
+                        float(effective_train_cfg["stop_on_kl_cap"])
+                        if isinstance(effective_train_cfg.get("stop_on_kl_cap"), (int, float))
+                        and not isinstance(effective_train_cfg.get("stop_on_kl_cap"), bool)
+                        and float(effective_train_cfg["stop_on_kl_cap"]) > 0.0
+                        else (
+                            float(kl_budget)
+                            if effective_train_cfg.get("stop_on_kl_cap") is True
+                            and kl_budget is not None
+                            else None
+                        )
+                    ),
                 )
             ledger.record(
                 round_idx,
@@ -829,6 +841,8 @@ def run_loop(
                     "steps_completed": train_sum.get("steps_completed"),
                     "last_anchor_kl": train_sum.get("last_anchor_kl"),
                     "effective_lr": round_lr,
+                    "stopped_early_kl_cap": train_sum.get("stopped_early_kl_cap"),
+                    "best_in_budget_step": train_sum.get("best_in_budget_step"),
                 },
                 artifacts={"train_dir": str(train_dir)},
             )
