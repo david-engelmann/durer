@@ -674,14 +674,15 @@ Unattended run of [`scripts/colab/campaign_trialproof_16.sh`](../../scripts/cola
 
 ---
 
-## 19. Campaign of 2026-12-27: `campaign-trialproof-16` Option B Tier 3 Flagships &amp; Tier 2 (`NVIDIA A100-SXM4-80GB`, in progress)
+## 19. Campaign of 2026-12-27–28: `campaign-trialproof-16` Option B Tier 3 Flagships &amp; Tier 2 (`NVIDIA A100-SXM4-80GB`, **23/23 Done, `fail=0`**)
 
-Unattended continuation of [`scripts/colab/campaign_trialproof_16.sh`](../../scripts/colab/campaign_trialproof_16.sh) on Colab **`NVIDIA A100-SXM4-80GB`** (`81920 MiB`, `tier=all`, `domain=tpl1_novel_dsl`, `objective=sdpo`, `steps=30`, `test n=500`, `manifest 9bb0b45b…`; all 10 Tier 1 `.done` checkpoints skipped cleanly; verbatim archived artifacts under [`artifacts/campaign_2026-12-27_trialproof_tier3_tier2/`](artifacts/campaign_2026-12-27_trialproof_tier3_tier2/)).
+Unattended continuation of [`scripts/colab/campaign_trialproof_16.sh`](../../scripts/colab/campaign_trialproof_16.sh) on Colab **`NVIDIA A100-SXM4-80GB`** (`81920 MiB`, `tier=all`, `domain=tpl1_novel_dsl`, `objective=sdpo`, `steps=30`, `test n=500`, `manifest 9bb0b45b…`; all 10 Tier 1 `.done` checkpoints skipped cleanly; **`TRIALPROOF_16_FINISHED: done=23 fail=0 tier=all`** at `2026-12-28 06:39 UTC`; runtime cleanly unassigned with `0 active sessions`; verbatim archived artifacts under [`artifacts/campaign_2026-12-27_trialproof_tier3_tier2/`](artifacts/campaign_2026-12-27_trialproof_tier3_tier2/)).
 
 | Model (`Region`, `Params`, `Variant`, `License`) | Wall | Base → Cand | Δ (pts) | ERR | TV / KL | Pinsker × | Speed (`base → cand`) | Paired `z` (`W / L`, `e`-value) | `promote` |
 | :--- | ---: | :---: | ---: | ---: | :---: | ---: | :---: | :---: | :---: |
 | **`Qwen/Qwen3-8B`** (`CN`, `8.0B`, base, Apache-2.0) | `24m` | `23.00% →` **`100.00%`** | **`+77.0`** | **`100.0%`** | **`0.0370`** / `0.6229` | **`15.074×`** | `200.78 → 120.94 tok/s` | `40.87` (`385 / 0`, `8.80e+87`) | `false` *(KL `0.623 > 0.430`)* |
 | **`google/gemma-4-12B-it`** (`US`, `12.0B`, instruct, Apache-2.0) | `37m` | `48.40% →` **`100.00%`** | **`+51.6`** | **`100.0%`** | **`0.0356`** / `0.4633` | **`13.515×`** | `117.96 → 71.83 tok/s` | `23.06` (`258 / 0`, `4.76e+58`) | `false` *(KL `0.463 > 0.430`)* |
+| **`mistralai/Ministral-3-8B-Instruct-2512`** (`EU`, `8.0B`, instruct, Apache-2.0) | `21m` | `0.00% →` **`100.00%`** | **`+100.0`** | **`100.0%`** | `0.0714` / **`0.2984`** | `5.407×` | `230.67 → 130.00 tok/s` | `22.36` (`500 / 0`, `2.79e+114`) | **`true`** |
 | **`swiss-ai/Apertus-8B-Instruct-2509`** (`EU`, `8.0B`, instruct, Apache-2.0) | `25m` | `52.60% →` **`88.00%`** | **`+35.4`** | **`74.7%`** | **`0.0390`** / **`0.0327`** | `3.279×` | `198.90 → 124.41 tok/s` | `16.54` (`177 / 0`, `1.03e+40`) | **`true`** |
 | **`google/gemma-4-12B`** (`US`, `12.0B`, base, Apache-2.0) | `54m` | `4.80% →` **`100.00%`** | **`+95.2`** | **`100.0%`** | `0.1087` / `0.4640` | `4.431×` | `119.39 → 72.66 tok/s` | `99.48` (`476 / 0`, `8.23e+108`) | `false` *(KL `0.464 > 0.430`)* |
 | **`Qwen/Qwen3.5-9B`** (`CN`, `9.0B`, instruct, Apache-2.0) | `23m` | `75.20% →` **`100.00%`** | `+24.8` | **`100.0%`** | `0.0838` / `0.6419` | `6.759×` | `157.35 → 131.78 tok/s` | `12.83` (`124 / 0`, `6.27e+27`) | `false` *(KL `0.642 > 0.430`)* |
@@ -693,11 +694,12 @@ Unattended continuation of [`scripts/colab/campaign_trialproof_16.sh`](../../scr
 | `thinkingmachines/Inkling-2-Mini` (`US`, `26.4B`, instruct, Apache-2.0) | `371m` | `0.00% → 0.00%` | `0.0` | `0.0%` | `0.0324` / `0.0166` | `2.809×` | `22.50 → 18.77 tok/s` | `0.00` (`0 / 0`, `1.0`) | `false` |
 | `allenai/Olmo-3-1025-7B` (`US`, `7.0B`, base, Apache-2.0) | `47m` | `12.60% → 0.00%` | `−12.6` | `−14.4%` | `0.0634` / `0.0933` | `3.409×` | `69.51 → 150.98 tok/s` | `−8.48` (`0 / 63`, `0.0068`) | `false` |
 
-- **New all-time malleability records (`22/23` done, `fail=0`):**
-  - **#1 `Qwen/Qwen3-8B` (CN):** `23.00% → 100.00%` (**`2,079.8 pts/TV`**, `TV = 0.0370`, **`15.074×`** tighter than Pinsker).
-  - **#2 `google/gemma-4-12B-it` (US):** `48.40% → 100.00%` (**`1,448.9 pts/TV`**, `TV = 0.0356`, **`13.515×`** tighter than Pinsker).
-  - **#1 EU &amp; promoted `swiss-ai/Apertus-8B-Instruct-2509` (EU):** `52.60% → 88.00%` (**`907.6 pts/TV`**, `KL = 0.0327`, **`promote: true`**).
+- **New all-time malleability podium (`23/23` done, `fail=0` — CN, US, and EU sweep the top 3 Pareto spots!):**
+  - **#1 `Qwen/Qwen3-8B` (CN):** `23.00% → 100.00%` (**`2,079.8* pts/TV`**, `TV = 0.0370`, **`15.074×`** tighter than Pinsker).
+  - **#2 `google/gemma-4-12B-it` (US):** `48.40% → 100.00%` (**`1,448.9* pts/TV`**, `TV = 0.0356`, **`13.515×`** tighter than Pinsker).
+  - **#3 &amp; #1 promoted `mistralai/Ministral-3-8B-Instruct-2512` (EU):** `0.00% → 100.00%` (**`1,399.8* pts/TV`**, `500 / 0`, `KL = 0.2984`, `p = 6.11e-151`, **`promote: true`**) — reversing `Ministral-3-3B`'s `23.8% → 4.0%` collapse completely at `8B` scale!
+  - **EU #2 &amp; promoted `swiss-ai/Apertus-8B-Instruct-2509` (EU):** `52.60% → 88.00%` (**`907.6 pts/TV`**, `KL = 0.0327`, **`promote: true`**).
 - **All 7 Base-vs-Instruct Crystallization Gap pairs now measured:** `gemma-4-e4b` **`−95.5%`** (scaffolded), **`apertus-8b-2509` `−74.7%`** (scaffolded), `smollm3-3b` **`+37.7%`** (crystallized), and four `0.0%` pairs (`qwen3.5-4b`, `qwen3.5-9b`, `gemma-4-12b` dual `100%` saturation; `inkling-2-mini` dual `0%` plateau).
 - **3× Gemma 4 base scaling jump (`4B → 12B`):** `E4B` (`3.20% → 7.60%`, `ERR 4.5%`) → **`12B`** (`4.80% → 100.00%`, **`ERR 100.0%`**).
 - **Pre-quantized 20B–26B Tier 3 plateau under identical `standard-v1` recipe (`3/3 done`):** `Inkling-2-Mini` Base/Instruct (`modelopt`) and `gpt-oss-20b` (`mxfp4`) ran cleanly yet stayed at `0.00%` with `KL = 0.0103–0.0236` (`18×–42×` below budget), motivating `open-v1` quantization/LR/target-module ablations.
-- **Final model in flight (`ministral-3-8b-instruct-2512`, #23/23):** Started `2026-12-28 05:35 UTC`; hit `stop_on_tv_cap=0.068000` cleanly at step `20` (`reward=0.875`, `step=19: 1.000`, `GRPO_OK steps=20 last_anchor_kl=0.2983998920295605`) and is now finishing post-training eval/export.
+- **Session complete:** `2026-12-28 06:39 TRIALPROOF_16_FINISHED: done=23 fail=0 tier=all. Results: durer-runs/durer-results.zip` (all 23/23 models across CN/US/EU complete, `0` failures, `0` active sessions).

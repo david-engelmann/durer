@@ -76,3 +76,5 @@ PREFLIGHT_DEPS torch=2.14.1+cu130 transformers=5.27.0 peft=0.22.0 domain=tpl1_no
 2026-12-28 05:16 START granite-4.2-8b (try 1)
 2026-12-28 05:35 DONE granite-4.2-8b (18 min)
 2026-12-28 05:35 START ministral-3-8b-instruct-2512 (try 1)
+2026-12-28 05:57 DONE ministral-3-8b-instruct-2512 (21 min)
+2026-12-28 06:39 TRIALPROOF_16_FINISHED: done=23 fail=0 tier=all. Results: durer-runs/durer-results.zip
