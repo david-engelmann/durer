@@ -159,3 +159,33 @@ def test_grpo_exposes_stop_on_kl_cap_parameter_and_flag() -> None:
         monkeypatch.undo()
     assert rc == 0
     assert captured["stop_on_kl_cap"] == pytest.approx(0.430336)
+
+
+def test_open_v1_campaign_script_and_notebook_are_wired() -> None:
+    import json
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    script = root / "scripts" / "colab" / "campaign_trialproof_open_v1.sh"
+    run_job = root / "scripts" / "colab" / "run_job.sh"
+    nb_path = root / "scripts" / "colab" / "durer_campaign_open_v1.ipynb"
+
+    assert script.is_file()
+    assert nb_path.is_file()
+    subprocess.run(["bash", "-n", str(script)], check=True)
+    subprocess.run(["bash", "-n", str(run_job)], check=True)
+
+    script_txt = script.read_text(encoding="utf-8")
+    for needle in ("best_in_budget", "--stop-on-kl-cap", "OPEN_V1_FINISHED", "--track open-v1"):
+        assert needle in script_txt, f"missing {needle!r} in campaign_trialproof_open_v1.sh"
+
+    run_job_txt = run_job.read_text(encoding="utf-8")
+    assert "campaign-trialproof-open-v1)" in run_job_txt
+    assert "campaign-open-v1 trialproof-open-v1" in run_job_txt
+
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    assert len(nb["cells"]) == 4
+    joined_src = "\n".join("".join(c.get("source", [])) for c in nb["cells"])
+    assert "campaign-trialproof-open-v1" in joined_src
+    assert "campaign_trialproof_open_v1.sh" in joined_src
