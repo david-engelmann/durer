@@ -40,7 +40,7 @@ formal_lean/.lake/
 
 # Dev/training env (devenv)
 models/
-data/
+/data/
 runs/
 
 .env
