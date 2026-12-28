@@ -1,0 +1,114 @@
+/* Durer Copperplate Engraving & Ring-0 Telemetry Design Tokens */
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Obsidian Copperplate */
+  --bg: #0b0a09;
+  --bg-elevated: #12100e;
+  --bg-card: #161310;
+  --bg-card-hover: #1d1814;
+  --bg-inset: #0e0c0a;
+  --bg-code: #080706;
+  --nav-bg: rgba(11, 10, 9, 0.88);
+
+  --border: #2c241e;
+  --border-strong: #47382d;
+  --border-double: #3b2f26;
+
+  --ink: #f3ece1;
+  --ink-secondary: #cbc0b2;
+  --ink-muted: #93877a;
+  --ink-dim: #6f655b;
+
+  --copper: #d98245;
+  --copper-hi: #f0ab75;
+  --copper-soft: rgba(217, 130, 69, 0.13);
+  --copper-line: rgba(217, 130, 69, 0.42);
+
+  --verdigris: #4fa391;
+  --verdigris-hi: #77cbb8;
+  --verdigris-soft: rgba(79, 163, 145, 0.14);
+  --verdigris-line: rgba(79, 163, 145, 0.45);
+
+  --crimson: #cf5955;
+  --crimson-hi: #ec8581;
+  --crimson-soft: rgba(207, 89, 85, 0.14);
+  --crimson-line: rgba(207, 89, 85, 0.46);
+
+  --brass: #d4a84f;
+  --brass-hi: #ecd08b;
+  --brass-soft: rgba(212, 168, 79, 0.13);
+  --brass-line: rgba(212, 168, 79, 0.42);
+
+  --steel: #7f9bb2;
+  --steel-hi: #adc5d8;
+  --steel-soft: rgba(127, 155, 178, 0.14);
+  --steel-line: rgba(127, 155, 178, 0.42);
+
+  --hatch-color: rgba(217, 130, 69, 0.032);
+  --radial-glow: radial-gradient(ellipse 75% 42% at 50% -6%, rgba(217, 130, 69, 0.12), transparent 68%);
+  --shadow-plate: 0 18px 46px rgba(0, 0, 0, 0.42);
+  --chart-grid: #27201a;
+  --chart-axis: #5a4b3f;
+  --chart-bg: #12100e;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* Warm Vellum Parchment */
+  --bg: #f6f1e7;
+  --bg-elevated: #efe8da;
+  --bg-card: #fbf8f2;
+  --bg-card-hover: #f2ebdd;
+  --bg-inset: #ebe2d2;
+  --bg-code: #201a15;
+  --nav-bg: rgba(246, 241, 231, 0.90);
+
+  --border: #d4c6b0;
+  --border-strong: #b09b7e;
+  --border-double: #c7b69c;
+
+  --ink: #1c1814;
+  --ink-secondary: #3d342b;
+  --ink-muted: #65584b;
+  --ink-dim: #8a7b6c;
+
+  --copper: #a04d1a;
+  --copper-hi: #7c380e;
+  --copper-soft: rgba(160, 77, 26, 0.10);
+  --copper-line: rgba(160, 77, 26, 0.40);
+
+  --verdigris: #1e6b5b;
+  --verdigris-hi: #145044;
+  --verdigris-soft: rgba(30, 107, 91, 0.10);
+  --verdigris-line: rgba(30, 107, 91, 0.42);
+
+  --crimson: #9f2d2a;
+  --crimson-hi: #7b1e1c;
+  --crimson-soft: rgba(159, 45, 42, 0.10);
+  --crimson-line: rgba(159, 45, 42, 0.40);
+
+  --brass: #8a6412;
+  --brass-hi: #6b4b0a;
+  --brass-soft: rgba(138, 100, 18, 0.11);
+  --brass-line: rgba(138, 100, 18, 0.38);
+
+  --steel: #34566e;
+  --steel-hi: #223c4e;
+  --steel-soft: rgba(52, 86, 110, 0.10);
+  --steel-line: rgba(52, 86, 110, 0.38);
+
+  --hatch-color: rgba(101, 88, 75, 0.04);
+  --radial-glow: radial-gradient(ellipse 75% 42% at 50% -8%, rgba(160, 77, 26, 0.08), transparent 68%);
+  --shadow-plate: 0 12px 30px rgba(48, 36, 24, 0.08);
+  --chart-grid: #ddd1be;
+  --chart-axis: #99856d;
+  --chart-bg: #f4eee1;
+}

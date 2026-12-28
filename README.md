@@ -11,17 +11,17 @@
 <p align="center">
   <a href="https://github.com/david-engelmann/durer/actions/workflows/ci.yml"><img src="https://github.com/david-engelmann/durer/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
   <a href="https://github.com/david-engelmann/durer/actions/workflows/lean.yml"><img src="https://github.com/david-engelmann/durer/actions/workflows/lean.yml/badge.svg" alt="Lean 4.36.0 4-Kernel Replay"/></a>
-  <a href="https://david-engelmann.github.io/durer/"><img src="https://img.shields.io/badge/Live_Demo-GitHub_Pages-f59e0b.svg" alt="Live Interactive Demo"/></a>
+  <a href="https://durer.online/"><img src="https://img.shields.io/badge/Live_Site-durer.online-d98245.svg" alt="Live Interactive Site"/></a>
   <a href="https://crates.io/crates/durer"><img src="https://img.shields.io/crates/v/durer.svg" alt="crates.io"/></a>
   <a href="https://pypi.org/project/durer/"><img src="https://img.shields.io/pypi/v/durer.svg" alt="PyPI"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"/></a>
 </p>
 
 <p align="center">
-  <a href="https://david-engelmann.github.io/durer/"><strong>Interactive Showcase Hub</strong></a> &middot;
-  <a href="https://david-engelmann.github.io/durer/compounding_demo.html">Compounding &amp; Scale Dashboard</a> &middot;
-  <a href="https://david-engelmann.github.io/durer/certificate_demo.html">Lean 4 Certificate Inspector</a> &middot;
-  <a href="https://david-engelmann.github.io/durer/ring_explorer.html">Four-Ring &amp; Ecosystem Explorer</a>
+  <a href="https://durer.online/"><strong>Interactive Showcase Hub</strong></a> &middot;
+  <a href="https://durer.online/benchmarks">Compounding &amp; Scale Dashboard</a> &middot;
+  <a href="https://durer.online/simulator">Lean 4 Certificate Inspector</a> &middot;
+  <a href="https://durer.online/rings">Four-Ring &amp; Ecosystem Explorer</a>
 </p>
 
 **Durer** treats RL training as untrusted code: a candidate adapter is promoted only after winning a paired statistical test against its parent, passing a measured total-variation (TV) drift check on 512 fixed anchors, retaining unrelated skills, and carrying a `Lean 4.36.0` certificate and Ed25519 Merkle receipt signed by a separate Ring-0 Rust daemon.
@@ -30,15 +30,15 @@
 
 ## Interactive Compounding &amp; Scale Dashboard
 
-<a href="https://david-engelmann.github.io/durer/compounding_demo.html">
+<a href="https://durer.online/benchmarks">
   <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/money-shot-dashboard.png" alt="Durer Compounding and Scale Dashboard showing Qwen3-1.7B sealed 2,330-row final exam at 64.55% (+5.41 pts, z=6.72, 71.6% of 8B gap closed), Qwen3-0.6B reaching 59.8% greedy and 59.7% 8-vote, and 971 wins vs 367 losses (z=16.5) across six fresh 1,750-row test slices" width="100%"/>
 </a>
 
 <p align="center"><em>Click to open the live zero-CDN dashboard: hover trajectories, compare measured TV vs. Pinsker bounds, sort every run, and export canonical JSON.</em></p>
 
 - **`trialproof` `open-v1` ablations (`4/8` complete on L4 — 3 NEW certified `promote: true` champions across CN/US/EU!):** `--stop-on-kl-cap` + `best_in_budget` rescues **`Qwen/Qwen3-8B`** (**`22.60% → 99.80%`**, `KL = 0.2904`, `TV = 0.0322`, **`2,398.2 pts/TV`**, new #1!) and **`google/gemma-4-E4B-it`** (**`52.40% → 100.00%`**, `ERR = 100.0%`, `KL = 0.3602`, `TV = 0.0405`, **`1,175.3 pts/TV`**); `lr=2e-5` flips **`mistralai/Ministral-3-3B-Instruct-2512`** from collapse (`−19.80 pp`) to **`23.80% → 52.40%`** (**`+28.60 pp`**, `143/0`, **`517.9 pts/TV`**), while `Olmo-3-1025-7B` still collapses at `lr=2e-5` (`12.80% → 0.20%`, `KL = 0.0061`). Remaining 4 (`gemma-4-12B`/`-it`, `gpt-oss-20b`, `Inkling-2-Mini-Base`) queued for 80GB+ GPU.
-- **`trialproof` Option B CN/US/EU sweep COMPLETE (`23/23` done, `fail=0`, zero-contamination `tpl1_novel_dsl`):** Top 3 Pareto frontier spans **CN, US, and EU**: **`Qwen/Qwen3-8B`** **`23.00% → 100.00%`** (**`2,079.8* pts/TV`**, `15.07×` Pinsker, KL veto), **`google/gemma-4-12B-it`** **`48.40% → 100.00%`** (**`1,448.9* pts/TV`**, `13.52×` Pinsker, KL veto), and **`mistralai/Ministral-3-8B-Instruct-2512`** **`0.00% → 100.00%`** (**`1,399.8* pts/TV`**, `500/0`, `KL=0.2984`, `TV=0.0714 > 0.068` veto), ahead of `Qwen3.5-4B-Base` (`1,221.3 pts/TV`, `TV=0.0819 > 0.068`), `Apertus-8B-Instruct-2509` (`907.6 pts/TV`, `TV=0.0390`, **`promote: true`**, `−74.7%` gap), `gemma-4-12B` (`+95.2 pts`, `KL=0.4640` & `TV=0.1087`), and `SmolLM3-3B` (**`+37.7%` Crystallization Gap**). Under both `KL ≤ 0.430336` and `TV ≤ 0.068`, **3/23 `standard-v1` runs pass both caps** (`Phi-4-mini-instruct` `TV=0.0550`, `Qwen3-1.7B` `TV=0.0479`, `Apertus-8B-Instruct-2509` `TV=0.0390`); `gpt-oss-20b` & `Inkling-2-Mini` ran under pre-Harmony/pre-Inkling `tpl1-v1` grading and are queued for re-run — all 36 runs and 7 gap pairs live on [`trialproof`](https://david-engelmann.github.io/trialproof/).
-- **`Qwen3-1.7B` jumps `+41.60` pts on `CISPO` and saturates `100.00%` (`500/500`) on `SFT` in `91.8 s` (`tpl1_novel_dsl`, zero contamination):** One 40-step `CISPO` + `MuonOGD` round lifts **`10.80% → 52.40%`** (`208/0`, `z = 18.85`, `TV = 0.0479`, `spectral = 0.0290`, **`868.48 pts/TV`**, `envelope_pass: true`, `promote: true`); 25 steps of `SFT` + `MuonOGD` reaches **`100.00%`** (`+89.20 pts`, **`446/0`**, `z = 64.20`, `e = 1.00e+102`, `429.4 tok/s`), honestly flagged by the strict RLVR drift gate (`KL = 1.5475`, `TV = 0.1329`) &mdash; live on the [`trialproof` leaderboard](https://david-engelmann.github.io/trialproof/).
+- **`trialproof` Option B CN/US/EU sweep COMPLETE (`23/23` done, `fail=0`, zero-contamination `tpl1_novel_dsl`):** Top 3 Pareto frontier spans **CN, US, and EU**: **`Qwen/Qwen3-8B`** **`23.00% → 100.00%`** (**`2,079.8* pts/TV`**, `15.07×` Pinsker, KL veto), **`google/gemma-4-12B-it`** **`48.40% → 100.00%`** (**`1,448.9* pts/TV`**, `13.52×` Pinsker, KL veto), and **`mistralai/Ministral-3-8B-Instruct-2512`** **`0.00% → 100.00%`** (**`1,399.8* pts/TV`**, `500/0`, `KL=0.2984`, `TV=0.0714 > 0.068` veto), ahead of `Qwen3.5-4B-Base` (`1,221.3 pts/TV`, `TV=0.0819 > 0.068`), `Apertus-8B-Instruct-2509` (`907.6 pts/TV`, `TV=0.0390`, **`promote: true`**, `−74.7%` gap), `gemma-4-12B` (`+95.2 pts`, `KL=0.4640` & `TV=0.1087`), and `SmolLM3-3B` (**`+37.7%` Crystallization Gap**). Under both `KL ≤ 0.430336` and `TV ≤ 0.068`, **3/23 `standard-v1` runs pass both caps** (`Phi-4-mini-instruct` `TV=0.0550`, `Qwen3-1.7B` `TV=0.0479`, `Apertus-8B-Instruct-2509` `TV=0.0390`); `gpt-oss-20b` & `Inkling-2-Mini` ran under pre-Harmony/pre-Inkling `tpl1-v1` grading and are queued for re-run — all 36 runs and 7 gap pairs live on [`trialproof`](https://trialproof.dev/).
+- **`Qwen3-1.7B` jumps `+41.60` pts on `CISPO` and saturates `100.00%` (`500/500`) on `SFT` in `91.8 s` (`tpl1_novel_dsl`, zero contamination):** One 40-step `CISPO` + `MuonOGD` round lifts **`10.80% → 52.40%`** (`208/0`, `z = 18.85`, `TV = 0.0479`, `spectral = 0.0290`, **`868.48 pts/TV`**, `envelope_pass: true`, `promote: true`); 25 steps of `SFT` + `MuonOGD` reaches **`100.00%`** (`+89.20 pts`, **`446/0`**, `z = 64.20`, `e = 1.00e+102`, `429.4 tok/s`), honestly flagged by the strict RLVR drift gate (`KL = 1.5475`, `TV = 0.1329`) &mdash; live on the [`trialproof` leaderboard](https://trialproof.dev/).
 - **3-round `SDPO` CoDe-LoRA reverses OOD `Spider` drop (`+3.20 pts` vs 1-round):** On executable `b-mc2/sql-create-context` + 8 synthetic worlds (`n=500`), 1-round `v2-sdpo-1_7b` dips `60.60% → 57.80%` (`−2.80 pts`), while 3-round `sdpo-codelora-r3` hits **`61.00%`** (**`61.40%`** `repair=1`, `KL = 0.0664` vs `0.3070`).
 - **`SDPO` beats `CISPO` decisively (`v2-sdpo-1_7b` vs `v2-cispo-1_7b`):** On identical `text2sql_heldout` dev splits (`n=2,000`), fixed `SDPO` reaches **`64.30%`** greedy (**`+4.25` pts**, `200/115`, `z = 4.82`, `e = 14,312.7`, **`110.85 pts/TV`**, `envelope_pass: true`, `promote: true`) and **`64.40%`** with `repair_turns=1` &mdash; `+3.75` pts ahead of `CISPO` in `29.7%` less training time with `2.77×` smaller spectral norm.
 - **`Qwen3-1.7B` passes sealed 2,330-row final exam (`64.55%`):** One certified `blaze` round lifts `59.14% → 64.55%` (**`+5.41` pts, `242/116`, `z = 6.72`**, McNemar `p = 2.47e-11`, anytime `e = 1.17e9`, `besides_columns +3.48`, `z = 4.37`) &mdash; retaining **`96.6%`** of its dev gain (`+5.60 → +5.41`), closing **`71.6%` of the `1.7B → 8B` gap** (`Qwen3-8B` `66.70%`) at **`1.86×` throughput** (`158.6` vs `85.2 tok/s`), and holding **`TV = 0.0483`** (**`8.0×` tighter** than Pinsker `0.3875`, `null_space_residual = 0.0`; note default `eta_spectral_max = 0.05` < `0.418` measured in `certificate.json`).
@@ -52,10 +52,10 @@
 ## Formal Proof Inspector &amp; Four-Ring Control Plane
 
 <p align="center">
-  <a href="https://david-engelmann.github.io/durer/certificate_demo.html">
+  <a href="https://durer.online/simulator">
     <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/money-shot-certificate.png" alt="Durer Lean 4.36.0 Certificate Inspector showing 4-kernel CI replay matrix, interactive MultiRoundEnvelope simulator, SafeMeasuredTVCommit definition, and Ed25519 receipt anatomy" width="49%"/>
   </a>
-  <a href="https://david-engelmann.github.io/durer/ring_explorer.html">
+  <a href="https://durer.online/rings">
     <img src="https://raw.githubusercontent.com/david-engelmann/durer/main/docs/assets/money-shot-rings.png" alt="Durer Four-Ring Control Plane and Ecosystem Explorer showing privilege rings 0-3, transactional vLLM rollback sync, and hardground, durer, schlieren, drypoint wire contracts" width="49%"/>
   </a>
 </p>
@@ -86,7 +86,7 @@
 
 ### Multi-Task &amp; v2.0 Ablation (`campaign-v2-turbo-r2` &amp; `campaign-v2-compound`, NVIDIA L4)
 
-All promoted adapters passed live `SafeMeasuredTVCommit` certification (`envelope_pass: true`, `spectral_pass: true`, `kl_pass: true`, `null_space_pass: true`). Full ledger: [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) §§15–17 &middot; Live leaderboard: [david-engelmann.github.io/trialproof](https://david-engelmann.github.io/trialproof/).
+All promoted adapters passed live `SafeMeasuredTVCommit` certification (`envelope_pass: true`, `spectral_pass: true`, `kl_pass: true`, `null_space_pass: true`). Full ledger: [`docs/fleet/TRAINING_RESULTS.md`](docs/fleet/TRAINING_RESULTS.md) §§15–17 &middot; Live leaderboard: [trialproof.dev](https://trialproof.dev/).
 
 | Arm (`Qwen3-1.7B`) | Task (`split`, `n`) | Base → Cand (`repair=1`) | Δ (pts) | Paired `z` (`W / L`, `e`-value) | KL / TV (`≤ 0.068`) | Spectral | Malleability / TV | Outcome |
 | :--- | :--- | :---: | ---: | :---: | :---: | ---: | ---: | :--- |
@@ -153,10 +153,10 @@ Every component works standalone and interoperates through frozen `v1.0` cryptog
 | Repository | Version | Role | Frozen Wire Contract |
 | :--- | :--- | :--- | :--- |
 | [`hardground`](https://github.com/david-engelmann/hardground) | `v1.1.0` | Hardened evals: 8-world SQL vacuity filtering, bundled `rusqlite`, slice locking, e-values, DSSE receipts | `eval_cone_blake3`, `test_slices.json` |
-| **`durer`** | `v1.0.0` | Four-ring gated compounding RL, Rust `durer-commitd` / `durer-sandbox`, Lean `4.36.0` measured-TV proofs ([live hub](https://david-engelmann.github.io/durer/)) | `SafeMeasuredTVCommit`, `.receipt.sig` |
-| [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker HTML5 cards, `K-FAC` / `EAP-IG` ([live hub](https://david-engelmann.github.io/schlieren/)) | `DURER-MECH-EVAL-V1\0` |
-| [`drypoint`](https://github.com/david-engelmann/drypoint) | `v0.3.1` | Standalone paranoid Lean 5-kernel attestor supporting `MultiRoundEnvelope` &amp; measured-TV proofs ([Drypoint Studio](https://david-engelmann.github.io/drypoint/)) | `durer-lean-paranoid-v1` |
-| [`trialproof`](https://github.com/david-engelmann/trialproof) | `v0.1.0` (`suite-v1`) | Open-weight model malleability &amp; refinability benchmark ([live leaderboard](https://david-engelmann.github.io/trialproof/)), CN/US/EU 23-model 3-tier matrix, bit-exact `TPL-1` zero-contamination DSL | `trialproof-run-v1` |
+| **`durer`** | `v1.0.0` | Four-ring gated compounding RL, Rust `durer-commitd` / `durer-sandbox`, Lean `4.36.0` measured-TV proofs ([live hub](https://durer.online/)) | `SafeMeasuredTVCommit`, `.receipt.sig` |
+| [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker HTML5 cards, `K-FAC` / `EAP-IG` ([live hub](https://schlieren.durer.online/)) | `DURER-MECH-EVAL-V1\0` |
+| [`drypoint`](https://github.com/david-engelmann/drypoint) | `v0.3.1` | Standalone paranoid Lean 5-kernel attestor supporting `MultiRoundEnvelope` &amp; measured-TV proofs ([Drypoint Studio](https://drypoint.durer.online/)) | `durer-lean-paranoid-v1` |
+| [`trialproof`](https://github.com/david-engelmann/trialproof) | `v0.1.0` (`suite-v1`) | Open-weight model malleability &amp; refinability benchmark ([live leaderboard](https://trialproof.dev/)), CN/US/EU 23-model 3-tier matrix, bit-exact `TPL-1` zero-contamination DSL | `trialproof-run-v1` |
 
 ---
 

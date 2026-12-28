@@ -49,3 +49,8 @@ runs/
 .DS_Store
 /*.zip
 durer-results/
+
+# Web app build & Cloudflare Wrangler state
+node_modules/
+web/dist/
+.wrangler/
