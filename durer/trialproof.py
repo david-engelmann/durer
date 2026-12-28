@@ -91,6 +91,8 @@ def build_trialproof_record(
         "repair_turns": int(cand_summary.get("repair_turns") or 0),
         "vote_n": int(cand_summary.get("vote_n") or 1),
     }
+    if cand_summary.get("truncated_frac") is not None:
+        record["truncated_frac"] = round(float(cand_summary["truncated_frac"]), 6)
 
     if promotion is not None:
         record["paired_stats"] = {

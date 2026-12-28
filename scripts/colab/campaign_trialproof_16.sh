@@ -23,6 +23,7 @@ LR="${LR:-8e-5}"
 KL_BETA="${KL_BETA:-0.05}"
 SDPO_BETA="${SDPO_BETA:-0.25}"
 TV_CAP="${TV_CAP:-0.068}"
+KL_CAP="${KL_CAP:-0.430336}"
 
 ts() { date -u '+%Y-%m-%d %H:%M'; }
 note() { echo "$(ts) $*" | tee -a "$STATUS"; }
@@ -152,17 +153,25 @@ run_model_trial() {
     --steps "$STEPS" --prompts-per-step 4 --group-size 4 \
     --max-new-tokens 192 --micro-batch 1 --rollout-batch-size "$rollout_batch" \
     --min-kept-groups 2 --max-resample-rounds 3 \
-    --kl-every 10 --save-every 10 --stop-on-tv-cap "$TV_CAP" \
+    --kl-every 10 --save-every 10 --stop-on-kl-cap "$KL_CAP" --stop-on-tv-cap "$TV_CAP" \
     --gradient-checkpointing --seed 0 --resume \
     --out "$mroot/train"
 
+  local eval_adapter="$mroot/train/final"
+  if [ -d "$mroot/train/best_in_budget" ] && [ -n "$(ls -A "$mroot/train/best_in_budget" 2>/dev/null)" ]; then
+    eval_adapter="$mroot/train/best_in_budget"
+    echo "ADAPTER_SELECTED=best_in_budget ($eval_adapter)"
+  else
+    echo "ADAPTER_SELECTED=final ($eval_adapter)"
+  fi
+
   python -m durer.train.eval_gsm8k \
     --task "$DOMAIN" --split test --limit "$LIMIT" --seed 0 --split-seed 0 \
-    --model "$model_id" --adapter-type lora --adapter "$mroot/train/final" \
+    --model "$model_id" --adapter-type lora --adapter "$eval_adapter" \
     --batch-size "$eval_batch" --max-new-tokens 192 --resume \
     --out "$mroot/cand_test"
 
-  python - "$model_id" "$DOMAIN" "$mroot/train/final" \
+  python - "$model_id" "$DOMAIN" "$eval_adapter" \
     "$mroot/base_test/eval.jsonl" "$mroot/cand_test/eval.jsonl" \
     "$mroot/drift.json" "$mroot/promotion.json" "$anchor_micro" <<'PY'
 import json
@@ -200,10 +209,13 @@ promo = promotion_decision(
     z_threshold=2.0,
     kl_budget=float(caps["kl_budget"]),
     min_n=30,
+    tv_vs_base=float(drift["tv_vs_base"]) if drift.get("tv_vs_base") is not None else None,
+    tv_cap=float(caps["per_round_tv_cap"]),
 )
 promo["drift_regime"] = "rlvr"
 promo["kl_budget_source"] = f"regime 'rlvr' preset ({caps['kl_budget']} nats)"
 promo["task"] = domain
+promo["selected_adapter"] = ad.name
 promo_p.write_text(json.dumps(promo, indent=2) + "\n", encoding="utf-8")
 print(json.dumps({"model": model_id, "delta": promo["delta"], "anchor_kl": drift["anchor_kl"], "tv_vs_base": drift.get("tv_vs_base"), "promote": promo["promote"]}))
 PY

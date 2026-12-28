@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from durer.tasks import count_generated_tokens, get_task
+from durer.tasks import count_generated_tokens, decode_final_completion, get_task
 from durer.train.device import (
     configure_pad_token,
     load_causal_lm,
@@ -146,11 +146,13 @@ def evaluate_task(
         eval_path = out_root / "eval.jsonl"
         summary_path = out_root / "summary.json"
 
+        task_grader_version = str(getattr(task, "grader_version", "v1"))
         t0 = time.time()
         n_correct = 0
         n_truncated = 0
         repaired_total = 0
         total_tokens = 0
+        needs_regrade = False
         existing_rows: list[dict[str, Any]] = []
         done_idxs: set[int] = set()
         if resume and eval_path.exists():
@@ -164,14 +166,33 @@ def evaluate_task(
                     if idx_val not in done_idxs:
                         done_idxs.add(idx_val)
                         existing_rows.append(item)
-                        n_correct += int(bool(item["correct"]))
-                        n_truncated += int(bool(item["truncated"]))
-                        total_tokens += int(item["n_tokens"])
+            needs_regrade = any(
+                item.get("grader_version") != task_grader_version for item in existing_rows
+            )
+            if needs_regrade:
+                ex_by_idx = {int(ex["idx"]): ex for ex in examples}
+                for item in existing_rows:
+                    ex_match = ex_by_idx.get(int(item["idx"]))
+                    if ex_match is not None:
+                        comp_text = str(item.get("completion", ""))
+                        item["pred"] = task.extract_prediction(comp_text)
+                        item["correct"] = task.is_correct(ex_match, comp_text)
+                    item["grader_version"] = task_grader_version
+            for item in existing_rows:
+                n_correct += int(bool(item["correct"]))
+                n_truncated += int(bool(item["truncated"]))
+                total_tokens += int(item["n_tokens"])
             # Rewrite clean deduplicated prefix before appending remaining examples.
             with eval_path.open("w", encoding="utf-8") as wf:
                 for item in existing_rows:
                     wf.write(json.dumps(item) + "\n")
             if existing_rows:
+                if needs_regrade:
+                    print(
+                        f"[eval] regraded {len(existing_rows)} resumed rows to "
+                        f"grader_version={task_grader_version}",
+                        flush=True,
+                    )
                 print(
                     f"[eval] resumed {len(existing_rows)}/{len(examples)} completed rows",
                     flush=True,
@@ -217,7 +238,7 @@ def evaluate_task(
                         n_one, cut = count_generated_tokens(
                             comp_ids, tok.eos_token_id, tok.pad_token_id
                         )
-                        text = tok.decode(comp_ids[:n_one], skip_special_tokens=True)
+                        text = decode_final_completion(tok, comp_ids[:n_one])
                         samples.append((text, n_one, cut))
                     winner, agreement = (
                         execution_vote(task, ex, [text for text, _, _ in samples])
@@ -256,7 +277,7 @@ def evaluate_task(
                             rn, rcut = count_generated_tokens(
                                 r_ids, tok.eos_token_id, tok.pad_token_id
                             )
-                            out.append((tok.decode(r_ids[:rn], skip_special_tokens=True), rn, rcut))
+                            out.append((decode_final_completion(tok, r_ids[:rn]), rn, rcut))
                         return out
 
                     batch_texts, n_rep, batch_toks, batch_truncs = apply_eval_repair_turns(
@@ -292,6 +313,7 @@ def evaluate_task(
                         "correct": correct,
                         "n_tokens": n_tok,
                         "truncated": truncated,
+                        "grader_version": task_grader_version,
                     }
                     if vote_n > 1:
                         row["agreement"] = round(agreement, 4)
@@ -311,7 +333,7 @@ def evaluate_task(
         n_total = len(examples)
         new_tokens_final = total_tokens - resumed_tokens
         manifest_sha = manifest["manifest_sha256"] if manifest is not None else None
-        if resume and not pending and summary_path.is_file():
+        if resume and not pending and not needs_regrade and summary_path.is_file():
             try:
                 prev = json.loads(summary_path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
@@ -327,6 +349,7 @@ def evaluate_task(
                 and prev.get("manifest_sha256") == manifest_sha
                 and prev.get("vote_n", 1) == vote_n
                 and prev.get("repair_turns", 0) == repair_turns
+                and prev.get("grader_version") == task_grader_version
             ):
                 print(
                     f"EVAL_OK task={task.name} accuracy={prev['accuracy']:.4f} "
@@ -354,6 +377,7 @@ def evaluate_task(
             "repair_turns": repair_turns,
             "repaired_count": repaired_total,
             "tokens_per_row": round(total_tokens / n_total, 1) if n_total else 0.0,
+            "grader_version": task_grader_version,
         }
         summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         print(

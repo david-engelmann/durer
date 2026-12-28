@@ -24,7 +24,7 @@
     "e_value": 1.2288875609476452e+39,
     "discordant_gain": 173,
     "discordant_loss": 0,
-    "promote": true
+    "promote": false
   },
   "run_id": "smollm3-3b-base_tpl1_novel_dsl_standard-v1",
   "framework": "durer",

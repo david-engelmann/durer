@@ -24,7 +24,7 @@
     "e_value": 2256011560829825.5,
     "discordant_gain": 70,
     "discordant_loss": 0,
-    "promote": true
+    "promote": false
   },
   "run_id": "qwen3.5-9b-base_tpl1_novel_dsl_standard-v1",
   "framework": "durer",

@@ -24,7 +24,7 @@
     "e_value": 78.46918241432356,
     "discordant_gain": 34,
     "discordant_loss": 12,
-    "promote": true
+    "promote": false
   },
   "run_id": "gemma-4-e4b_tpl1_novel_dsl_standard-v1",
   "framework": "durer",

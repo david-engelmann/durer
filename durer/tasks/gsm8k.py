@@ -86,6 +86,7 @@ class GSM8KTask:
 
     name: str = "gsm8k"
     max_new_tokens: int = 384
+    grader_version: str = "v1"
 
     def split_manifest_and_splits(
         self,

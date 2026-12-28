@@ -206,8 +206,10 @@ def promotion_decision(
     z_threshold: float = 2.0,
     kl_budget: float = DEFAULT_KL_BUDGET,
     min_n: int = DEFAULT_MIN_N,
+    tv_vs_base: float | None = None,
+    tv_cap: float | None = None,
 ) -> dict[str, Any]:
-    """Evaluate paired 2-sigma accuracy gain, min-n guard, McNemar test, and KL via Rust."""
+    """Evaluate paired 2-sigma accuracy gain, min-n guard, McNemar test, KL, and TV via Rust."""
     raw = _native.promotion_decision_from_jsonl_json(
         str(base_jsonl),
         str(cand_jsonl),
@@ -222,6 +224,17 @@ def promotion_decision(
     result["kl_budget"] = float(kl_budget)
     if abs(float(kl_budget) - DEFAULT_KL_BUDGET) > 1e-12:
         result["kl_budget_source"] = f"explicit anchor-KL budget ({kl_budget} nats)"
+    result["tv_vs_base"] = float(tv_vs_base) if tv_vs_base is not None else None
+    result["tv_cap"] = float(tv_cap) if tv_cap is not None else None
+    if tv_vs_base is not None and tv_cap is not None:
+        tv_pass = float(tv_vs_base) <= float(tv_cap)
+        result["tv_checked"] = True
+        result["tv_pass"] = tv_pass
+        if not tv_pass:
+            result["promote"] = False
+    else:
+        result["tv_checked"] = False
+        result["tv_pass"] = None
     return result
 
 
@@ -246,13 +259,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--z-threshold", type=float, default=2.0)
     parser.add_argument("--regime", choices=VALID_DRIFT_REGIMES, default=None)
     parser.add_argument("--kl-budget", type=float, default=None)
+    parser.add_argument("--tv", type=float, default=None, help="Measured TV drift vs base")
+    parser.add_argument("--tv-cap", type=float, default=None, help="Per-round TV drift cap")
     parser.add_argument("--min-n", type=int, default=DEFAULT_MIN_N)
     args = parser.parse_args(argv)
 
-    resolved_caps = resolve_regime_drift_caps(args.regime, kl_budget=args.kl_budget)
+    resolved_caps = resolve_regime_drift_caps(
+        args.regime, kl_budget=args.kl_budget, per_round_tv_cap=args.tv_cap
+    )
     kl_budget = float(resolved_caps["kl_budget"])
+    tv_cap = resolved_caps["per_round_tv_cap"]
 
     anchor_kl = args.anchor_kl
+    tv_vs_base: float | None = args.tv
     max_logit_shift: float | None = None
     anchor_kl_source = "missing"
     if anchor_kl is not None:
@@ -270,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         anchor_kl = float(measured["anchor_kl"])
         max_logit_shift = float(measured["max_logit_shift"])
+        if tv_vs_base is None and measured.get("tv_vs_base") is not None:
+            tv_vs_base = float(measured["tv_vs_base"])
         anchor_kl_source = "measured"
 
     result = promotion_decision(
@@ -281,6 +302,8 @@ def main(argv: list[str] | None = None) -> int:
         z_threshold=args.z_threshold,
         kl_budget=kl_budget,
         min_n=args.min_n,
+        tv_vs_base=tv_vs_base,
+        tv_cap=tv_cap,
     )
     if args.regime is not None:
         result["drift_regime"] = args.regime

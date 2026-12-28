@@ -21,8 +21,8 @@ def _raw_pubkey_hex(sk: Ed25519PrivateKey) -> str:
 def test_jsonl_task_from_hardground_durer_export(tmp_path: Path) -> None:
     export_dir = tmp_path / "hardground_durer_export"
     export_dir.mkdir()
-    train_rows = [{"question": f"Q{i}", "answer": f"A{i}"} for i in range(12)]
-    test_rows = [{"question": f"TQ{i}", "answer": f"TA{i}"} for i in range(6)]
+    train_rows = [{"prompt": f"Q{i}", "answer": f"A{i}"} for i in range(12)]
+    test_rows = [{"prompt": f"TQ{i}", "answer": f"TA{i}"} for i in range(6)]
     (export_dir / "train_pool.jsonl").write_text(
         "\n".join(json.dumps(r) for r in train_rows) + "\n", encoding="utf-8"
     )

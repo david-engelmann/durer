@@ -520,6 +520,7 @@ class CodePytestTask:
 
     name: str = "code_pytest"
     max_new_tokens: int = 256
+    grader_version: str = "v1"
     vacuity_probes: tuple[str, ...] = VACUOUS_PYTHON_PROBES
 
     def __init__(

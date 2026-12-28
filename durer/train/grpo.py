@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from durer.tasks import count_generated_tokens, get_task
+from durer.tasks import count_generated_tokens, decode_final_completion, get_task
 from durer.train.device import (
     configure_pad_token,
     load_causal_lm,
@@ -159,7 +159,7 @@ def _generate_rollout_groups(
                 tok.pad_token_id,
             )
             trimmed_comp = raw_comp[:n_tok]
-            comp_text = tok.decode(trimmed_comp, skip_special_tokens=True)
+            comp_text = decode_final_completion(tok, trimmed_comp)
             reward = task.reward(ex, comp_text, truncated=truncated)
             prompt_ids_out.append(p_list)
             comp_ids_out.append(trimmed_comp)
@@ -752,7 +752,7 @@ def run_grpo(
                             elif objective == "sdpo":
                                 ex_item = prompt_batch[g_idx]
                                 comp_texts = [
-                                    tok.decode(b_comps[base_offset + j], skip_special_tokens=True)
+                                    decode_final_completion(tok, b_comps[base_offset + j])
                                     for j in range(group_size)
                                 ]
                                 sibling_ok = next(

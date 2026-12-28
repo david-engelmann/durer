@@ -45,6 +45,7 @@ class SyntheticArithmeticTask:
 
     name: str = "arithmetic"
     max_new_tokens: int = 128
+    grader_version: str = "v1"
 
     def __init__(
         self,

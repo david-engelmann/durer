@@ -20,6 +20,7 @@ class Task(Protocol):
 
     name: str
     max_new_tokens: int
+    grader_version: str = "v1"
 
     def splits(self, *, seed: int = 0) -> dict[str, list[dict[str, Any]]]:
         """Return deterministic `train`, `dev`, `test`, and `anchor` example lists."""
@@ -108,6 +109,77 @@ def count_generated_tokens(
     return len(comp_ids), True
 
 
+_STOP_SPECIAL_TOKENS: tuple[str, ...] = (
+    "<|return|>",
+    "<|end|>",
+    "<|endoftext|>",
+    "<|im_end|>",
+    "<|eot_id|>",
+    "<|end_of_text|>",
+    "<|end_of_turn|>",
+    "<end_of_turn>",
+    "</s>",
+)
+_REASONING_DELIMITERS: frozenset[str] = frozenset(
+    {
+        "<think>",
+        "</think>",
+        "<thought>",
+        "</thought>",
+        "<|thought|>",
+        "<|/thought|>",
+        "<|thinking|>",
+        "<|/thinking|>",
+    }
+)
+
+
+def _strip_special_markers(text: str, tok: Any = None) -> str:
+    """Truncate at the first end-of-message special token and strip remaining specials."""
+    cut = len(text)
+    for stop_tok in _STOP_SPECIAL_TOKENS:
+        idx = text.find(stop_tok)
+        if idx != -1 and idx < cut:
+            cut = idx
+    out = text[:cut]
+    all_specials = getattr(tok, "all_special_tokens", ()) if tok is not None else ()
+    for sp in all_specials:
+        if sp and sp not in _REASONING_DELIMITERS and sp in out:
+            out = out.replace(sp, "")
+    return out.strip()
+
+
+def decode_final_completion(tok: Any, comp_ids: list[int]) -> str:
+    """Decode generated token IDs while preserving final-channel markers before stripping.
+
+    Handles OpenAI Harmony (`<|channel|>final<|message|>` vs truncated
+    `<|channel|>analysis<|message|>`) and Inkling (`<|content_text|>` vs unclosed
+    `<|thought|>` / `<|thinking|>`). Falls back to `skip_special_tokens=True` otherwise.
+    """
+    raw = str(tok.decode(comp_ids, skip_special_tokens=False))
+    harmony_final = "<|channel|>final<|message|>"
+    if harmony_final in raw:
+        tail = raw[raw.rfind(harmony_final) + len(harmony_final) :]
+        return _strip_special_markers(tail, tok)
+    if "<|channel|>analysis<|message|>" in raw:
+        return ""
+    inkling_marker = "<|content_text|>"
+    if inkling_marker in raw:
+        tail = raw[raw.rfind(inkling_marker) + len(inkling_marker) :]
+        return _strip_special_markers(tail, tok)
+    has_open_thought = "<|thought|>" in raw or "<|thinking|>" in raw
+    has_close_thought = "<|/thought|>" in raw or "<|/thinking|>" in raw
+    if has_open_thought and not has_close_thought:
+        return ""
+    if has_close_thought:
+        last_close = max(
+            (raw.rfind(tag) + len(tag) for tag in ("<|/thought|>", "<|/thinking|>") if tag in raw),
+            default=0,
+        )
+        return _strip_special_markers(raw[last_close:], tok)
+    return str(tok.decode(comp_ids, skip_special_tokens=True))
+
+
 def _load_jsonl(path: Path, prompt_key: str, answer_key: str, prefix: str) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     with path.open(encoding="utf-8") as fh:
@@ -130,6 +202,8 @@ def _load_jsonl(path: Path, prompt_key: str, answer_key: str, prefix: str) -> li
 
 class JsonlTask:
     """Reusable Task implementation backed by local JSONL files and a Python verifier."""
+
+    grader_version: str = "v1"
 
     def __init__(
         self,
@@ -174,7 +248,7 @@ class JsonlTask:
         system_instruction: str = (
             "Solve the task accurately and concisely. Follow the requested output format."
         ),
-        prompt_key: str = "question",
+        prompt_key: str = "prompt",
         answer_key: str = "answer",
         max_new_tokens: int = 256,
     ) -> JsonlTask:

@@ -24,7 +24,7 @@
     "e_value": 2.7945342630389293e+114,
     "discordant_gain": 500,
     "discordant_loss": 0,
-    "promote": true
+    "promote": false
   },
   "run_id": "ministral-3-8b-instruct-2512_tpl1_novel_dsl_standard-v1",
   "framework": "durer",

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -327,6 +328,7 @@ class TrialproofDSLTask(Task):
 
     name: str = "tpl1_novel_dsl"
     max_new_tokens: int = 192
+    grader_version: str = "tpl1-v2"
     jsonl_path: str | Path | None = None
     train_size: int = 1200
     dev_size: int = 400
@@ -437,20 +439,50 @@ class TrialproofDSLTask(Task):
         h_idx = completion.rfind(harmony_marker)
         if h_idx != -1:
             completion = completion[h_idx + len(harmony_marker) :]
+        elif "<|channel|>analysis<|message|>" in completion:
+            return ""
 
-        # 2. Strip reasoning close tags (preserving existing </think> handling)
-        for close_tag in ("</think>", "</thought>", "<|/thought|>"):
+        # 2. Strip closed reasoning tags and Inkling content marker
+        for close_tag in (
+            "<|content_text|>",
+            "</think>",
+            "</thought>",
+            "<|/thought|>",
+            "<|/thinking|>",
+        ):
             tag_idx = completion.rfind(close_tag)
             if tag_idx != -1:
                 completion = completion[tag_idx + len(close_tag) :]
 
-        # 3. Strip trailing special end markers
-        txt = completion.strip()
-        for end_tok in ("<|return|>", "<|end|>", "<|eot_id|>", "<|im_end|>"):
-            if end_tok in txt:
-                txt = txt.split(end_tok, 1)[0].strip()
+        # Critical (#24): reject completions with unclosed opening reasoning tags
+        for open_tag in ("<think>", "<thought>", "<|thought|>", "<|thinking|>"):
+            if open_tag in completion:
+                return ""
 
-        # 4. Unwrap fenced code block if present
+        # 3. Strip trailing special end markers at the earliest occurrence
+        txt = completion.strip()
+        cut = len(txt)
+        for end_tok in (
+            "<|return|>",
+            "<|end|>",
+            "<|endoftext|>",
+            "<|im_end|>",
+            "<|eot_id|>",
+            "<|end_of_text|>",
+            "</s>",
+        ):
+            pos = txt.find(end_tok)
+            if pos != -1 and pos < cut:
+                cut = pos
+        txt = txt[:cut].strip()
+
+        # 4. Handle decoded Harmony text without channel markers (`analysis...assistantfinal...`)
+        if "assistantfinal" in txt:
+            txt = txt[txt.rfind("assistantfinal") + len("assistantfinal") :].strip()
+        elif txt.startswith("analysis"):
+            return ""
+
+        # 5. Unwrap fenced code block if present, then matching inline backticks
         if "```" in txt:
             parts = txt.split("```")
             if len(parts) >= 3:
@@ -459,6 +491,9 @@ class TrialproofDSLTask(Task):
                 if lines and lines[0].strip().lower() in {"tpl", "tpl1", "tpl-1", "text"}:
                     lines = lines[1:]
                 txt = " ".join(line.strip() for line in lines if line.strip())
+        stripped_txt = txt.strip()
+        if len(stripped_txt) >= 2 and stripped_txt[0] == "`" and stripped_txt[-1] == "`":
+            txt = stripped_txt[1:-1].strip()
 
         joined = " ".join(txt.splitlines()).strip()
         if not joined:
@@ -469,58 +504,44 @@ class TrialproofDSLTask(Task):
         except ValueError:
             pass
 
-        # 5. Fallback: scan individual lines (stripping leading prose before WHEN / ELSE)
-        for raw_line in txt.splitlines():
-            line = raw_line.strip()
-            if not line:
+        # 6. Strict fallback: scan every uppercase `WHEN ` whose immediately preceding
+        #    non-space character is NOT `;` (so a broken rule 1 cannot be silently dropped).
+        search_pos = 0
+        while True:
+            pos = joined.find("WHEN ", search_pos)
+            if pos == -1:
+                break
+            search_pos = pos + 1
+            prev_idx = pos - 1
+            while prev_idx >= 0 and joined[prev_idx].isspace():
+                prev_idx -= 1
+            if prev_idx >= 0 and joined[prev_idx] == ";":
                 continue
-            cand = self._slice_from_keyword(line)
-            if cand is not None:
-                try:
-                    parse_tpl1_program(cand)
-                    return cand
-                except ValueError:
-                    pass
-
-        # 6. Fallback: trim joined string from first WHEN/ELSE through ELSE => <action>
-        cand = self._slice_from_keyword(joined)
-        if cand is not None:
-            trimmed = self._trim_after_else_action(cand)
-            if trimmed is not None:
-                try:
-                    parse_tpl1_program(trimmed)
-                    return trimmed
-                except ValueError:
-                    pass
+            cand = self._trim_after_else_action(joined[pos:])
+            if cand is None:
+                continue
+            try:
+                parse_tpl1_program(cand)
+                return cand
+            except ValueError:
+                continue
 
         return joined
 
     @staticmethod
     def _slice_from_keyword(text: str) -> str | None:
-        upper = text.upper()
-        starts: list[int] = []
-        for kw in ("WHEN ", "ELSE "):
-            pos = upper.find(kw)
-            if pos != -1:
-                starts.append(pos)
-        if not starts:
+        pos = text.find("WHEN ")
+        if pos == -1:
             return None
-        return text[min(starts) :].strip()
+        return text[pos:].strip()
 
     @staticmethod
     def _trim_after_else_action(text: str) -> str | None:
-        upper = text.upper()
-        else_idx = upper.rfind("ELSE ")
-        if else_idx == -1:
-            else_idx = upper.rfind("ELSE=>")
-        if else_idx == -1:
+        match = re.search(r"\bELSE\s*=>", text, flags=re.IGNORECASE)
+        if match is None:
             return None
-        tail = text[else_idx:]
-        arrow_idx = tail.find("=>")
-        if arrow_idx == -1:
-            return None
-        prefix = text[: else_idx + arrow_idx + 2]
-        after_tokens = tail[arrow_idx + 2 :].strip().split()
+        prefix = text[: match.end()]
+        after_tokens = text[match.end() :].strip().split()
         if not after_tokens:
             return None
         action = after_tokens[0].upper()
@@ -532,7 +553,7 @@ class TrialproofDSLTask(Task):
             return None
         if len(after_tokens) < n_args:
             return None
-        kept = " ".join(after_tokens[:n_args]).rstrip(";,.")
+        kept = " ".join(after_tokens[:n_args]).rstrip(";,.`")
         return f"{prefix} {kept}".strip()
 
     def is_correct(self, example: dict[str, Any], completion: str) -> bool:

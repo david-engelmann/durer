@@ -10,7 +10,13 @@ from durer.tasks.azr_synth import (
     synthesize_azr_code_examples,
     synthesize_azr_sql_examples,
 )
-from durer.tasks.base import JsonlTask, Task, apply_chat_prompt, count_generated_tokens
+from durer.tasks.base import (
+    JsonlTask,
+    Task,
+    apply_chat_prompt,
+    count_generated_tokens,
+    decode_final_completion,
+)
 from durer.tasks.code_mbpp import CodeMBPPTask
 from durer.tasks.code_pytest import CodePytestTask
 from durer.tasks.gsm8k import GSM8KTask
@@ -95,6 +101,7 @@ __all__ = [
     "azr_proposer_reward",
     "build_frontier_curriculum",
     "count_generated_tokens",
+    "decode_final_completion",
     "evaluate_frontier_stats",
     "get_task",
     "list_tasks",

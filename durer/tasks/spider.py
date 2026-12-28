@@ -138,6 +138,7 @@ class SpiderText2SQLTask:
 
     name: str = "text2sql_spider"
     max_new_tokens: int = 256
+    grader_version: str = "v1"
     sealed: bool = False
 
     def __init__(

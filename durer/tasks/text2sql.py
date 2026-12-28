@@ -319,6 +319,7 @@ class Text2SQLTask:
 
     name: str = "text2sql"
     max_new_tokens: int = 256
+    grader_version: str = "v1"
     vacuity_probes: tuple[str, ...] = VACUOUS_SQL_PROBES
 
     def __init__(

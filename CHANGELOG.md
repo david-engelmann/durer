@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Hardground export prompt key default (`#21`)**: Changed `JsonlTask.from_hardground_export` default `prompt_key` from `"question"` to `"prompt"` to match real `hardground export --format durer` JSONL rows (while leaving `JsonlTask.__init__` default `"question"` unchanged).
+- **Pre-strip final-channel decoding & strict `TPL-1` extraction (`#22`, `#24`)**: Added `decode_final_completion` in `durer/tasks/base.py` (used by `eval_gsm8k.py` and `grpo.py`) to preserve Harmony/Inkling channel markers before stripping special tokens, tightened `TrialproofDSLTask._extract_program` (rejecting unclosed reasoning tags, decoded `analysis...` without `assistantfinal`, and broken rule 1 before `;\nWHEN `; handling inline backticks and prose with lowercase `when `), added `grader_version` (`"tpl1-v2"` on `TrialproofDSLTask`) with automatic `--resume` regrading in `eval_gsm8k.py`, optional `truncated_frac` export in `durer/trialproof.py`, and commit-SHA support for `DURER_GIT_REF` in the Colab notebooks.
+- **Measured TV cap enforcement & archived sweep reconciliation (`#23`)**: Added optional `tv_vs_base` / `tv_cap` checking to `promotion_decision` (and `--tv` / `--tv-cap` CLI flags), wired it into `sweep_runner.py`, `campaign_trialproof_16.sh` (with `--stop-on-kl-cap` and `best_in_budget` selection), and `campaign_trialproof_open_v1.sh`, and corrected 6 archived `trialproof.json` files exceeding `TV > 0.068` to `promote: false` alongside `TRAINING_RESULTS.md` and `README.md`.
+
 ## [1.0.0] - 2026-12-22
 
 First stable **`v1.0.0`** release of **Durer (`durer`)** — combining compounding gated RL verified on NVIDIA L4 GPUs, four-kernel `Lean 4.36.0` measured-TV proofs replayed in CI, signed Ring-0 adapter receipts, sister-repo interop (`hardground`, `schlieren`, `drypoint`), and a live zero-CDN interactive GitHub Pages showcase.

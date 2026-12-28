@@ -178,7 +178,7 @@ run_open_v1_trial() {
 
   python - "$model_id" "$DOMAIN" "$eval_adapter" \
     "$mroot/base_test/eval.jsonl" "$mroot/cand_test/eval.jsonl" \
-    "$mroot/drift.json" "$mroot/promotion.json" "$anchor_micro" "$KL_CAP" <<'PY'
+    "$mroot/drift.json" "$mroot/promotion.json" "$anchor_micro" "$KL_CAP" "$TV_CAP" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -189,6 +189,7 @@ model_id, domain = sys.argv[1], sys.argv[2]
 ad, base_j, cand_j, drift_p, promo_p = map(Path, sys.argv[3:8])
 anchor_micro = int(sys.argv[8])
 kl_cap = float(sys.argv[9])
+tv_cap = float(sys.argv[10])
 
 if drift_p.is_file() and drift_p.stat().st_size > 0:
     drift = json.loads(drift_p.read_text(encoding="utf-8"))
@@ -214,6 +215,8 @@ promo = promotion_decision(
     z_threshold=2.0,
     kl_budget=kl_cap,
     min_n=30,
+    tv_vs_base=float(drift["tv_vs_base"]) if drift.get("tv_vs_base") is not None else None,
+    tv_cap=tv_cap,
 )
 promo["drift_regime"] = "rlvr"
 promo["kl_budget_source"] = f"open-v1 kl_cap ({kl_cap} nats)"
