@@ -30,20 +30,7 @@
       content="RL training is untrusted code. Only proofs ship weights. 4-kernel Lean 4.36.0 replay, measured-TV gates, and transactional vLLM rollback."
     />
     <meta name="twitter:image" content="https://durer.online/og-image.png" />
-    <script>
-      (function () {
-        try {
-          var t = localStorage.getItem("durer-theme");
-          if (t === "light" || t === "dark") {
-            document.documentElement.setAttribute("data-theme", t);
-          } else {
-            document.documentElement.setAttribute("data-theme", "dark");
-          }
-        } catch (e) {
-          document.documentElement.setAttribute("data-theme", "dark");
-        }
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

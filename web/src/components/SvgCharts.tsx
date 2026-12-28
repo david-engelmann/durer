@@ -119,7 +119,7 @@ export const TrajectoryChart: React.FC<{ mode: "all" | "0.6b" | "1.7b" }> = ({ m
               />
               <text
                 x={pad.l + pw + 8}
-                y={y + (ref.name.includes("1.7B") ? -2 : 4)}
+                y={y + (ref.name.includes("1.7B") ? 9 : -5)}
                 fill="var(--ink-secondary)"
                 fontSize="10.4"
                 fontFamily="var(--font-mono)"
