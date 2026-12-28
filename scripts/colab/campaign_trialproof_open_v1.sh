@@ -280,6 +280,10 @@ for ENTRY in "${OPEN_V1_QUEUE[@]}"; do
     note "SKIP $SLUG (requires >= 72000 MiB VRAM, detected ${VRAM_MIB} MiB)"
     continue
   fi
+  if awk -v p="$PARAMS_B" 'BEGIN { exit !(p + 0 >= 12.0) }' && [ "$VRAM_MIB" -lt 36000 ]; then
+    note "SKIP $SLUG (12B+ requires >= 36000 MiB VRAM, detected ${VRAM_MIB} MiB)"
+    continue
+  fi
   step "$SLUG" run_open_v1_trial "$MODEL" "$SLUG" "$REGION" "$LAB" "$TIER_CLASS" "$VARIANT" "$PARAMS_B" "$LICENSE_ID" "$LR" "$MAX_NEW"
 done
 

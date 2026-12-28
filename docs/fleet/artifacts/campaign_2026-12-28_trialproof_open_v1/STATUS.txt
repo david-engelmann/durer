@@ -1,0 +1,154 @@
+2026-12-28 14:53 === open-v1 session start: NVIDIA L4 (23034 MiB) domain=tpl1_novel_dsl objective=sdpo steps=30 kl_cap=0.430336 tv_cap=0.068 ===
+2026-12-28 14:53 START preflight
+GPU 0: NVIDIA L4 (UUID: GPU-e6c85668-4801-ceea-3bd6-af8e683f5645)
+PREFLIGHT_DEPS torch=2.14.1+cu130 transformers=5.27.0 peft=0.22.0 domain=tpl1_novel_dsl manifest=9bb0b45b515c... test_n=500 kl_budget=0.430336
+2026-12-28 14:53 PREFLIGHT_OK. The 8-run open-v1 follow-up campaign is starting; it is safe to leave it alone.
+2026-12-28 14:53 START qwen3-8b-klguard (try 1)
+2026-12-28 15:18 DONE qwen3-8b-klguard (24 min)
+2026-12-28 15:18 START gemma-4-12b-it-klguard (try 1)
+[Previous line repeated 3 more times]
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 966, in _apply
+  param_applied = fn(param)
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1374, in convert
+  return t.to(
+         ~~~~^
+    device,
+    ^^^^^^^
+    dtype if t.is_floating_point() or t.is_complex() else None,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    non_blocking,
+    ^^^^^^^^^^^^^
+  )
+  ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 has a total capacity of 22.03 GiB of which 53.12 MiB is free. Including non-PyTorch memory, this process has 21.97 GiB memory in use. Of the allocated memory 21.58 GiB is allocated by PyTorch, and 217.83 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+2026-12-28 15:20 START gemma-4-12b-it-klguard (try 2)
+[Previous line repeated 3 more times]
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 966, in _apply
+  param_applied = fn(param)
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1374, in convert
+  return t.to(
+         ~~~~^
+    device,
+    ^^^^^^^
+    dtype if t.is_floating_point() or t.is_complex() else None,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    non_blocking,
+    ^^^^^^^^^^^^^
+  )
+  ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 has a total capacity of 22.03 GiB of which 53.12 MiB is free. Including non-PyTorch memory, this process has 21.97 GiB memory in use. Of the allocated memory 21.58 GiB is allocated by PyTorch, and 217.83 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+2026-12-28 15:21 FAIL gemma-4-12b-it-klguard (see campaign-open-v1/gemma-4-12b-it-klguard.log)
+2026-12-28 15:21 START gemma-4-12b-klguard (try 1)
+[Previous line repeated 3 more times]
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 966, in _apply
+  param_applied = fn(param)
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1374, in convert
+  return t.to(
+         ~~~~^
+    device,
+    ^^^^^^^
+    dtype if t.is_floating_point() or t.is_complex() else None,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    non_blocking,
+    ^^^^^^^^^^^^^
+  )
+  ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 has a total capacity of 22.03 GiB of which 53.12 MiB is free. Including non-PyTorch memory, this process has 21.97 GiB memory in use. Of the allocated memory 21.58 GiB is allocated by PyTorch, and 217.83 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+2026-12-28 15:23 START gemma-4-12b-klguard (try 2)
+[Previous line repeated 3 more times]
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 966, in _apply
+  param_applied = fn(param)
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1374, in convert
+  return t.to(
+         ~~~~^
+    device,
+    ^^^^^^^
+    dtype if t.is_floating_point() or t.is_complex() else None,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    non_blocking,
+    ^^^^^^^^^^^^^
+  )
+  ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 has a total capacity of 22.03 GiB of which 53.12 MiB is free. Including non-PyTorch memory, this process has 21.97 GiB memory in use. Of the allocated memory 21.58 GiB is allocated by PyTorch, and 217.83 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+2026-12-28 15:24 FAIL gemma-4-12b-klguard (see campaign-open-v1/gemma-4-12b-klguard.log)
+2026-12-28 15:24 START gemma-4-e4b-it-klguard (try 1)
+2026-12-28 16:11 === open-v1 session start: NVIDIA L4 (23034 MiB) domain=tpl1_novel_dsl objective=sdpo steps=30 kl_cap=0.430336 tv_cap=0.068 ===
+2026-12-28 16:11 START preflight
+GPU 0: NVIDIA L4 (UUID: GPU-6b4825df-8fc7-c731-6b3d-933827b26a38)
+PREFLIGHT_DEPS torch=2.14.1+cu130 transformers=5.27.0 peft=0.22.0 domain=tpl1_novel_dsl manifest=9bb0b45b515c... test_n=500 kl_budget=0.430336
+2026-12-28 16:11 PREFLIGHT_OK. The 8-run open-v1 follow-up campaign is starting; it is safe to leave it alone.
+2026-12-28 16:11 SKIP qwen3-8b-klguard (already done)
+2026-12-28 16:11 START gemma-4-12b-it-klguard (try 1)
+[Previous line repeated 3 more times]
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 966, in _apply
+  param_applied = fn(param)
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1374, in convert
+  return t.to(
+         ~~~~^
+    device,
+    ^^^^^^^
+    dtype if t.is_floating_point() or t.is_complex() else None,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    non_blocking,
+    ^^^^^^^^^^^^^
+  )
+  ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 has a total capacity of 22.03 GiB of which 53.12 MiB is free. Including non-PyTorch memory, this process has 21.97 GiB memory in use. Of the allocated memory 21.58 GiB is allocated by PyTorch, and 217.83 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+2026-12-28 16:13 START gemma-4-12b-it-klguard (try 2)
+[Previous line repeated 3 more times]
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 966, in _apply
+  param_applied = fn(param)
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1374, in convert
+  return t.to(
+         ~~~~^
+    device,
+    ^^^^^^^
+    dtype if t.is_floating_point() or t.is_complex() else None,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    non_blocking,
+    ^^^^^^^^^^^^^
+  )
+  ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 has a total capacity of 22.03 GiB of which 53.12 MiB is free. Including non-PyTorch memory, this process has 21.97 GiB memory in use. Of the allocated memory 21.58 GiB is allocated by PyTorch, and 217.83 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+2026-12-28 16:13 FAIL gemma-4-12b-it-klguard (see campaign-open-v1/gemma-4-12b-it-klguard.log)
+2026-12-28 16:13 START gemma-4-12b-klguard (try 1)
+[Previous line repeated 3 more times]
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 966, in _apply
+  param_applied = fn(param)
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1374, in convert
+  return t.to(
+         ~~~~^
+    device,
+    ^^^^^^^
+    dtype if t.is_floating_point() or t.is_complex() else None,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    non_blocking,
+    ^^^^^^^^^^^^^
+  )
+  ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 has a total capacity of 22.03 GiB of which 53.12 MiB is free. Including non-PyTorch memory, this process has 21.97 GiB memory in use. Of the allocated memory 21.58 GiB is allocated by PyTorch, and 217.83 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+2026-12-28 16:15 START gemma-4-12b-klguard (try 2)
+[Previous line repeated 3 more times]
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 966, in _apply
+  param_applied = fn(param)
+File "/usr/local/lib/python3.13/dist-packages/torch/nn/modules/module.py", line 1374, in convert
+  return t.to(
+         ~~~~^
+    device,
+    ^^^^^^^
+    dtype if t.is_floating_point() or t.is_complex() else None,
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    non_blocking,
+    ^^^^^^^^^^^^^
+  )
+  ^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 has a total capacity of 22.03 GiB of which 53.12 MiB is free. Including non-PyTorch memory, this process has 21.97 GiB memory in use. Of the allocated memory 21.58 GiB is allocated by PyTorch, and 217.83 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation. See documentation for Memory Management (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)
+2026-12-28 16:16 FAIL gemma-4-12b-klguard (see campaign-open-v1/gemma-4-12b-klguard.log)
+2026-12-28 16:16 START gemma-4-e4b-it-klguard (try 1)
+2026-12-28 16:39 DONE gemma-4-e4b-it-klguard (22 min)
+2026-12-28 16:39 START olmo-3-1025-7b-lr2e5 (try 1)
+2026-12-28 17:36 DONE olmo-3-1025-7b-lr2e5 (57 min)
+2026-12-28 17:36 START ministral-3-3b-lr2e5 (try 1)
+2026-12-28 18:11 DONE ministral-3-3b-lr2e5 (34 min)
+2026-12-28 18:11 SKIP gpt-oss-20b-harmony-lr4e4 (requires >= 72000 MiB VRAM, detected 23034 MiB)
+2026-12-28 18:11 SKIP inkling-2-mini-base-lr4e4 (requires >= 72000 MiB VRAM, detected 23034 MiB)

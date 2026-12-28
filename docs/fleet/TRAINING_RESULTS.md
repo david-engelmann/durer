@@ -704,3 +704,21 @@ Unattended continuation of [`scripts/colab/campaign_trialproof_16.sh`](../../scr
 - **3× Gemma 4 base scaling jump (`4B → 12B`):** `E4B` (`3.20% → 7.60%`, `ERR 4.5%`, `TV 0.0863 > 0.068`) → **`12B`** (`4.80% → 100.00%`, **`ERR 100.0%`**, `KL 0.4640 > 0.4303` & `TV 0.1087 > 0.068`).
 - **Pre-quantized 20B–26B Tier 3 plateau under identical `standard-v1` recipe (`3/3 done`, pre-Harmony/pre-Inkling `tpl1-v1` grader; pending re-run):** `Inkling-2-Mini` Base/Instruct (`modelopt`) and `gpt-oss-20b` (`mxfp4`) ran cleanly under the `tpl1-v1` grader (prior to pre-strip final-channel decoding in `#22`/`#24`), staying at `0.00%` with `KL = 0.0103–0.0236` (`18×–42×` below budget), motivating `open-v1` re-runs with `tpl1-v2` decoding plus quantization/LR/target-module ablations.
 - **Session complete:** `2026-12-28 06:39 TRIALPROOF_16_FINISHED: done=23 fail=0 tier=all. Results: durer-runs/durer-results.zip` (all 23/23 models across CN/US/EU complete, `0` failures, `0` active sessions).
+
+---
+
+## 20. Campaign of 2026-12-28: `campaign-open-v1` Targeted Ablations (`NVIDIA L4`, **4/8 Done**, 4 Require `>= 36–80 GB` VRAM)
+
+First L4 pass of [`scripts/colab/campaign_trialproof_open_v1.sh`](../../scripts/colab/campaign_trialproof_open_v1.sh) (`domain=tpl1_novel_dsl`, `objective=sdpo`, `steps=30`, `kl_cap=0.430336`, `tv_cap=0.068`, `test n=500`, `manifest 9bb0b45b…`; verbatim archived artifacts under [`artifacts/campaign_2026-12-28_trialproof_open_v1/`](artifacts/campaign_2026-12-28_trialproof_open_v1/)). Three of the four completed runs earned **`promote: true`** across **CN, US, and EU**, doubling the number of certified `tpl1_novel_dsl` champions!
+
+| Run (`Region`, `Params`, `Variant`, `Arm`) | Wall | Base → Cand | Δ (pts) | ERR | TV / KL | Malleability / TV | Paired `z` (`W / L`, `e`-value) | `promote` |
+| :--- | ---: | :---: | ---: | ---: | :---: | ---: | :---: | :---: |
+| **`Qwen/Qwen3-8B`** (`CN`, `8.0B`, base, Arm 1 `klguard`†) | `24m` | `22.60% →` **`99.80%`** | **`+77.20`** | **`99.7%`** | **`0.0322`** / **`0.2904`** | **`2,398.2`** | `41.10` (`386 / 0`, `1.50e+88`) | **`true`** |
+| **`google/gemma-4-E4B-it`** (`US`, `4.0B`, instruct, Arm 1 `klguard`) | `22m` | `52.40% →` **`100.00%`** | **`+47.60`** | **`100.0%`** | **`0.0405`** / **`0.3602`** | **`1,175.3`** | `21.29` (`238 / 0`, `1.17e+54`) | **`true`** |
+| **`mistralai/Ministral-3-3B-Instruct-2512`** (`EU`, `3.0B`, instruct, Arm 2 `lr=2e-5`) | `34m` | `23.80% →` **`52.40%`** | **`+28.60`** | **`37.5%`** | **`0.0552`** / **`0.0772`** | **`517.9`** | `14.14` (`143 / 0`, `1.50e+32`) | **`true`** |
+| `allenai/Olmo-3-1025-7B` (`US`, `7.0B`, base, Arm 2 `lr=2e-5`) | `57m` | `12.80% → 0.20%` | `−12.60` | `−14.4%` | `0.0156` / `0.0061` | `−807.9` | `−8.48` (`0 / 63`, `0.0068`) | `false` |
+
+- **† Provenance note on `qwen3-8b-klguard`:** Finished in the earlier `14:53 UTC` L4 session (pre-`3693d6b`, so `summary.json` omits `grader_version` and `promotion.json` omits `tv_cap` / `tv_vs_base` fields). Both measured caps pass cleanly (`TV = 0.03219 <= 0.068`, `KL = 0.290384 <= 0.430336`, `selected_adapter = best_in_budget`, `11.837×` Pinsker looseness, `truncated_frac = 0.0`). The other three runs executed on `3693d6b` (`tpl1-v2` + explicit `tv_cap`).
+- **Arm 1 (`--stop-on-kl-cap` + `best_in_budget`) worked on the first try:** `Qwen3-8B` dropped KL from `0.6229 → 0.2904` while keeping `99.80%` accuracy — setting a **new all-time leaderboard record of `2,398.2 pts/TV`**! `gemma-4-E4B-it` dropped KL from `0.4861 → 0.3602` while preserving **`100.00%`** (`ERR = 100.0%`).
+- **Arm 2 (`lr=2e-5`) split cleanly:** **`Ministral-3-3B-Instruct-2512`** flipped from `−19.80 pp` (`23.8% → 4.0%`, `0/99` at `8e-5`) to **`+28.60 pp`** (`23.8% → 52.4%`, `143/0`, **`promote: true`**). By contrast, **`Olmo-3-1025-7B`** still collapsed even at `4×` lower LR (`12.8% → 0.2%`, `0/63`, `KL = 0.0061`), proving its failure is not a simple `8e-5` LR overshoot.
+- **Remaining 4/8 queued for 80GB+ GPU:** `gemma-4-12b-it-klguard` and `gemma-4-12b-klguard` OOMed at `21.97 / 22.03 GiB` on L4 (12B VRAM guard `< 36000 MiB` now added to `campaign_trialproof_open_v1.sh`), while `gpt-oss-20b-harmony-lr4e4` and `inkling-2-mini-base-lr4e4` auto-skipped at the `< 72000 MiB` guard. Re-running `durer_campaign_open_v1.ipynb` on A100/H100/G4 skips the 4 `.done` markers and executes only those 4.

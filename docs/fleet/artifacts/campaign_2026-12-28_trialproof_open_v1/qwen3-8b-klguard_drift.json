@@ -1,0 +1,18 @@
+{
+  "kl_vs_base": 0.29038438050539606,
+  "tv_vs_base": 0.03219031408891252,
+  "max_logit_shift_vs_base": 20.25,
+  "n_anchor_tokens": 14801.0,
+  "anchor_kl": 0.29038438050539606,
+  "anchor_kl_ucb95": 0.3026331439167579,
+  "n_anchors": 256.0,
+  "max_logit_shift": 20.25,
+  "kl_upper_from_logit_shift": 205.03125,
+  "task": "tpl1_novel_dsl",
+  "model": "Qwen/Qwen3-8B",
+  "adapter_type": "lora",
+  "adapter_path": "/content/drive/MyDrive/durer-runs/trialproof-open-v1/qwen3-8b-klguard/train/best_in_budget",
+  "parent_adapter_path": null,
+  "device": "cuda",
+  "dtype": "torch.bfloat16"
+}
