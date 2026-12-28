@@ -23,14 +23,17 @@ def _sample_task_and_example() -> tuple[TrialproofDSLTask, dict]:
                 "region": "eu",
                 "flagged": False,
             },
-            "expected": eval_tpl1_program(ref, {
-                "score": 85,
-                "age": 30,
-                "amount": 100,
-                "tier": "gold",
-                "region": "eu",
-                "flagged": False,
-            }),
+            "expected": eval_tpl1_program(
+                ref,
+                {
+                    "score": 85,
+                    "age": 30,
+                    "amount": 100,
+                    "tier": "gold",
+                    "region": "eu",
+                    "flagged": False,
+                },
+            ),
         },
         {
             "input": {
@@ -41,14 +44,17 @@ def _sample_task_and_example() -> tuple[TrialproofDSLTask, dict]:
                 "region": "us",
                 "flagged": False,
             },
-            "expected": eval_tpl1_program(ref, {
-                "score": 40,
-                "age": 22,
-                "amount": 5,
-                "tier": "silver",
-                "region": "us",
-                "flagged": False,
-            }),
+            "expected": eval_tpl1_program(
+                ref,
+                {
+                    "score": 40,
+                    "age": 22,
+                    "amount": 5,
+                    "tier": "silver",
+                    "region": "us",
+                    "flagged": False,
+                },
+            ),
         },
     ]
     return task, {"reference_program": ref, "test_cases": test_cases}

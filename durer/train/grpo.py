@@ -1246,9 +1246,7 @@ def run_grpo(
                     )
                     best_in_budget_step = step
                     best_in_budget_kl = round(anchor_kl_val, 8)
-                    best_in_budget_tv = (
-                        round(round_tv_val, 8) if round_tv_val is not None else None
-                    )
+                    best_in_budget_tv = round(round_tv_val, 8) if round_tv_val is not None else None
                     best_in_budget_dir = str(bib_dir)
 
                 if hit_tv_cap:
