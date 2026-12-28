@@ -152,11 +152,11 @@ Every component works standalone and interoperates through frozen `v1.0` cryptog
 
 | Repository | Version | Role | Frozen Wire Contract |
 | :--- | :--- | :--- | :--- |
-| [`hardground`](https://github.com/david-engelmann/hardground) | `v1.0.0` | Hardened evals: 8-world SQL vacuity filtering, bundled `rusqlite`, slice locking, e-values, DSSE receipts | `eval_cone_blake3`, `test_slices.json` |
-| **`durer`** | `v1.0.0` | Four-ring gated compounding RL, Rust `durer-commitd` / `durer-sandbox`, Lean `4.36.0` measured-TV proofs | `SafeMeasuredTVCommit`, `.receipt.sig` |
-| [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker HTML5 cards, `K-FAC` / `EAP-IG` | `DURER-MECH-EVAL-V1\0` |
-| [`drypoint`](https://github.com/david-engelmann/drypoint) | `v0.3.0` | Standalone paranoid Lean multi-kernel attestor supporting `MultiRoundEnvelope` &amp; measured-TV proofs | `durer-lean-paranoid-v1` |
-| [`trialproof`](https://github.com/david-engelmann/trialproof) | `v1.0` | Open-weight model malleability &amp; refinability benchmark ([live leaderboard](https://david-engelmann.github.io/trialproof/)), CN/US/EU 23-model 3-tier matrix, bit-exact `TPL-1` zero-contamination DSL | `trialproof-run-v1` |
+| [`hardground`](https://github.com/david-engelmann/hardground) | `v1.1.0` | Hardened evals: 8-world SQL vacuity filtering, bundled `rusqlite`, slice locking, e-values, DSSE receipts | `eval_cone_blake3`, `test_slices.json` |
+| **`durer`** | `v1.0.0` | Four-ring gated compounding RL, Rust `durer-commitd` / `durer-sandbox`, Lean `4.36.0` measured-TV proofs ([live hub](https://david-engelmann.github.io/durer/)) | `SafeMeasuredTVCommit`, `.receipt.sig` |
+| [`schlieren`](https://github.com/david-engelmann/schlieren) | `v0.5.1` | Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker HTML5 cards, `K-FAC` / `EAP-IG` ([live hub](https://david-engelmann.github.io/schlieren/)) | `DURER-MECH-EVAL-V1\0` |
+| [`drypoint`](https://github.com/david-engelmann/drypoint) | `v0.3.1` | Standalone paranoid Lean 5-kernel attestor supporting `MultiRoundEnvelope` &amp; measured-TV proofs ([Drypoint Studio](https://david-engelmann.github.io/drypoint/)) | `durer-lean-paranoid-v1` |
+| [`trialproof`](https://github.com/david-engelmann/trialproof) | `v0.1.0` (`suite-v1`) | Open-weight model malleability &amp; refinability benchmark ([live leaderboard](https://david-engelmann.github.io/trialproof/)), CN/US/EU 23-model 3-tier matrix, bit-exact `TPL-1` zero-contamination DSL | `trialproof-run-v1` |
 
 ---
 

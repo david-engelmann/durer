@@ -132,13 +132,15 @@ a:hover { text-decoration: underline; }
 .eco-section { margin-top: 18px; }
 .eco-grid {
   display: grid;
-  grid-template-columns: 1fr 28px 1.15fr 28px 1fr 28px 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
   align-items: stretch;
 }
-@media (max-width: 1040px) {
+@media (max-width: 1120px) {
+  .eco-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
   .eco-grid { grid-template-columns: 1fr; }
-  .eco-arrow { display: none; }
 }
 .eco-card {
   background: var(--surface);
@@ -288,51 +290,58 @@ a:hover { text-decoration: underline; }
       <div class="eco-card">
         <div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <span class="eco-name">hardground</span>
-            <span class="eco-ver">v1.0.0</span>
+            <a class="eco-name" href="https://github.com/david-engelmann/hardground">hardground</a>
+            <span class="eco-ver">v1.1.0</span>
           </div>
           <div class="eco-role">Hardened evals: 8-world SQL vacuity filtering, bundled rusqlite, slice locking, e-values, DSSE receipts.</div>
         </div>
         <div class="eco-wire">eval_cone_blake3 &middot; test_slices.json</div>
       </div>
-      <div class="eco-arrow">&rarr;</div>
       <div class="eco-card core">
         <div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <span class="eco-name">durer</span>
+            <a class="eco-name" href="https://github.com/david-engelmann/durer">durer</a>
             <span class="eco-ver">v1.0.0</span>
           </div>
           <div class="eco-role">Four-ring gated compounding RL, Rust <code>durer-commitd</code> / <code>durer-sandbox</code>, Lean 4.36.0 measured-TV proofs.</div>
         </div>
         <div class="eco-wire">SafeMeasuredTVCommit &middot; .receipt.sig</div>
       </div>
-      <div class="eco-arrow">&rarr;</div>
       <div class="eco-card">
         <div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <span class="eco-name">schlieren</span>
+            <a class="eco-name" href="https://david-engelmann.github.io/schlieren/">schlieren</a>
             <span class="eco-ver">v0.5.1</span>
           </div>
           <div class="eco-role">Zero-copy weight diffs, factorized LoRA chain interference, TV vs. Pinsker KL HTML5 cards, K-FAC / EAP-IG.</div>
         </div>
         <div class="eco-wire">DURER-MECH-EVAL-V1\0</div>
       </div>
-      <div class="eco-arrow">+</div>
       <div class="eco-card">
         <div>
           <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <span class="eco-name">drypoint</span>
-            <span class="eco-ver">v0.3.0</span>
+            <a class="eco-name" href="https://david-engelmann.github.io/drypoint/">drypoint</a>
+            <span class="eco-ver">v0.3.1</span>
           </div>
-          <div class="eco-role">Standalone paranoid Lean multi-kernel attestor supporting <code>MultiRoundEnvelope</code> and measured-TV checks.</div>
+          <div class="eco-role">Standalone paranoid Lean 5-kernel attestor supporting <code>MultiRoundEnvelope</code> and measured-TV checks.</div>
         </div>
         <div class="eco-wire">durer-lean-paranoid-v1</div>
+      </div>
+      <div class="eco-card">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <a class="eco-name" href="https://david-engelmann.github.io/trialproof/">trialproof</a>
+            <span class="eco-ver">suite-v1</span>
+          </div>
+          <div class="eco-role">Open-weight malleability benchmark: 23-model CN/US/EU matrix, 36 live runs, bit-exact TPL-1 DSL.</div>
+        </div>
+        <div class="eco-wire">trialproof-run-v1</div>
       </div>
     </div>
   </section>
 
   <footer class="nav-foot">
-    <span><a href="index.html">Showcase Hub</a> &middot; <a href="compounding_demo.html">Compounding Dashboard</a> &middot; <a href="certificate_demo.html">Certificate Inspector</a></span>
+    <span><a href="index.html">Showcase Hub</a> &middot; <a href="compounding_demo.html">Compounding Dashboard</a> &middot; <a href="certificate_demo.html">Certificate Inspector</a> &middot; <a href="https://david-engelmann.github.io/trialproof/">Trialproof Leaderboard</a></span>
     <span>Zero external CDNs &middot; Honest runtime status inside every ring card</span>
   </footer>
 </div>
