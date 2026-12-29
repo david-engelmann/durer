@@ -84,6 +84,8 @@ class Ring1AdapterAuditor:
         lean_verify: bool = False,
         lean_env: Any = None,
         max_spectral_norm: float = 0.05,
+        trusted_external_lean_pubkeys: list[str] | tuple[str, ...] | None = None,
+        trusted_external_mech_pubkeys: list[str] | tuple[str, ...] | None = None,
     ) -> None:
         self.lean_signing_key = lean_signing_key
         self.mech_signing_key = mech_signing_key
@@ -92,6 +94,8 @@ class Ring1AdapterAuditor:
         self.lean_verify = bool(lean_verify)
         self.lean_env = lean_env
         self.max_spectral_norm = float(max_spectral_norm)
+        self.trusted_external_lean_pubkeys = list(trusted_external_lean_pubkeys or [])
+        self.trusted_external_mech_pubkeys = list(trusted_external_mech_pubkeys or [])
 
     def sign_adapter_commit(self, ctx: dict[str, Any]) -> list[dict[str, str]]:
         """Validate certificate, optional Lean compile, and adapter weights before signing."""
@@ -128,7 +132,13 @@ class Ring1AdapterAuditor:
 
         ext_lean_path = ctx.get("external_lean_attestation_path")
         if ext_lean_path:
-            verified_lean = verify_external_lean_attestation(ext_lean_path)
+            lean_keys = list(
+                ctx.get("trusted_external_lean_pubkeys") or self.trusted_external_lean_pubkeys
+            )
+            verified_lean = verify_external_lean_attestation(
+                ext_lean_path,
+                trusted_pubkeys=lean_keys,
+            )
             if str(verified_lean.get("artifact_digest_hex")) != str(ctx["artifact_digest_hex"]):
                 raise ValueError("External LeanParanoid attestation artifact_digest_hex mismatch")
 
@@ -140,7 +150,13 @@ class Ring1AdapterAuditor:
 
         ext_att_path = ctx.get("external_mech_attestation_path")
         if ext_att_path:
-            verified_ext = verify_external_mech_attestation(ext_att_path)
+            mech_keys = list(
+                ctx.get("trusted_external_mech_pubkeys") or self.trusted_external_mech_pubkeys
+            )
+            verified_ext = verify_external_mech_attestation(
+                ext_att_path,
+                trusted_pubkeys=mech_keys,
+            )
             if str(verified_ext.get("artifact_digest_hex")) != str(ctx["artifact_digest_hex"]):
                 raise ValueError("External MechEval attestation artifact_digest_hex mismatch")
 
@@ -171,6 +187,14 @@ class Ring1AdapterAuditor:
         ]
 
 
+def load_trusted_external_pubkeys(keyring_pub_path: str | Path) -> tuple[list[str], list[str]]:
+    """Load optional `trusted_external_*_pubkeys` lists from `keyring.pub.json`."""
+    data = json.loads(Path(keyring_pub_path).read_text(encoding="utf-8"))
+    lean_keys = [str(k) for k in data.get("trusted_external_lean_pubkeys", []) if str(k).strip()]
+    mech_keys = [str(k) for k in data.get("trusted_external_mech_pubkeys", []) if str(k).strip()]
+    return lean_keys, mech_keys
+
+
 def build_local_witness_provider(
     lean_witness_key_path: str | Path,
     mech_witness_key_path: str | Path,
@@ -181,6 +205,8 @@ def build_local_witness_provider(
     max_spectral_norm: float = 0.05,
     lean_witness_id: str = "lean_witness_1",
     mech_witness_id: str = "mech_witness_1",
+    trusted_external_lean_pubkeys: list[str] | tuple[str, ...] | None = None,
+    trusted_external_mech_pubkeys: list[str] | tuple[str, ...] | None = None,
 ) -> Any:
     """Construct a `witness_provider` callable from Ring-1 witness key files."""
     if lean_env is None and lean_verify and formal_lean_dir is not None:
@@ -193,5 +219,7 @@ def build_local_witness_provider(
         lean_verify=lean_verify,
         lean_env=lean_env,
         max_spectral_norm=max_spectral_norm,
+        trusted_external_lean_pubkeys=trusted_external_lean_pubkeys,
+        trusted_external_mech_pubkeys=trusted_external_mech_pubkeys,
     )
     return auditor.sign_adapter_commit

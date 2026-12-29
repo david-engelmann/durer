@@ -76,41 +76,87 @@ def test_schlieren_durer_mech_eval_v1_roundtrip() -> None:
         "signature_hex": sig_hex,
     }
     raw_json = json.dumps(att)
-    verified = json.loads(_native.verify_external_mech_attestation_json(raw_json))
+    pk_hex = _raw_pubkey_hex(sk)
+    # Issue #25: calling without trusted_pubkeys MUST fail closed.
+    with pytest.raises(ValueError):
+        _native.verify_external_mech_attestation_json(raw_json)
+    with pytest.raises(ValueError):
+        _native.verify_external_mech_attestation_json(raw_json, [])
+    other_pk_hex = _raw_pubkey_hex(Ed25519PrivateKey.generate())
+    with pytest.raises(ValueError):
+        _native.verify_external_mech_attestation_json(raw_json, [other_pk_hex])
+
+    verified = json.loads(_native.verify_external_mech_attestation_json(raw_json, [pk_hex]))
     assert verified["artifact_digest_hex"] == art_digest
     assert verified["overall_pass"] is True
 
     tampered = {**att, "igs_value": 0.013}
     with pytest.raises(ValueError):
-        _native.verify_external_mech_attestation_json(json.dumps(tampered))
+        _native.verify_external_mech_attestation_json(json.dumps(tampered), [pk_hex])
 
 
 def test_drypoint_durer_lean_paranoid_v1_roundtrip() -> None:
     sk = Ed25519PrivateKey.generate()
+    pk_hex = _raw_pubkey_hex(sk)
     art_digest = "c" * 64
     sol_digest = "d" * 64
+    all_five = ["lean4_official", "nanoda", "lean4lean", "con-leche", "con-ron"]
     payload = {
         "artifact_digest_hex": art_digest,
         "axioms_used": ["propext", "Quot.sound", "Classical.choice"],
-        "kernels_passed": ["lean4_official", "nanoda", "lean4lean"],
+        "kernels_passed": all_five,
         "lean_toolchain": "leanprover/lean4:v4.36.0",
         "negative_canary_rejected": True,
         "overall_pass": True,
         "schema": "durer-lean-paranoid-v1",
         "solution_blake3_hex": sol_digest,
         "verifier_id": "drypoint-v0.3.0",
-        "verifier_pubkey_hex": _raw_pubkey_hex(sk),
+        "verifier_pubkey_hex": pk_hex,
     }
     digest = _native.blake3_hex(
         json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     )
     sig_hex = sk.sign(b"durer-lean-paranoid-v1:" + digest.encode("ascii")).hex()
     att = {**payload, "signature_hex": sig_hex}
-    verified = json.loads(_native.verify_external_lean_attestation_json(json.dumps(att)))
+    att_json = json.dumps(att)
+
+    # Issue #25 exact reproducer: without trusted_pubkeys or with untrusted key MUST fail closed.
+    with pytest.raises(ValueError):
+        _native.verify_external_lean_attestation_json(att_json)
+    other_pk_hex = _raw_pubkey_hex(Ed25519PrivateKey.generate())
+    with pytest.raises(ValueError):
+        _native.verify_external_lean_attestation_json(att_json, [other_pk_hex])
+
+    # Studio demo schema MUST fail closed even with a trusted key.
+    demo_payload = {**payload, "schema": "drypoint-studio-demo-v1"}
+    demo_digest = _native.blake3_hex(
+        json.dumps(demo_payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    )
+    demo_att = {
+        **demo_payload,
+        "signature_hex": sk.sign(b"durer-lean-paranoid-v1:" + demo_digest.encode("ascii")).hex(),
+    }
+    with pytest.raises(ValueError):
+        _native.verify_external_lean_attestation_json(json.dumps(demo_att), [pk_hex])
+
+    # Fewer than 5 kernels MUST fail closed even with a trusted key.
+    few_payload = {**payload, "kernels_passed": ["lean4_official", "nanoda", "lean4lean"]}
+    few_digest = _native.blake3_hex(
+        json.dumps(few_payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    )
+    few_att = {
+        **few_payload,
+        "signature_hex": sk.sign(b"durer-lean-paranoid-v1:" + few_digest.encode("ascii")).hex(),
+    }
+    with pytest.raises(ValueError):
+        _native.verify_external_lean_attestation_json(json.dumps(few_att), [pk_hex])
+
+    # Trusted key + all 5 kernels succeeds.
+    verified = json.loads(_native.verify_external_lean_attestation_json(att_json, [pk_hex]))
     assert verified["artifact_digest_hex"] == art_digest
     assert verified["solution_blake3_hex"] == sol_digest
     assert verified["overall_pass"] is True
 
     tampered = {**att, "negative_canary_rejected": False}
     with pytest.raises(ValueError):
-        _native.verify_external_lean_attestation_json(json.dumps(tampered))
+        _native.verify_external_lean_attestation_json(json.dumps(tampered), [pk_hex])

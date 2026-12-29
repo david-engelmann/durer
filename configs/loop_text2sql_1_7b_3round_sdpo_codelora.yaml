@@ -15,6 +15,7 @@ anchor_size: 512
 eval_batch_size: 64
 eval_max_new_tokens: 256
 certificate: lean
+certificate_verify: true
 merge_mode: auto_codelora
 interference_threshold: 0.25
 min_gain_retention: 0.85

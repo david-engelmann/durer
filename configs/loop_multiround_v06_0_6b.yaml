@@ -13,6 +13,7 @@ eval_max_new_tokens: 256
 max_wall_min: 120
 certificate: lean
 
+certificate_verify: true
 train:
   objective: rft
   optimizer: muon_ogd

@@ -204,3 +204,43 @@ def test_tpl1_task_protocol_parity_and_eval_cone() -> None:
         eval_config={"split": "test", "limit": 5, "seed": 0},
     )
     assert len(cone["blake3"]) == 64
+
+
+def test_tpl1_v2_parity_and_zero_missing_rule_passes() -> None:
+    from durer.tasks.tpl1_dsl import TrialproofDSLV2Task, generate_tpl1_v2_examples
+    from durer.trialproof import build_trialproof_record
+
+    assert "tpl1_novel_dsl_v2" in list_tasks()
+    task = get_task("tpl1_novel_dsl_v2")
+    assert isinstance(task, TrialproofDSLV2Task)
+
+    rows, sha = generate_tpl1_v2_examples(3003, 500)
+    assert sha == "87b6f4ea5c7c6d9d712f11fd96e5b22bc79171cbc77d54509c203cffcf16c255"
+
+    questions = passed = tried = 0
+    for row in rows:
+        parts = [p.strip() for p in row["reference_program"].split(";")]
+        hits = [task.is_correct(row, "; ".join(parts[:i] + parts[i + 1 :])) for i in range(3)]
+        questions += any(hits)
+        passed += sum(hits)
+        tried += 3
+    assert questions == 0
+    assert passed == 0
+    assert tried == 1500
+
+    # Issue #28: trialproof-export emits canonical grader_version
+    rec_v1 = build_trialproof_record(
+        base_summary={"model": "m", "task": "tpl1_novel_dsl", "accuracy": 0.1, "n": 10},
+        cand_summary={"model": "m", "task": "tpl1_novel_dsl", "accuracy": 0.5, "n": 10},
+    )
+    assert rec_v1["grader_version"] == "tpl1-strict-v2"
+    rec_v2 = build_trialproof_record(
+        base_summary={"model": "m", "task": "tpl1_novel_dsl_v2", "accuracy": 0.1, "n": 10},
+        cand_summary={"model": "m", "task": "tpl1_novel_dsl_v2", "accuracy": 0.5, "n": 10},
+    )
+    assert rec_v2["grader_version"] == "tpl1-v2"
+    rec_sql = build_trialproof_record(
+        base_summary={"model": "m", "task": "text2sql_final_exam", "accuracy": 0.5, "n": 10},
+        cand_summary={"model": "m", "task": "text2sql_final_exam", "accuracy": 0.6, "n": 10},
+    )
+    assert rec_sql["grader_version"] == "text2sql-sqlite-v1"

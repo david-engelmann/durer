@@ -61,6 +61,10 @@ export interface SimulatorPreset {
 export const DRIFT_REGIMES: Record<DriftRegimeId, DriftRegime>;
 export const SIMULATOR_PRESETS: SimulatorPreset[];
 export function toLeanRat(value: number, scale?: number): string;
+export function computeWinLossBounds(
+  baseAcc: number,
+  n: number
+): { maxWins: number; maxLosses: number; n: number; baseAcc: number };
 export function evaluateGate(input: GateInput): GateResult;
 export function generateLeanSnippet(result: GateResult): string;
 export function generateReceiptJson(result: GateResult): string;

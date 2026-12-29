@@ -27,6 +27,7 @@ anchor_size: 512  # must match the task, or the train/dev partition changes
 eval_batch_size: 128  # prompts are short; about 15 GB at the longest batch
 eval_max_new_tokens: 256
 certificate: lean
+certificate_verify: true
 eval_test_on_non_improvement: false
 
 # Stop before training if the grader accepts wrong answers (PR-052).

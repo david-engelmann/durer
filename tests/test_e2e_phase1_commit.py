@@ -145,9 +145,28 @@ def test_e2e_python_to_rust_commitd_and_lora_resolver(tmp_path: Path) -> None:
                 )
 
             adapter_bytes = b"e2e-tau1-adapter-payload"
-            adapter_path = src_dir / "e2e_lora.safetensors"
+            adapter_path = src_dir / "adapter_model.safetensors"
             adapter_path.write_bytes(adapter_bytes)
-            digest_hex = blake3_hex(adapter_bytes)
+            promo_path = src_dir / "promotion.json"
+            promo_path.write_text(
+                json.dumps({"promote": True, "anchor_kl": 0.001}), encoding="utf-8"
+            )
+            cert_path = src_dir / "certificate.json"
+            cert_path.write_text(json.dumps({"envelope_pass": True}), encoding="utf-8")
+            from durer.sync_plugins import build_adapter_attestation
+
+            att_path_str, digest_hex, _ = build_adapter_attestation(
+                src_dir,
+                adapter_id="e2e_lora",
+                adapter_type="lora",
+                base_model_id="Qwen/Qwen3-8B",
+                task_id="text2sql",
+                eval_manifest_sha256=None,
+                promotion_path=promo_path,
+                certificate_path=cert_path,
+                certificate_mode="lean",
+            )
+            adapter_path = Path(att_path_str)
 
             commit_msg = canonical_commit_message("Tau1", "Qwen/Qwen3-8B", 0, digest_hex)
             commit_req = {
@@ -209,7 +228,7 @@ def test_e2e_python_to_rust_commitd_and_lora_resolver(tmp_path: Path) -> None:
                 "e2e_lora", "Qwen/Qwen3-8B", artifact_digest_hex=digest_hex
             )
             assert resolved.committed_version == 1
-            assert resolved.adapter_path.read_bytes() == adapter_bytes
+            assert resolved.adapter_path.read_bytes() == adapter_path.read_bytes()
 
             # Verify persistent ledger passes `durer-commitd verify-ledger`.
             subprocess.run(

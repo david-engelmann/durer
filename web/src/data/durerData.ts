@@ -335,10 +335,13 @@ export interface CampaignRow {
   acc: number;
   delta: number;
   z: number | null;
+  roundTv?: number | null;
+  roundKl?: number | null;
   tv: number | null;
   kl: number | null;
   ptsPerTv: number | null;
   status: string;
+  note?: string;
   outcome: "promoted" | "vetoed" | "baseline" | "eval";
 }
 
@@ -357,7 +360,8 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     tv: 0.0322,
     kl: 0.2904,
     ptsPerTv: 2398.2,
-    status: "promoted (#1 record)",
+    status: "promoted (#1, tpl1-legacy-v1)",
+    note: "Ran 14:53-15:18 UTC Dec 28 under tpl1-legacy-v1 before commit 3693d6b (15:32 UTC); other 7 open-v1 runs used tpl1-strict-v2.",
     outcome: "promoted"
   },
   {
@@ -671,15 +675,18 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     run: "sdpo-codelora R3 (final)",
     task: "text2sql_heldout",
     category: "sql",
-    split: "test (1750)",
+    split: "test (1750, held out)",
     baseAcc: 59.89,
     acc: 64.63,
     delta: 4.74,
     z: 5.48,
+    roundTv: 0.0185,
+    roundKl: 0.0664,
     tv: 0.0418,
     kl: 0.4903,
     ptsPerTv: 113.59,
     status: "promoted (gsm8k +2.2)",
+    note: "Multi-round SQL gated each round against the prior checkpoint (R3 round TV 0.0185, KL 0.0664 vs parent); TV/KL columns show cumulative drift vs base.",
     outcome: "promoted"
   },
   {
@@ -756,6 +763,8 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     acc: 53.49,
     delta: 10.46,
     z: 10.94,
+    roundTv: 0.045,
+    roundKl: 0.1762,
     tv: 0.045,
     kl: 0.1762,
     ptsPerTv: 232.44,
@@ -772,6 +781,8 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     acc: 57.43,
     delta: 3.83,
     z: 4.83,
+    roundTv: 0.0328,
+    roundKl: 0.0674,
     tv: 0.0649,
     kl: 0.3321,
     ptsPerTv: 59.01,
@@ -788,10 +799,13 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     acc: 57.89,
     delta: 1.77,
     z: 2.43,
+    roundTv: 0.0347,
+    roundKl: 0.0906,
     tv: 0.0743,
     kl: 0.4717,
     ptsPerTv: 23.82,
     status: "promoted",
+    note: "Gated vs R2 parent (round TV 0.0347, KL 0.0906); cumulative TV/KL vs base shown separately.",
     outcome: "promoted"
   },
   {
@@ -804,6 +818,8 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     acc: 59.75,
     delta: 1.8,
     z: 1.32,
+    roundTv: 0.0209,
+    roundKl: 0.0389,
     tv: 0.0741,
     kl: 0.498,
     ptsPerTv: 24.29,
@@ -820,6 +836,8 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     acc: 58.2,
     delta: 0.25,
     z: 0.18,
+    roundTv: 0.0719,
+    roundKl: 0.1975,
     tv: 0.0949,
     kl: 0.3363,
     ptsPerTv: 2.63,

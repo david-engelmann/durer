@@ -14,6 +14,7 @@ anchor_size: 256
 eval_batch_size: 64
 eval_max_new_tokens: 192
 certificate: lean
+certificate_verify: true
 train:
   objective: sft
   optimizer: muon_ogd

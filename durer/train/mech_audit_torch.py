@@ -227,10 +227,15 @@ def audit_pvg_redteam(
     )
 
 
-def verify_external_mech_attestation(path_or_json: str | Path) -> dict[str, Any]:
+def verify_external_mech_attestation(
+    path_or_json: str | Path,
+    *,
+    trusted_pubkeys: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     """Verify an external Ed25519 `durer-mech-eval-v1` attestation fail-closed via Rust."""
     arg = path_or_json if isinstance(path_or_json, str) else str(path_or_json)
-    return dict(json.loads(_native.verify_external_mech_attestation_json(arg)))
+    keys = list(trusted_pubkeys) if trusted_pubkeys is not None else None
+    return dict(json.loads(_native.verify_external_mech_attestation_json(arg, keys)))
 
 
 def run_delta_crosscoder_audit(

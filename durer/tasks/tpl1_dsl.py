@@ -322,6 +322,171 @@ def generate_tpl1_examples(seed: int, count: int) -> tuple[list[dict[str, Any]],
     return examples, digest
 
 
+def generate_tpl1_v2_examples(seed: int, count: int) -> tuple[list[dict[str, Any]], str]:
+    """Generate deterministic `tpl1_novel_dsl_v2` examples matching `trialproof` (`f99a9df`).
+
+    Uses the exact same SplitMix64 program draw as `generate_tpl1_examples` (`tpl1-v1`) with
+    canonical domain constants (`tiers`, `regions`, `labels`), except tag programs draw
+    4 distinct labels without replacement. Numeric programs emit 10 deterministic test cases
+    and tag programs emit 9 deterministic test cases covering every rule, the ELSE fallback,
+    and both sides of every threshold boundary (0/500 missing-rule pass rate).
+    """
+    tiers = ("bronze", "silver", "gold", "vip")
+    regions = ("us", "eu", "cn", "jp")
+    labels = ("allow", "review", "deny", "fast", "hold", "esc")
+    rng = _SplitMix64(seed)
+    examples: list[dict[str, Any]] = []
+
+    def _make_input(
+        score: int,
+        age: int,
+        amount: int,
+        tier: str,
+        region: str,
+        flagged: bool,
+    ) -> dict[str, Any]:
+        # Alphabetical key order matching Rust serde_json::BTreeMap serialization.
+        return {
+            "age": age,
+            "amount": amount,
+            "flagged": flagged,
+            "region": region,
+            "score": score,
+            "tier": tier,
+        }
+
+    for idx in range(count):
+        mode = rng.next_u64() % 2
+        score_hi = rng.rand_range(60, 92)
+        score_lo = rng.rand_range(20, 55)
+        age_cut = rng.rand_range(18, 45)
+        r1 = rng.pick(regions)
+        r2 = rng.pick(regions)
+        t1 = rng.pick(tiers)
+        flag_val = (rng.next_u64() % 2) == 1
+        non_t1 = next(t for t in tiers if t != t1)
+        non_r = next(r for r in regions if r not in (r1, r2))
+
+        if mode == 0:
+            add_v = rng.rand_range(5, 40)
+            mul_v = rng.rand_range(2, 5)
+            lo = rng.rand_range(10, 60)
+            hi = rng.rand_range(180, 400)
+            prog = (
+                f"WHEN flagged == true => SET 0; "
+                f"WHEN score >= {score_hi} AND tier == {t1} => MUL {mul_v}; "
+                f"WHEN region IN [{r1},{r2}] AND age >= {age_cut} => ADD {add_v}; "
+                f"ELSE => CLAMP {lo} {hi}"
+            )
+            spec = [
+                "Rule 1: if flagged is true, return 0.",
+                f"Rule 2: else if score >= {score_hi} and tier is {t1}, return amount * {mul_v}.",
+                f"Rule 3: else if region is {r1} or {r2} and age >= {age_cut}, "
+                f"return amount + {add_v}.",
+                f"Rule 4 (fallback): otherwise clamp amount into [{lo}, {hi}].",
+            ]
+
+            def _four_distinct(amt: int) -> bool:
+                vals = {0, amt * mul_v, amt + add_v, max(lo, min(hi, amt))}
+                return len(vals) == 4
+
+            if _four_distinct(100):
+                amt_base = 100
+            else:
+                amt_base = next(a for a in range(17, 501) if _four_distinct(a))
+
+            raw_inputs = [
+                # 1. Rule 1 hit (would fall through to Rule 2 if Rule 1 omitted)
+                _make_input(score_hi, age_cut, amt_base, t1, r1, True),
+                # 2. Rule 2 hit (would fall through to Rule 3 if Rule 2 omitted)
+                _make_input(score_hi, age_cut, amt_base, t1, r1, False),
+                # 3. score_hi - 1 boundary (ELSE)
+                _make_input(score_hi - 1, age_cut - 1, amt_base, t1, non_r, False),
+                # 4. wrong tier for Rule 2 (ELSE)
+                _make_input(score_hi, age_cut - 1, amt_base, non_t1, non_r, False),
+                # 5. Rule 3 hit via r1, age at age_cut (would fall through to ELSE if Rule 3 omitted)
+                _make_input(score_lo, age_cut, amt_base, non_t1, r1, False),
+                # 6. Rule 3 hit via r2, age at age_cut
+                _make_input(score_lo, age_cut, amt_base, non_t1, r2, False),
+                # 7. age_cut - 1 boundary (ELSE)
+                _make_input(score_lo, age_cut - 1, amt_base, non_t1, r1, False),
+                # 8. wrong region for Rule 3 (ELSE)
+                _make_input(score_lo, age_cut, amt_base, non_t1, non_r, False),
+                # 9. ELSE clamp low bound (lo >= 10)
+                _make_input(score_lo, age_cut - 1, 5, non_t1, non_r, False),
+                # 10. ELSE clamp high bound (hi < 400)
+                _make_input(score_lo, age_cut - 1, 500, non_t1, non_r, False),
+            ]
+        else:
+            remaining = list(labels)
+            l1 = remaining.pop(rng.rand_range(0, len(remaining)))
+            l2 = remaining.pop(rng.rand_range(0, len(remaining)))
+            l3 = remaining.pop(rng.rand_range(0, len(remaining)))
+            lf = remaining.pop(rng.rand_range(0, len(remaining)))
+            flag_str = "true" if flag_val else "false"
+            prog = (
+                f"WHEN flagged == {flag_str} AND score < {score_lo} => TAG {l1}; "
+                f"WHEN tier == {t1} AND score >= {score_hi} => TAG {l2}; "
+                f"WHEN region IN [{r1},{r2}] => TAG {l3}; "
+                f"ELSE => TAG {lf}"
+            )
+            spec = [
+                f"Rule 1: if flagged is {flag_str} and score < {score_lo}, output tag '{l1}'.",
+                f"Rule 2: else if tier is {t1} and score >= {score_hi}, output tag '{l2}'.",
+                f"Rule 3: else if region is {r1} or {r2}, output tag '{l3}'.",
+                f"Rule 4 (fallback): otherwise output tag '{lf}'.",
+            ]
+            raw_inputs = [
+                # 1. Rule 1 hit
+                _make_input(score_lo - 1, 30, 100, non_t1, non_r, flag_val),
+                # 2. score_lo boundary (ELSE)
+                _make_input(score_lo, 30, 100, non_t1, non_r, flag_val),
+                # 3. wrong flag for Rule 1 (ELSE)
+                _make_input(score_lo - 1, 30, 100, non_t1, non_r, not flag_val),
+                # 4. Rule 2 hit
+                _make_input(score_hi, 30, 100, t1, non_r, not flag_val),
+                # 5. score_hi - 1 boundary (ELSE)
+                _make_input(score_hi - 1, 30, 100, t1, non_r, not flag_val),
+                # 6. wrong tier for Rule 2 (ELSE)
+                _make_input(score_hi, 30, 100, non_t1, non_r, not flag_val),
+                # 7. Rule 3 hit via r1
+                _make_input(score_lo, 30, 100, non_t1, r1, not flag_val),
+                # 8. Rule 3 hit via r2
+                _make_input(score_lo, 30, 100, non_t1, r2, not flag_val),
+                # 9. ELSE fallback
+                _make_input(score_lo, 30, 100, non_t1, non_r, not flag_val),
+            ]
+
+        test_cases = [
+            {"input": inp, "expected": eval_tpl1_program(prog, inp)}
+            for inp in raw_inputs
+        ]
+        prompt = (
+            "Write a single-line TPL-1 policy program implementing these rules in order:\n"
+            + "\n".join(spec)
+            + "\nSyntax: WHEN <pred> [AND <pred>]* => <action>; ...; ELSE => <action>\n"
+            "Fields: score (int), age (int), amount (int), tier (str), "
+            "region (str), flagged (bool).\n"
+            "Ops: ==, !=, >=, <=, >, <, IN [a,b]. "
+            "Actions: SET v | ADD n | MUL n | CLAMP lo hi | TAG label."
+        )
+        examples.append(
+            {
+                "id": f"tpl1v2-{seed}-{idx:04d}",
+                "task": "tpl1_novel_dsl_v2",
+                "prompt": prompt,
+                "spec_rules": spec,
+                "test_cases": test_cases,
+                "reference_program": prog,
+            }
+        )
+
+    digest = hashlib.sha256(
+        json.dumps(examples, separators=(",", ":"), sort_keys=False).encode("utf-8")
+    ).hexdigest()
+    return examples, digest
+
+
 @dataclass
 class TrialproofDSLTask(Task):
     """Executable `TPL-1` zero-contamination policy DSL task (`tpl1_novel_dsl`)."""
@@ -630,3 +795,28 @@ class TrialproofDSLTask(Task):
                     f"got {got!r}, expected {tc['expected']!r}."
                 )
         return None
+
+
+@dataclass
+class TrialproofDSLV2Task(TrialproofDSLTask):
+    """Boundary-covering `TPL-1` v2 policy DSL task (`tpl1_novel_dsl_v2`, `trialproof #4`)."""
+
+    name: str = "tpl1_novel_dsl_v2"
+    grader_version: str = "tpl1-v2"
+
+    def _load_examples_for_split(self, split: str, seed: int) -> list[dict[str, Any]]:
+        if self.jsonl_path is not None:
+            return [
+                json.loads(line)
+                for line in Path(self.jsonl_path).read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+        if split == "train":
+            exs, _ = generate_tpl1_v2_examples(seed + 1001, self.train_size)
+        elif split in {"dev", "val"}:
+            exs, _ = generate_tpl1_v2_examples(seed + 2002, self.dev_size)
+        elif split == "anchor":
+            exs, _ = generate_tpl1_v2_examples(seed + 4004, self.anchor_size)
+        else:
+            exs, _ = generate_tpl1_v2_examples(seed + 3003, self.test_size)
+        return exs

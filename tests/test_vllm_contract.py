@@ -156,9 +156,29 @@ def test_commitd_vllm_http_contract_clean_commit_and_fail_closed_rollback(tmp_pa
                 time.sleep(0.05)
             assert sock_path.exists()
 
-            adapter_src = tmp_path / "contract.safetensors"
-            adapter_src.write_bytes(b"vllm-contract-adapter-v1")
-            digest = blake3_hex(adapter_src.read_bytes())
+            from durer.sync_plugins import build_adapter_attestation
+
+            contract_dir = tmp_path / "contract_src"
+            contract_dir.mkdir()
+            (contract_dir / "adapter_model.safetensors").write_bytes(b"vllm-contract-adapter-v1")
+            promo_path = tmp_path / "promotion.json"
+            promo_path.write_text(
+                json.dumps({"promote": True, "anchor_kl": 0.001}), encoding="utf-8"
+            )
+            c_cert = contract_dir / "certificate.json"
+            c_cert.write_text(json.dumps({"envelope_pass": True}), encoding="utf-8")
+            att_path_str, digest, _ = build_adapter_attestation(
+                contract_dir,
+                adapter_id="contract_lora",
+                adapter_type="lora",
+                base_model_id="Qwen/Qwen3-0.6B",
+                task_id="text2sql",
+                eval_manifest_sha256=None,
+                promotion_path=promo_path,
+                certificate_path=c_cert,
+                certificate_mode="lean",
+            )
+            adapter_src = Path(att_path_str)
 
             # 1. Inject /v1/load_lora_adapter HTTP 500 -> commitd MUST roll back & keep version 0.
             state.fail_next_lora_load = True
@@ -250,9 +270,21 @@ def test_commitd_vllm_http_contract_clean_commit_and_fail_closed_rollback(tmp_pa
             peft_dir = tmp_path / "peft_src"
             peft_dir.mkdir()
             (peft_dir / "adapter_config.json").write_text('{"r": 8}\n', encoding="utf-8")
-            peft_src = peft_dir / "adapter_model.safetensors"
-            peft_src.write_bytes(b"vllm-contract-peft-v1")
-            peft_digest = blake3_hex(peft_src.read_bytes())
+            (peft_dir / "adapter_model.safetensors").write_bytes(b"vllm-contract-peft-v1")
+            p_cert = peft_dir / "certificate.json"
+            p_cert.write_text(json.dumps({"envelope_pass": True}), encoding="utf-8")
+            peft_att_str, peft_digest, _ = build_adapter_attestation(
+                peft_dir,
+                adapter_id="peft_lora",
+                adapter_type="lora",
+                base_model_id="Qwen/Qwen3-0.6B",
+                task_id="text2sql",
+                eval_manifest_sha256=None,
+                promotion_path=promo_path,
+                certificate_path=p_cert,
+                certificate_mode="lean",
+            )
+            peft_src = Path(peft_att_str)
             peft_witnesses = [
                 sign_adapter_witness(
                     witness_id="lean_witness_1",

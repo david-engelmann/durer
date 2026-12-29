@@ -144,7 +144,12 @@ def evaluate_paranoid_replay(
     return json.loads(raw)
 
 
-def verify_external_lean_attestation(path_or_json: str | Path) -> dict[str, Any]:
+def verify_external_lean_attestation(
+    path_or_json: str | Path,
+    *,
+    trusted_pubkeys: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     """Fail-closed verification of a `durer-lean-paranoid-v1` attestation (`paraproof` interop)."""
-    raw = _native.verify_external_lean_attestation_json(str(path_or_json))
+    keys = list(trusted_pubkeys) if trusted_pubkeys is not None else None
+    raw = _native.verify_external_lean_attestation_json(str(path_or_json), keys)
     return json.loads(raw)

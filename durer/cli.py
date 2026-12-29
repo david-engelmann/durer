@@ -236,6 +236,7 @@ def build_parser() -> argparse.ArgumentParser:
     tp_parser.add_argument("--tier-class", default=None)
     tp_parser.add_argument("--regime", choices=("rlvr", "sft", "hybrid"), default=None)
     tp_parser.add_argument("--track", choices=("open-v1", "standard-v1"), default=None)
+    tp_parser.add_argument("--grader-version", default=None)
     tp_parser.add_argument("--model-variant", default=None)
     tp_parser.add_argument("--params-b", type=float, default=None)
     tp_parser.add_argument("--license", default=None)
@@ -552,6 +553,7 @@ def main(argv: list[str] | None = None) -> int:
             tier_class=args.tier_class,
             regime=args.regime,
             track=args.track,
+            grader_version=args.grader_version,
             model_variant=args.model_variant,
             params_b=args.params_b,
             license_id=args.license,

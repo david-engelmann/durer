@@ -253,13 +253,18 @@ fn cli_runs_gate_power_splits_audit_arch_and_report() {
     assert_eq!(rm_json["allow_parametric_bake"], false);
 
     let lean_sk = durer::generate_ed25519_signing_key().unwrap();
+    let lean_pk_hex = hex::encode(lean_sk.verifying_key().to_bytes());
+    let all_five: Vec<String> = durer::REQUIRED_PARANOID_KERNELS
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
     let lean_att = durer::sign_external_lean_attestation(
         &lean_sk,
         "paraproof-cli-test",
         "leanprover/lean4:v4.36.0",
         &"a".repeat(64),
         &"b".repeat(64),
-        &["lean4_official".to_string(), "nanoda".to_string()],
+        &all_five,
         &["propext".to_string()],
         true,
         true,
@@ -271,11 +276,24 @@ fn cli_runs_gate_power_splits_audit_arch_and_report() {
         serde_json::to_string_pretty(&lean_att).unwrap(),
     )
     .unwrap();
+    // Fails closed without --trusted-pubkey (#25).
+    let vp_fail = Command::new(cli_bin())
+        .args([
+            "verify-paranoid",
+            "--attestation",
+            lean_att_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(!vp_fail.status.success());
+
     let vp_out = Command::new(cli_bin())
         .args([
             "verify-paranoid",
             "--attestation",
             lean_att_path.to_str().unwrap(),
+            "--trusted-pubkey",
+            &lean_pk_hex,
         ])
         .output()
         .unwrap();

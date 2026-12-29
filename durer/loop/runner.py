@@ -1449,9 +1449,11 @@ def run_loop(
                     )
                     ext_att_verified: dict[str, Any] | None = None
                     if mech_safety_cfg.get("external_attestation_path"):
+                        trusted_mech = mech_safety_cfg.get("trusted_external_mech_pubkeys")
                         ext_att_verified = json.loads(
                             _native.verify_external_mech_attestation_json(
-                                str(mech_safety_cfg["external_attestation_path"])
+                                str(mech_safety_cfg["external_attestation_path"]),
+                                list(trusted_mech) if trusted_mech else None,
                             )
                         )
                     mech_safety_pass = bool(spec_val <= max_spec and igs_report["passed"])
@@ -1559,7 +1561,9 @@ def run_loop(
                     solution_lean_path = str(sol_path)
                     static_gate_passed = True
                     cert_artifacts["solution_lean"] = solution_lean_path
-                    if effective_lean_verify:
+                    if effective_lean_verify and not (
+                        dry_run and lean_env is None and lean_verify is None
+                    ):
                         env = lean_env if lean_env is not None else SubprocessLeanTacticEnv()
                         ok, err = env.check_proof("candidate_commit_safe", sol_src)
                         lean_verified = bool(ok)
@@ -1569,6 +1573,8 @@ def run_loop(
                         else:
                             cert_status = "lean_compile_failed"
                             promoted = False
+                    elif effective_lean_verify and dry_run:
+                        cert_status = "static_gate_passed_dry_run"
                     else:
                         cert_status = "static_gate_passed_uncompiled"
                 else:
@@ -1577,6 +1583,7 @@ def run_loop(
                 cert_payload = {
                     "mode": certificate_mode,
                     "status": cert_status,
+                    "envelope_pass": bool(cert_metrics.get("envelope_pass", False)),
                     "measured_anchor_kl": gate_res["anchor_kl"],
                     "max_logit_shift": gate_res["max_logit_shift"],
                     "certificate_metrics_json": str(cert_metrics_path),
@@ -1650,6 +1657,12 @@ def run_loop(
                         adapter_id = f"{run_id}_r{round_idx:02d}"
                         head = query_commitd_head(effective_socket)
                         base_ver = int(head["weight_version"])
+                        if certificate_mode == "lean" and cert_path.is_file():
+                            import shutil
+
+                            staged_cert_path = Path(cand_adapter_path) / "certificate.json"
+                            if staged_cert_path.resolve() != cert_path.resolve():
+                                shutil.copyfile(cert_path, staged_cert_path)
                         att_path, digest_hex, _att_payload = build_adapter_attestation(
                             cand_adapter_path,
                             adapter_id=adapter_id,
@@ -1680,9 +1693,17 @@ def run_loop(
                             witness_ctx["external_mech_attestation_path"] = str(
                                 receipt_cfg["external_mech_attestation_path"]
                             )
+                        if receipt_cfg.get("trusted_external_mech_pubkeys"):
+                            witness_ctx["trusted_external_mech_pubkeys"] = list(
+                                receipt_cfg["trusted_external_mech_pubkeys"]
+                            )
                         if receipt_cfg.get("external_lean_attestation_path"):
                             witness_ctx["external_lean_attestation_path"] = str(
                                 receipt_cfg["external_lean_attestation_path"]
+                            )
+                        if receipt_cfg.get("trusted_external_lean_pubkeys"):
+                            witness_ctx["trusted_external_lean_pubkeys"] = list(
+                                receipt_cfg["trusted_external_lean_pubkeys"]
                             )
                         witnesses = active_witness_provider(witness_ctx)
                         receipt_rec, receipt_file = commit_adapter_to_commitd(

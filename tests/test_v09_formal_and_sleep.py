@@ -121,30 +121,38 @@ def test_external_lean_attestation_and_ring1_witness_wiring(tmp_path: Path) -> N
     )
 
     ext_sk = Ed25519PrivateKey.generate()
+    ext_pk_hex = ext_sk.public_key().public_bytes_raw().hex()
+    all_five = ["lean4_official", "nanoda", "lean4lean", "con-leche", "con-ron"]
     digest = "d" * 64
     sol_digest = "e" * 64
     att = _sign_external_lean_attestation(
         ext_sk,
         artifact_digest_hex=digest,
         solution_blake3_hex=sol_digest,
+        kernels_passed=all_five,
     )
     att_path = tmp_path / "lean_paranoid.attestation.json"
     att_path.write_text(json.dumps(att), encoding="utf-8")
 
-    verified = verify_external_lean_attestation(att_path)
+    # Fails closed without trusted_pubkeys.
+    with pytest.raises(ValueError):
+        verify_external_lean_attestation(att_path)
+
+    verified = verify_external_lean_attestation(att_path, trusted_pubkeys=[ext_pk_hex])
     assert verified["artifact_digest_hex"] == digest
-    assert verified["kernels_passed"] == list(PARANOID_MULTI_KERNELS)
+    assert verified["kernels_passed"] == all_five
 
     # Tampering fails closed
     tampered = dict(att)
     tampered["axioms_used"] = ["propext", "Lean.trustCompiler"]
     with pytest.raises(ValueError):
-        verify_external_lean_attestation(json.dumps(tampered))
+        verify_external_lean_attestation(json.dumps(tampered), trusted_pubkeys=[ext_pk_hex])
 
     auditor = Ring1AdapterAuditor(
         lean_signing_key=Ed25519PrivateKey.generate(),
         mech_signing_key=Ed25519PrivateKey.generate(),
         lean_verify=False,
+        trusted_external_lean_pubkeys=[ext_pk_hex],
     )
     witnesses = auditor.sign_adapter_commit(
         {

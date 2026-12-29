@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   DRIFT_REGIMES,
   SIMULATOR_PRESETS,
+  computeWinLossBounds,
   evaluateGate,
   generateLeanSnippet,
   generateReceiptJson,
@@ -83,7 +84,8 @@ test("Lean 4.36.0 codegen and canonical receipt JSON reflect PASS and VETO state
   const passRes = evaluateGate(passPreset.input);
   const passLean = generateLeanSnippet(passRes);
   assert.ok(passLean.includes("VERDICT: PROMOTE"));
-  assert.ok(passLean.includes("SafeMeasuredTVCommit CurrentEnvelope CandidateMetrics"));
+  assert.ok(passLean.includes("SafeMeasuredTVCommit CurrentEnvelope SimulatorCandidate"));
+  assert.ok(!passLean.includes("def CandidateMetrics"));
   assert.ok(passLean.includes("by norm_num"));
 
   const passReceipt = JSON.parse(generateReceiptJson(passRes));
@@ -104,6 +106,26 @@ test("Lean 4.36.0 codegen and canonical receipt JSON reflect PASS and VETO state
   const vetoReceipt = JSON.parse(generateReceiptJson(vetoRes));
   assert.equal(vetoReceipt.promote, false);
   assert.ok(vetoReceipt.veto_reasons.length >= 2);
+});
+
+test("candidate accuracy is coupled to baseAcc, wins, losses, and n with strict clamping", () => {
+  const passPreset = SIMULATOR_PRESETS.find((p) => p.id === "qwen3-8b-open-v1");
+  // Setting baseAcc=100 clamps wins=0 so a 100%->0% drop cannot be promoted (#26).
+  const impossible = evaluateGate({ ...passPreset.input, baseAcc: 100, candAcc: 0 });
+  assert.equal(impossible.summary.wins, 0);
+  assert.equal(impossible.summary.candAcc, 100);
+  assert.equal(impossible.promote, false);
+
+  // Oversized wins/losses clamp strictly to maxWins/maxLosses so wins + losses <= n.
+  const bounds = computeWinLossBounds(40, 500);
+  assert.equal(bounds.maxWins, 300);
+  assert.equal(bounds.maxLosses, 200);
+  assert.equal(bounds.maxWins + bounds.maxLosses, 500);
+  const clamped = evaluateGate({ ...passPreset.input, baseAcc: 40, n: 500, wins: 600, losses: 500 });
+  assert.equal(clamped.summary.wins, 300);
+  assert.equal(clamped.summary.losses, 200);
+  assert.ok(clamped.summary.wins + clamped.summary.losses <= clamped.summary.n);
+  assert.equal(clamped.summary.candAcc, 60);
 });
 
 test("zero external CDNs and strictly ASCII Durer across web source and dist", () => {

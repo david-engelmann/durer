@@ -135,6 +135,8 @@ pub struct Keyring {
     pub lean_witness_keys: HashMap<String, VerifyingKey>,
     pub mech_witness_keys: HashMap<String, VerifyingKey>,
     pub ring0_signing_key: SigningKey,
+    pub trusted_external_lean_pubkeys: Vec<String>,
+    pub trusted_external_mech_pubkeys: Vec<String>,
 }
 
 impl Keyring {
@@ -147,7 +149,19 @@ impl Keyring {
             lean_witness_keys,
             mech_witness_keys,
             ring0_signing_key,
+            trusted_external_lean_pubkeys: Vec::new(),
+            trusted_external_mech_pubkeys: Vec::new(),
         }
+    }
+
+    pub fn with_trusted_external_pubkeys(
+        mut self,
+        lean_pubkeys: Vec<String>,
+        mech_pubkeys: Vec<String>,
+    ) -> Self {
+        self.trusted_external_lean_pubkeys = lean_pubkeys;
+        self.trusted_external_mech_pubkeys = mech_pubkeys;
+        self
     }
 
     pub fn ring0_verifying_key(&self) -> VerifyingKey {

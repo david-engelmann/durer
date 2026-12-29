@@ -23,7 +23,8 @@ use durer::{
     select_checkpoint_by_tv, sequential_e_process, sha256_hex, two_bucket_pack_sizes,
     unix_rpc_call, validate_apache2_license, validate_evolve_blocks,
     verify_adapter_directory_receipt, verify_commit_envelope_numerics,
-    verify_external_lean_attestation, verify_external_mech_attestation,
+    verify_external_lean_attestation_with_trusted_keys,
+    verify_external_mech_attestation_with_trusted_keys,
     verify_lossless_rejection_sampling, verify_merkle_inclusion_hex, write_sparse_delta_bundle,
 };
 use pyo3::exceptions::{PyFileNotFoundError, PyValueError};
@@ -884,9 +885,14 @@ fn py_evaluate_pvg_redteam_json(
 }
 
 #[pyfunction]
-#[pyo3(name = "verify_external_mech_attestation_json")]
-fn py_verify_external_mech_attestation_json(path_or_json: &str) -> PyResult<String> {
-    let att = verify_external_mech_attestation(path_or_json).map_err(map_err)?;
+#[pyo3(name = "verify_external_mech_attestation_json", signature = (path_or_json, trusted_pubkeys=None))]
+fn py_verify_external_mech_attestation_json(
+    path_or_json: &str,
+    trusted_pubkeys: Option<Vec<String>>,
+) -> PyResult<String> {
+    let keys = trusted_pubkeys.unwrap_or_default();
+    let att = verify_external_mech_attestation_with_trusted_keys(path_or_json, &keys)
+        .map_err(map_err)?;
     serde_json::to_string(&att).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
@@ -910,9 +916,14 @@ fn py_evaluate_paranoid_replay_json(
 }
 
 #[pyfunction]
-#[pyo3(name = "verify_external_lean_attestation_json")]
-fn py_verify_external_lean_attestation_json(path_or_json: &str) -> PyResult<String> {
-    let att = verify_external_lean_attestation(path_or_json).map_err(map_err)?;
+#[pyo3(name = "verify_external_lean_attestation_json", signature = (path_or_json, trusted_pubkeys=None))]
+fn py_verify_external_lean_attestation_json(
+    path_or_json: &str,
+    trusted_pubkeys: Option<Vec<String>>,
+) -> PyResult<String> {
+    let keys = trusted_pubkeys.unwrap_or_default();
+    let att = verify_external_lean_attestation_with_trusted_keys(path_or_json, &keys)
+        .map_err(map_err)?;
     serde_json::to_string(&att).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 

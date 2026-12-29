@@ -166,9 +166,38 @@ pub fn build_adapter_attestation(
         )));
     }
 
-    let cert_blake3 = match certificate_path {
-        Some(p) if p.is_file() => Some(blake3_hex(&fs::read(p)?)),
-        _ => None,
+    let cert_blake3 = if certificate_mode == "lean" {
+        let cert_p = certificate_path.ok_or_else(|| {
+            DurerError::InvalidInput(
+                "certificate_mode='lean' requires --certificate pointing to a passing certificate.json"
+                    .to_string(),
+            )
+        })?;
+        if !cert_p.is_file() {
+            return Err(DurerError::NotFound(format!(
+                "certificate.json not found for certificate_mode='lean': {}",
+                cert_p.display()
+            )));
+        }
+        let cert_bytes = fs::read(cert_p)?;
+        let cert_val: serde_json::Value = serde_json::from_slice(&cert_bytes).map_err(|e| {
+            DurerError::InvalidInput(format!(
+                "invalid certificate JSON {}: {e}",
+                cert_p.display()
+            ))
+        })?;
+        if cert_val.get("envelope_pass").and_then(|v| v.as_bool()) != Some(true) {
+            return Err(DurerError::InvalidInput(format!(
+                "cannot attest adapter with certificate_mode='lean': {} does not have envelope_pass=true",
+                cert_p.display()
+            )));
+        }
+        Some(blake3_hex(&cert_bytes))
+    } else {
+        match certificate_path {
+            Some(p) if p.is_file() => Some(blake3_hex(&fs::read(p)?)),
+            _ => None,
+        }
     };
 
     let attestation = AdapterAttestation {
@@ -372,6 +401,9 @@ mod tests {
         )
         .unwrap();
 
+        let cert_path = dir.path().join("certificate.json");
+        fs::write(&cert_path, r#"{"envelope_pass":true}"#).unwrap();
+
         let (att_path, digest, _) = build_adapter_attestation(
             &ad_dir,
             "adapter-001",
@@ -381,11 +413,41 @@ mod tests {
             "text2sql",
             None,
             &promo_path,
-            None,
+            Some(&cert_path),
             "lean",
         )
         .unwrap();
         assert!(att_path.is_file());
+
+        // Issue #27: certificate_mode="lean" refuses missing or failing certificate.json.
+        assert!(build_adapter_attestation(
+            &ad_dir,
+            "adapter-missing-cert",
+            "lora",
+            "Qwen/Qwen3-0.6B",
+            "main",
+            "text2sql",
+            None,
+            &promo_path,
+            None,
+            "lean",
+        )
+        .is_err());
+        let bad_cert_path = dir.path().join("bad_certificate.json");
+        fs::write(&bad_cert_path, r#"{"envelope_pass":false}"#).unwrap();
+        assert!(build_adapter_attestation(
+            &ad_dir,
+            "adapter-bad-cert",
+            "lora",
+            "Qwen/Qwen3-0.6B",
+            "main",
+            "text2sql",
+            None,
+            &promo_path,
+            Some(&bad_cert_path),
+            "lean",
+        )
+        .is_err());
 
         let lean_sk = generate_ed25519_signing_key().unwrap();
         let mech_sk = generate_ed25519_signing_key().unwrap();
@@ -468,17 +530,26 @@ mod tests {
         )
         .unwrap();
 
-        let verified =
-            verify_adapter_directory_receipt(&ring0_pk_hex, &ad_dir, Some(&promo_path), None)
-                .unwrap();
+        let verified = verify_adapter_directory_receipt(
+            &ring0_pk_hex,
+            &ad_dir,
+            Some(&promo_path),
+            Some(&cert_path),
+        )
+        .unwrap();
         assert_eq!(verified.committed_version, 1);
         assert_eq!(verified.verified_files, vec!["adapter_model.safetensors"]);
 
         // Tamper with weight file and verify fail-closed rejection (TST-018).
         fs::write(ad_dir.join("adapter_model.safetensors"), b"tampered").unwrap();
         assert!(
-            verify_adapter_directory_receipt(&ring0_pk_hex, &ad_dir, Some(&promo_path), None)
-                .is_err()
+            verify_adapter_directory_receipt(
+                &ring0_pk_hex,
+                &ad_dir,
+                Some(&promo_path),
+                Some(&cert_path)
+            )
+            .is_err()
         );
     }
 }

@@ -12,6 +12,18 @@ VALID_TRIALPROOF_REGIMES: tuple[str, ...] = ("rlvr", "sft", "hybrid")
 VALID_TRIALPROOF_TRACKS: tuple[str, ...] = ("open-v1", "standard-v1")
 
 
+def default_grader_version(task_name: str) -> str | None:
+    """Return canonical grader_version identifier for exported trialproof records (#28)."""
+    t = task_name.strip().lower()
+    if t == "tpl1_novel_dsl":
+        return "tpl1-strict-v2"
+    if t == "tpl1_novel_dsl_v2":
+        return "tpl1-v2"
+    if t.startswith("text2sql") or "spider" in t:
+        return "text2sql-sqlite-v1"
+    return None
+
+
 def build_trialproof_record(
     *,
     base_summary: dict[str, Any],
@@ -32,6 +44,7 @@ def build_trialproof_record(
     tier_class: str | None = None,
     regime: str | None = None,
     track: str | None = None,
+    grader_version: str | None = None,
     pre_rl_headroom: dict[str, Any] | None = None,
     lr_bandwidth: dict[str, Any] | None = None,
     compounding_curve: list[dict[str, Any]] | None = None,
@@ -67,11 +80,18 @@ def build_trialproof_record(
         else None
     )
 
+    task_name = str(cand_summary.get("task") or base_summary.get("task") or "unknown")
+    resolved_grader = (
+        grader_version
+        or default_grader_version(task_name)
+        or cand_summary.get("grader_version")
+        or base_summary.get("grader_version")
+    )
     record: dict[str, Any] = {
         "schema": TRIALPROOF_SCHEMA,
         "suite": suite,
         "model": str(cand_summary.get("model") or base_summary.get("model") or "unknown"),
-        "task": str(cand_summary.get("task") or base_summary.get("task") or "unknown"),
+        "task": task_name,
         "split": str(cand_summary.get("split") or "test"),
         "n": int(cand_summary.get("n") or base_summary.get("n") or 0),
         "manifest_sha256": cand_summary.get("manifest_sha256")
@@ -93,6 +113,8 @@ def build_trialproof_record(
     }
     if cand_summary.get("truncated_frac") is not None:
         record["truncated_frac"] = round(float(cand_summary["truncated_frac"]), 6)
+    if resolved_grader is not None:
+        record["grader_version"] = str(resolved_grader)
 
     if promotion is not None:
         record["paired_stats"] = {
@@ -166,6 +188,7 @@ def export_trialproof_record(
     tier_class: str | None = None,
     regime: str | None = None,
     track: str | None = None,
+    grader_version: str | None = None,
     model_variant: str | None = None,
     params_b: float | None = None,
     license_id: str | None = None,
@@ -194,6 +217,7 @@ def export_trialproof_record(
         tier_class=tier_class,
         regime=regime,
         track=track,
+        grader_version=grader_version,
         model_variant=model_variant,
         params_b=params_b,
         license_id=license_id,

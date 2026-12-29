@@ -22,7 +22,7 @@ from durer.tasks.code_pytest import CodePytestTask
 from durer.tasks.gsm8k import GSM8KTask
 from durer.tasks.spider import SpiderText2SQLTask
 from durer.tasks.text2sql import Text2SQLTask
-from durer.tasks.tpl1_dsl import TrialproofDSLTask
+from durer.tasks.tpl1_dsl import TrialproofDSLTask, TrialproofDSLV2Task
 
 TASK_REGISTRY: dict[str, Task] = {}
 
@@ -85,6 +85,7 @@ register_task(SpiderText2SQLTask())
 register_task(CodePytestTask())
 register_task(CodeMBPPTask())
 register_task(TrialproofDSLTask())
+register_task(TrialproofDSLV2Task())
 
 __all__ = [
     "CodeMBPPTask",
@@ -97,6 +98,7 @@ __all__ = [
     "Task",
     "Text2SQLTask",
     "TrialproofDSLTask",
+    "TrialproofDSLV2Task",
     "apply_chat_prompt",
     "azr_proposer_reward",
     "build_frontier_curriculum",

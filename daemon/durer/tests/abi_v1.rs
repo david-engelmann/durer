@@ -2,11 +2,13 @@ use durer::{
     ATTESTATION_SCHEMA, DEFAULT_EVALUE_ALPHA, DEFAULT_KL_BUDGET, DEFAULT_MIN_CIRCUIT_CPR,
     DEFAULT_MIN_N, DaemonRequest, EPISODIC_PAYLOAD_KINDS, LEAN_ATTESTATION_SCHEMA, MAX_FRAME_BYTES,
     MAX_SPEC_BATCH_CONCURRENCY, MAX_SPEC_DRAFT_DEPTH, MECH_ATTESTATION_SCHEMA,
-    MIN_HUMAN_ANCHOR_FRACTION, PERMITTED_AXIOMS, SLEEP_DEFLATION_TRIGGER,
-    SPARSE_DELTA_BUNDLE_SCHEMA, compute_shard_delta_raw, generate_ed25519_signing_key,
-    read_and_verify_sparse_delta_bundle, route_memory_payload, sign_external_lean_attestation,
-    sign_external_mech_attestation, verify_external_lean_attestation,
-    verify_external_mech_attestation, write_sparse_delta_bundle,
+    MIN_HUMAN_ANCHOR_FRACTION, PERMITTED_AXIOMS, REQUIRED_PARANOID_KERNELS,
+    SLEEP_DEFLATION_TRIGGER, SPARSE_DELTA_BUNDLE_SCHEMA, compute_shard_delta_raw,
+    generate_ed25519_signing_key, read_and_verify_sparse_delta_bundle, route_memory_payload,
+    sign_external_lean_attestation, sign_external_mech_attestation,
+    verify_external_lean_attestation, verify_external_lean_attestation_with_trusted_keys,
+    verify_external_mech_attestation, verify_external_mech_attestation_with_trusted_keys,
+    write_sparse_delta_bundle,
 };
 use tempfile::tempdir;
 
@@ -65,29 +67,36 @@ fn v1_interoperable_schemas_and_bundles_roundtrip() {
         true,
     )
     .unwrap();
+    let pk_hex = hex::encode(sk.verifying_key().to_bytes());
     let mech_json = serde_json::to_string(&mech_att).unwrap();
+    assert!(verify_external_mech_attestation(&mech_json).is_err());
     assert_eq!(
-        verify_external_mech_attestation(&mech_json)
+        verify_external_mech_attestation_with_trusted_keys(&mech_json, &[pk_hex.clone()])
             .unwrap()
             .artifact_digest_hex,
         art_digest
     );
 
+    let all_five: Vec<String> = REQUIRED_PARANOID_KERNELS
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
     let lean_att = sign_external_lean_attestation(
         &sk,
         "paraproof-v1",
         "leanprover/lean4:v4.36.0",
         &art_digest,
         &sol_digest,
-        &["lean4_official".into(), "nanoda".into(), "lean4lean".into()],
+        &all_five,
         &["propext".into(), "Classical.choice".into()],
         true,
         true,
     )
     .unwrap();
     let lean_json = serde_json::to_string(&lean_att).unwrap();
+    assert!(verify_external_lean_attestation(&lean_json).is_err());
     assert_eq!(
-        verify_external_lean_attestation(&lean_json)
+        verify_external_lean_attestation_with_trusted_keys(&lean_json, &[pk_hex])
             .unwrap()
             .solution_blake3_hex,
         sol_digest

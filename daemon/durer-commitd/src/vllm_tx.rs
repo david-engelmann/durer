@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use durer::{CommitRequest, DurerError, SyncPayload};
+use durer::{CommitRequest, DurerError, SyncPayload, verify_lora_source_attestation};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
@@ -190,8 +190,15 @@ impl VllmTxCoordinator {
         cas_dir: &Path,
     ) -> Result<String, String> {
         let src = Path::new(source_path);
-        let payload_bytes = std::fs::read(src)
-            .map_err(|e| format!("failed to read LoRA source '{}': {e}", src.display()))?;
+        verify_lora_source_attestation(src, &req.artifact_digest_hex)
+            .map_err(|e| format!("LoRA attestation/certificate verification failed: {e}"))?;
+        let att_path = if src.is_dir() {
+            src.join("attestation.json")
+        } else {
+            src.to_path_buf()
+        };
+        let payload_bytes = std::fs::read(&att_path)
+            .map_err(|e| format!("failed to read LoRA source '{}': {e}", att_path.display()))?;
         let computed_digest = blake3::hash(&payload_bytes).to_hex().to_string();
         if computed_digest != req.artifact_digest_hex {
             return Err(format!(

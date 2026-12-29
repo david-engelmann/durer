@@ -161,13 +161,24 @@ export function toLeanRat(value, scale = 10000) {
   return `${n} / ${scale}`;
 }
 
+export function computeWinLossBounds(baseAcc, n) {
+  const safeN = Math.max(1, Math.round(Number(n || 500)));
+  const safeBase = Math.max(0, Math.min(100, Number(baseAcc)));
+  const maxWins = Math.max(0, Math.round(((100 - safeBase) / 100) * safeN));
+  const maxLosses = Math.max(0, Math.round((safeBase / 100) * safeN));
+  return { maxWins, maxLosses, n: safeN, baseAcc: safeBase };
+}
+
 export function evaluateGate(input) {
   const regime = DRIFT_REGIMES[input.regime] || DRIFT_REGIMES.rlvr;
-  const baseAcc = Number(input.baseAcc);
-  const candAcc = Number(input.candAcc);
-  const n = Math.max(1, Math.round(Number(input.n || 500)));
-  const wins = Math.max(0, Math.round(Number(input.wins)));
-  const losses = Math.max(0, Math.round(Number(input.losses)));
+  const { maxWins, maxLosses, n, baseAcc } = computeWinLossBounds(input.baseAcc, input.n);
+  const wins = Math.max(0, Math.min(maxWins, Math.round(Number(input.wins))));
+  const losses = Math.max(0, Math.min(maxLosses, Math.round(Number(input.losses))));
+  // Couple candidate accuracy strictly to baseAcc + (wins - losses) / n (#26).
+  const candAcc = Math.max(
+    0,
+    Math.min(100, roundTo(baseAcc + ((wins - losses) / n) * 100, 2))
+  );
   const roundTv = Math.max(0, Number(input.roundTv));
   const cumTv = Math.max(0, Number(input.cumTv));
   const anchorKl = Math.max(0, Number(input.anchorKl));
@@ -289,7 +300,7 @@ export function generateLeanSnippet(result) {
     `  minAnchors      := ${s.minAnchors}`,
     `  maxRounds       := ${Math.max(3, s.roundsCompleted)}`,
     ``,
-    `def CandidateMetrics : MeasuredTVCandidate where`,
+    `def SimulatorCandidate : MeasuredTVCandidate where`,
     `  spectralBound       := ${toLeanRat(s.spectralNorm, 10000)}`,
     `  nullResidual        := ${toLeanRat(s.nullResidual, 100000)}`,
     `  roundTv             := ${toLeanRat(s.roundTv, 10000)}`,
@@ -302,13 +313,14 @@ export function generateLeanSnippet(result) {
     result.promote
       ? [
           `theorem candidate_commit_safe :`,
-          `    SafeMeasuredTVCommit CurrentEnvelope CandidateMetrics := by`,
-          `  unfold SafeMeasuredTVCommit CurrentEnvelope CandidateMetrics`,
-          `  refine ⟨by norm_num, by norm_num, by norm_num, by norm_num,`,
+          `    SafeMeasuredTVCommit CurrentEnvelope SimulatorCandidate := by`,
+          `  unfold SafeMeasuredTVCommit CurrentEnvelope SimulatorCandidate`,
+          `  refine ⟨⟨by norm_num, by norm_num⟩, ⟨by norm_num, by norm_num⟩,`,
+          `          ⟨by norm_num, by norm_num⟩, ⟨by norm_num, by norm_num⟩,`,
           `          by norm_num, by norm_num, by decide, by decide⟩`
         ].join("\n")
       : [
-          `-- Cannot prove SafeMeasuredTVCommit CurrentEnvelope CandidateMetrics.`,
+          `-- Cannot prove SafeMeasuredTVCommit CurrentEnvelope SimulatorCandidate.`,
           `-- Failing checks:`,
           ...result.vetoReasons.map((reason) => `--   * ${reason}`),
           `-- Ring-0 refuses to sign .receipt.sig for this candidate.`

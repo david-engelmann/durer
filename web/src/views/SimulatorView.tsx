@@ -5,6 +5,7 @@ import { LEAN_KERNELS } from "../data/durerData";
 import {
   DRIFT_REGIMES,
   SIMULATOR_PRESETS,
+  computeWinLossBounds,
   evaluateGate,
   generateLeanSnippet,
   generateReceiptJson
@@ -29,9 +30,21 @@ export const SimulatorView: React.FC = () => {
     setInput({ ...p.input });
   };
 
+  const bounds = useMemo(() => computeWinLossBounds(input.baseAcc, input.n), [input.baseAcc, input.n]);
+
   const updateField = <K extends keyof GateInput>(key: K, value: GateInput[K]) => {
     setActivePresetId("custom");
-    setInput((prev) => ({ ...prev, [key]: value }));
+    setInput((prev) => {
+      const next = { ...prev, [key]: value };
+      const b = computeWinLossBounds(next.baseAcc, next.n);
+      next.wins = Math.max(0, Math.min(b.maxWins, Math.round(Number(next.wins))));
+      next.losses = Math.max(0, Math.min(b.maxLosses, Math.round(Number(next.losses))));
+      next.candAcc = Math.max(
+        0,
+        Math.min(100, Math.round((b.baseAcc + ((next.wins - next.losses) / b.n) * 100) * 100) / 100)
+      );
+      return next;
+    });
   };
 
   const tvPct = Math.min(100, (result.summary.roundTv / Math.max(0.25, result.regime.perRoundTvCap * 1.4)) * 100);
@@ -130,31 +143,33 @@ export const SimulatorView: React.FC = () => {
               value={input.baseAcc}
               onChange={(v) => updateField("baseAcc", v)}
             />
-            <SliderRow
-              id="candAcc"
-              label="Cand Acc (%)"
-              min={0}
-              max={100}
-              step={0.1}
-              value={input.candAcc}
-              onChange={(v) => updateField("candAcc", v)}
-            />
+            <div className="slider-row">
+              <div className="slider-head">
+                <label htmlFor="candAccDerived">Cand Acc (derived)</label>
+                <span id="candAccDerived" className="tabular mono">
+                  {result.summary.candAcc.toFixed(2)}%
+                </span>
+              </div>
+              <div className="mono" style={{ fontSize: 11, color: "var(--ink-muted)", paddingTop: 4 }}>
+                base + (W - L) / {result.summary.n} · W &le; {bounds.maxWins}, L &le; {bounds.maxLosses}
+              </div>
+            </div>
             <SliderRow
               id="wins"
               label="Paired Wins (W)"
               min={0}
-              max={600}
+              max={bounds.maxWins}
               step={1}
-              value={input.wins}
+              value={result.summary.wins}
               onChange={(v) => updateField("wins", v)}
             />
             <SliderRow
               id="losses"
               label="Paired Losses (L)"
               min={0}
-              max={600}
+              max={bounds.maxLosses}
               step={1}
-              value={input.losses}
+              value={result.summary.losses}
               onChange={(v) => updateField("losses", v)}
             />
             <SliderRow

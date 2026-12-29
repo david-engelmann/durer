@@ -188,7 +188,7 @@ def test_runner_forwards_external_witness_paths_to_witness_provider(
             },
         },
     )
-    with pytest.raises(ValueError, match="missing field"):
+    with pytest.raises(ValueError, match="trusted verifier pubkey"):
         run_loop(
             cfg_path,
             dry_run=True,

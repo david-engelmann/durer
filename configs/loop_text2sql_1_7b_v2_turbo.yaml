@@ -22,6 +22,7 @@ anchor_size: 512
 eval_batch_size: 64
 eval_max_new_tokens: 256
 certificate: lean
+certificate_verify: true
 vacuity_probe:
   enabled: true
   examples: 200

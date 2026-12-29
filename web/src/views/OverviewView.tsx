@@ -33,13 +33,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
         <div>
           <span className="plate-kicker">Plate I · Rust Ring-0 &amp; Lean 4.36.0</span>
           <h1 className="hero-headline">
-            RL training is untrusted code. <em>Only proofs ship weights.</em>
+            RL training is untrusted code. <em>Nothing ships until it passes the gate.</em>
           </h1>
           <p className="hero-body">
             Durer compounds small Apache-2.0 models inside a four-ring Rust control plane. A
             candidate adapter ships only after winning a paired statistical test, staying inside a
             measured total-variation drift envelope on fixed anchors, passing exact sign-test
-            retention, and carrying a 4-kernel Lean 4.36.0 certificate and Ed25519 Merkle receipt.
+            retention, and carrying a passing Lean 4.36.0 certificate (<code>envelope_pass: true</code>) and Ed25519 Merkle receipt.
           </p>
 
           <div className="hero-cta-row">

@@ -424,9 +424,33 @@ pub fn sign_external_mech_attestation(
 }
 
 /// Verify an external `durer-mech-eval-v1` attestation file or JSON string fail-closed.
+///
+/// Always fails closed unless trusted verifier public keys are explicitly pinned via
+/// [`verify_external_mech_attestation_with_trusted_keys`].
 pub fn verify_external_mech_attestation(
     path_or_json: &str,
 ) -> Result<ExternalMechAttestation, DurerError> {
+    verify_external_mech_attestation_with_trusted_keys(path_or_json, &[])
+}
+
+/// Verify an external `durer-mech-eval-v1` attestation against an explicit allowlist of
+/// trusted Ed25519 verifier public keys (64-char hex).
+pub fn verify_external_mech_attestation_with_trusted_keys(
+    path_or_json: &str,
+    trusted_pubkeys: &[String],
+) -> Result<ExternalMechAttestation, DurerError> {
+    let trusted: std::collections::BTreeSet<String> = trusted_pubkeys
+        .iter()
+        .map(|k| k.trim().to_ascii_lowercase())
+        .filter(|k| !k.is_empty())
+        .collect();
+    if trusted.is_empty() {
+        return Err(DurerError::InvalidSignature(
+            "External MechEval verification requires at least one trusted verifier pubkey"
+                .to_string(),
+        ));
+    }
+
     let trimmed = path_or_json.trim();
     let raw = if trimmed.starts_with('{') {
         trimmed.to_string()
@@ -449,7 +473,14 @@ pub fn verify_external_mech_attestation(
     }
     validate_blake3_hex(&att.artifact_digest_hex)?;
 
-    let pk_bytes = hex::decode(att.verifier_pubkey_hex.trim())
+    let pk_hex = att.verifier_pubkey_hex.trim().to_ascii_lowercase();
+    if !trusted.contains(&pk_hex) {
+        return Err(DurerError::InvalidSignature(format!(
+            "Untrusted MechEval verifier pubkey '{pk_hex}'"
+        )));
+    }
+
+    let pk_bytes = hex::decode(&pk_hex)
         .map_err(|e| DurerError::InvalidSignature(format!("invalid verifier pubkey hex: {e}")))?;
     let pk_arr: [u8; 32] = pk_bytes.try_into().map_err(|_| {
         DurerError::InvalidSignature("expected 32-byte verifier pubkey".to_string())
@@ -556,6 +587,9 @@ mod tests {
 
         let dir = tempdir().unwrap();
         let sk = generate_ed25519_signing_key().unwrap();
+        let pk_hex = hex::encode(sk.verifying_key().to_bytes());
+        let other_sk = generate_ed25519_signing_key().unwrap();
+        let other_pk_hex = hex::encode(other_sk.verifying_key().to_bytes());
         let digest = "a".repeat(64);
         let att = sign_external_mech_attestation(
             &sk,
@@ -572,13 +606,34 @@ mod tests {
         let att_path = dir.path().join("mech_eval.attestation.json");
         fs::write(&att_path, serde_json::to_string_pretty(&att).unwrap()).unwrap();
 
-        let verified = verify_external_mech_attestation(att_path.to_str().unwrap()).unwrap();
+        // Fail closed when no trusted pubkeys are supplied.
+        assert!(verify_external_mech_attestation(att_path.to_str().unwrap()).is_err());
+        assert!(
+            verify_external_mech_attestation_with_trusted_keys(att_path.to_str().unwrap(), &[])
+                .is_err()
+        );
+        // Untrusted key fails closed.
+        assert!(
+            verify_external_mech_attestation_with_trusted_keys(
+                att_path.to_str().unwrap(),
+                &[other_pk_hex]
+            )
+            .is_err()
+        );
+        // Trusted key succeeds.
+        let verified = verify_external_mech_attestation_with_trusted_keys(
+            att_path.to_str().unwrap(),
+            &[pk_hex.to_ascii_uppercase()],
+        )
+        .unwrap();
         assert_eq!(verified.artifact_digest_hex, digest);
 
         // Tamper IGS -> must fail signature verification.
         let mut tampered = att.clone();
         tampered.igs_value = 0.001;
         let bad_json = serde_json::to_string(&tampered).unwrap();
-        assert!(verify_external_mech_attestation(&bad_json).is_err());
+        assert!(
+            verify_external_mech_attestation_with_trusted_keys(&bad_json, &[pk_hex]).is_err()
+        );
     }
 }

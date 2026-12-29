@@ -29,6 +29,15 @@ const LEAN_PARANOID_DOMAIN_SEP: &[u8] = b"durer-lean-paranoid-v1:";
 /// Default required independent kernels for multi-kernel `--paranoid` replay.
 pub const PARANOID_MULTI_KERNELS: [&str; 3] = ["lean4_official", "nanoda", "lean4lean"];
 
+/// All five independent Lean 4 kernel checkers required for external attestations (#25).
+pub const REQUIRED_PARANOID_KERNELS: [&str; 5] = [
+    "lean4_official",
+    "nanoda",
+    "lean4lean",
+    "con-leche",
+    "con-ron",
+];
+
 /// Known independent Lean 4 kernel checkers supported by the `--paranoid` gate.
 pub const KNOWN_PARANOID_KERNELS: [&str; 5] = [
     "lean4_official",
@@ -799,9 +808,33 @@ pub fn sign_external_lean_attestation(
 }
 
 /// Verify an external `durer-lean-paranoid-v1` attestation file or JSON string fail-closed.
+///
+/// Always fails closed unless trusted verifier public keys are explicitly pinned via
+/// [`verify_external_lean_attestation_with_trusted_keys`].
 pub fn verify_external_lean_attestation(
     path_or_json: &str,
 ) -> Result<ExternalLeanAttestation, DurerError> {
+    verify_external_lean_attestation_with_trusted_keys(path_or_json, &[])
+}
+
+/// Verify an external `durer-lean-paranoid-v1` attestation against an explicit allowlist of
+/// trusted Ed25519 verifier public keys (64-char hex) and all 5 required kernels.
+pub fn verify_external_lean_attestation_with_trusted_keys(
+    path_or_json: &str,
+    trusted_pubkeys: &[String],
+) -> Result<ExternalLeanAttestation, DurerError> {
+    let trusted: BTreeSet<String> = trusted_pubkeys
+        .iter()
+        .map(|k| k.trim().to_ascii_lowercase())
+        .filter(|k| !k.is_empty())
+        .collect();
+    if trusted.is_empty() {
+        return Err(DurerError::InvalidSignature(
+            "External LeanParanoid verification requires at least one trusted verifier pubkey"
+                .to_string(),
+        ));
+    }
+
     let trimmed = path_or_json.trim();
     let raw = if trimmed.starts_with('{') {
         trimmed.to_string()
@@ -825,7 +858,14 @@ pub fn verify_external_lean_attestation(
     validate_blake3_hex(&att.artifact_digest_hex)?;
     validate_blake3_hex(&att.solution_blake3_hex)?;
 
-    let pk_bytes = hex::decode(att.verifier_pubkey_hex.trim())
+    let pk_hex = att.verifier_pubkey_hex.trim().to_ascii_lowercase();
+    if !trusted.contains(&pk_hex) {
+        return Err(DurerError::InvalidSignature(format!(
+            "Untrusted LeanParanoid verifier pubkey '{pk_hex}'"
+        )));
+    }
+
+    let pk_bytes = hex::decode(&pk_hex)
         .map_err(|e| DurerError::InvalidSignature(format!("invalid verifier pubkey hex: {e}")))?;
     let pk_arr: [u8; 32] = pk_bytes.try_into().map_err(|_| {
         DurerError::InvalidSignature("expected 32-byte verifier pubkey".to_string())
@@ -846,10 +886,17 @@ pub fn verify_external_lean_attestation(
             "External LeanParanoid attestation failed negative_canary_rejected check".to_string(),
         ));
     }
-    if att.kernels_passed.is_empty() {
-        return Err(DurerError::InvalidSignature(
-            "External LeanParanoid attestation recorded zero passing kernels".to_string(),
-        ));
+    let passed_set: BTreeSet<&str> = att.kernels_passed.iter().map(|s| s.trim()).collect();
+    let missing_kernels: Vec<&str> = REQUIRED_PARANOID_KERNELS
+        .iter()
+        .copied()
+        .filter(|k| !passed_set.contains(*k))
+        .collect();
+    if !missing_kernels.is_empty() {
+        return Err(DurerError::InvalidSignature(format!(
+            "External LeanParanoid attestation missing required kernel(s): {}",
+            missing_kernels.join(", ")
+        )));
     }
     let permitted: BTreeSet<&str> = PERMITTED_AXIOMS.iter().copied().collect();
     for ax in &att.axioms_used {
@@ -1048,12 +1095,15 @@ mod tests {
                 .unwrap();
         assert!(!bad_canary.passed);
 
-        // External LeanParanoid attestation sign + verify + tamper fail
+        // External LeanParanoid attestation sign + verify + trusted key pinning (#25)
         let dir = tempdir().unwrap();
         let sk = generate_ed25519_signing_key().unwrap();
+        let pk_hex = hex::encode(sk.verifying_key().to_bytes());
+        let other_sk = generate_ed25519_signing_key().unwrap();
+        let other_pk_hex = hex::encode(other_sk.verifying_key().to_bytes());
         let art = "b".repeat(64);
         let sol = "c".repeat(64);
-        let kernels: Vec<String> = PARANOID_MULTI_KERNELS
+        let kernels: Vec<String> = REQUIRED_PARANOID_KERNELS
             .iter()
             .map(|s| (*s).to_string())
             .collect();
@@ -1072,12 +1122,64 @@ mod tests {
         .unwrap();
         let att_path = dir.path().join("lean_paranoid.attestation.json");
         fs::write(&att_path, serde_json::to_string_pretty(&att).unwrap()).unwrap();
-        let verified = verify_external_lean_attestation(att_path.to_str().unwrap()).unwrap();
+
+        // Fail closed when no trusted pubkeys are supplied.
+        assert!(verify_external_lean_attestation(att_path.to_str().unwrap()).is_err());
+        assert!(
+            verify_external_lean_attestation_with_trusted_keys(att_path.to_str().unwrap(), &[])
+                .is_err()
+        );
+        // Untrusted key fails closed.
+        assert!(
+            verify_external_lean_attestation_with_trusted_keys(
+                att_path.to_str().unwrap(),
+                &[other_pk_hex]
+            )
+            .is_err()
+        );
+        // Trusted key + all 5 kernels succeeds (case-insensitive hex).
+        let verified = verify_external_lean_attestation_with_trusted_keys(
+            att_path.to_str().unwrap(),
+            &[pk_hex.to_ascii_uppercase()],
+        )
+        .unwrap();
         assert_eq!(verified.artifact_digest_hex, art);
+
+        // Fewer than 5 kernels fails closed even when signed by a trusted key.
+        let few_att = sign_external_lean_attestation(
+            &sk,
+            "paraproof-v0.1",
+            "leanprover/lean4:v4.36.0",
+            &art,
+            &sol,
+            &["lean4_official".to_string(), "nanoda".to_string(), "lean4lean".to_string()],
+            &axioms,
+            true,
+            true,
+        )
+        .unwrap();
+        let few_json = serde_json::to_string(&few_att).unwrap();
+        assert!(
+            verify_external_lean_attestation_with_trusted_keys(&few_json, &[pk_hex.clone()])
+                .is_err()
+        );
+
+        // Studio demo schema fails closed even when signed by a trusted key.
+        let mut demo = att.clone();
+        demo.schema = "drypoint-studio-demo-v1".to_string();
+        let demo_msg = canonical_lean_attestation_message(&demo);
+        demo.signature_hex = sign_hex(&sk, &demo_msg);
+        let demo_json = serde_json::to_string(&demo).unwrap();
+        assert!(
+            verify_external_lean_attestation_with_trusted_keys(&demo_json, &[pk_hex.clone()])
+                .is_err()
+        );
 
         let mut tampered = att;
         tampered.axioms_used.push("sorryAx".to_string());
         let bad_json = serde_json::to_string(&tampered).unwrap();
-        assert!(verify_external_lean_attestation(&bad_json).is_err());
+        assert!(
+            verify_external_lean_attestation_with_trusted_keys(&bad_json, &[pk_hex]).is_err()
+        );
     }
 }

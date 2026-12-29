@@ -6,18 +6,19 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
 use durer::{
-    ATTESTATION_FILENAME, AdapterReceiptRecord, CommitRequest, DEFAULT_EVALUE_ALPHA,
-    DEFAULT_KL_BUDGET, DEFAULT_MIN_ACCEPTANCE_RATE, DEFAULT_SLEEP_CYCLE_STEPS,
-    DIR_RECEIPT_FILENAME, DaemonRequest, DaemonResponse, DurerError, MAX_LEAN_TOKENS,
-    PromotionDecision, SLEEP_DEFLATION_TRIGGER, SyncPayload, Timescale, WitnessRole,
-    all_model_specs, audit_comparator_config, audit_solution_source, blake3_hex,
+    ATTESTATION_FILENAME, AdapterAttestation, AdapterReceiptRecord, CommitRequest,
+    DEFAULT_EVALUE_ALPHA, DEFAULT_KL_BUDGET, DEFAULT_MIN_ACCEPTANCE_RATE,
+    DEFAULT_SLEEP_CYCLE_STEPS, DIR_RECEIPT_FILENAME, DaemonRequest, DaemonResponse, DurerError,
+    MAX_LEAN_TOKENS, PromotionDecision, SLEEP_DEFLATION_TRIGGER, SyncPayload, Timescale,
+    WitnessRole, all_model_specs, audit_comparator_config, audit_solution_source, blake3_hex,
     build_adapter_attestation, build_selection_report, build_split_manifest,
     combine_multiseed_decisions, compute_shard_delta_raw, enforce_keyfile_permissions,
     evaluate_sleep_trigger, evaluate_speculative_governor, export_portable_skill_md,
     generate_html_report, generate_solution_lean, get_model_spec, is_gsm8k_correct, paired_e_value,
     power_report, promotion_decision_from_jsonl, read_frame, route_memory_payload,
-    sign_adapter_witness, verify_adapter_directory_receipt, verify_external_lean_attestation,
-    verify_merkle_inclusion_hex, write_frame, write_sparse_delta_bundle, write_split_manifest,
+    sign_adapter_witness, verify_adapter_directory_receipt,
+    verify_external_lean_attestation_with_trusted_keys, verify_merkle_inclusion_hex, write_frame,
+    write_sparse_delta_bundle, write_split_manifest,
 };
 use durer_edge::{EdgeConfig, EdgeState, query_commitd_head, run_mcp_stdio, serve_http};
 use ed25519_dalek::SigningKey;
@@ -208,6 +209,12 @@ enum Commands {
         timescale: String,
         #[arg(long)]
         ring0_pubkey_hex: Option<String>,
+        #[arg(long)]
+        certificate: Option<PathBuf>,
+        #[arg(long)]
+        solution: Option<PathBuf>,
+        #[arg(long)]
+        lean_project_dir: Option<PathBuf>,
     },
     /// Launch native Rust Edge HTTP/MCP gateway or stdio MCP server.
     Serve {
@@ -279,6 +286,8 @@ enum Commands {
     VerifyParanoid {
         #[arg(long)]
         attestation: PathBuf,
+        #[arg(long = "trusted-pubkey")]
+        trusted_pubkeys: Vec<String>,
     },
     /// Enforce ADR-0005 parametric-vs-CAS-retrieval routing for a memory payload kind.
     RouteMemory {
@@ -565,6 +574,9 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
             mech_key,
             timescale,
             ring0_pubkey_hex,
+            certificate,
+            solution,
+            lean_project_dir,
         } => {
             let att_path = adapter_dir.join(ATTESTATION_FILENAME);
             if !att_path.is_file() {
@@ -573,7 +585,96 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
                     att_path.display()
                 )));
             }
-            let digest = blake3_hex(&fs::read(&att_path)?);
+            let att_bytes = fs::read(&att_path)?;
+            let digest = blake3_hex(&att_bytes);
+            let att: AdapterAttestation = serde_json::from_slice(&att_bytes).map_err(|e| {
+                DurerError::InvalidInput(format!("invalid attestation JSON: {e}"))
+            })?;
+            // Issue #27: refuse to sign as LeanParanoid without a verified passing Lean certificate
+            // and kernel-compiled Solution.lean.
+            if att.certificate_mode != "lean" {
+                return Err(DurerError::InvalidInput(format!(
+                    "commit refused: attestation certificate_mode is '{}', expected 'lean'",
+                    att.certificate_mode
+                )));
+            }
+            let expected_cert_blake3 = att.certificate_blake3.as_deref().ok_or_else(|| {
+                DurerError::InvalidInput(
+                    "commit refused: attestation missing certificate_blake3".to_string(),
+                )
+            })?;
+            let cert_path = certificate.unwrap_or_else(|| adapter_dir.join("certificate.json"));
+            if !cert_path.is_file() {
+                return Err(DurerError::NotFound(format!(
+                    "commit refused: missing certificate.json at {}",
+                    cert_path.display()
+                )));
+            }
+            let cert_bytes = fs::read(&cert_path)?;
+            let actual_cert_digest = blake3_hex(&cert_bytes);
+            if actual_cert_digest != expected_cert_blake3 {
+                return Err(DurerError::InvalidDigest(format!(
+                    "commit refused: certificate.json BLAKE3 mismatch (expected {expected_cert_blake3}, got {actual_cert_digest})"
+                )));
+            }
+            let cert_val: serde_json::Value = serde_json::from_slice(&cert_bytes).map_err(|e| {
+                DurerError::InvalidInput(format!(
+                    "commit refused: invalid certificate JSON {}: {e}",
+                    cert_path.display()
+                ))
+            })?;
+            if cert_val.get("envelope_pass").and_then(|v| v.as_bool()) != Some(true) {
+                return Err(DurerError::InvalidInput(format!(
+                    "commit refused: {} does not have envelope_pass=true",
+                    cert_path.display()
+                )));
+            }
+            let sol_path = solution.unwrap_or_else(|| adapter_dir.join("Solution.lean"));
+            if !sol_path.is_file() {
+                return Err(DurerError::NotFound(format!(
+                    "commit refused: missing Solution.lean at {}",
+                    sol_path.display()
+                )));
+            }
+            let sol_src = fs::read_to_string(&sol_path)?;
+            let static_res = audit_solution_source(&sol_src, MAX_LEAN_TOKENS, false);
+            if !static_res.passed {
+                return Err(DurerError::StaticGate(format!(
+                    "commit refused: Solution.lean failed static gate: {}",
+                    static_res.violations.join(", ")
+                )));
+            }
+            let abs_sol_path = fs::canonicalize(&sol_path)?;
+            let lean_dir = lean_project_dir.unwrap_or_else(|| PathBuf::from("formal_lean"));
+            if !lean_dir.is_dir() {
+                return Err(DurerError::NotFound(format!(
+                    "commit refused: Lean project directory not found: {}",
+                    lean_dir.display()
+                )));
+            }
+            let lake_bin = std::env::var_os("HOME")
+                .map(|h| PathBuf::from(h).join(".elan").join("bin").join("lake"))
+                .filter(|p| p.is_file())
+                .unwrap_or_else(|| PathBuf::from("lake"));
+            let output = std::process::Command::new(&lake_bin)
+                .args(["env", "lean"])
+                .arg(&abs_sol_path)
+                .current_dir(&lean_dir)
+                .output()
+                .map_err(|e| {
+                    DurerError::StaticGate(format!(
+                        "commit refused: failed to run {} env lean: {e}",
+                        lake_bin.display()
+                    ))
+                })?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                return Err(DurerError::StaticGate(format!(
+                    "commit refused: Solution.lean failed Lean compilation: {stderr}{stdout}"
+                )));
+            }
+
             let ts = parse_timescale(&timescale)?;
             let head = query_commitd_head(&socket).await?;
             let lean_sk = load_ed25519_signing_key(&lean_key)?;
@@ -812,8 +913,14 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
                 ));
             }
         }
-        Commands::VerifyParanoid { attestation } => {
-            let att = verify_external_lean_attestation(&attestation.to_string_lossy())?;
+        Commands::VerifyParanoid {
+            attestation,
+            trusted_pubkeys,
+        } => {
+            let att = verify_external_lean_attestation_with_trusted_keys(
+                &attestation.to_string_lossy(),
+                &trusted_pubkeys,
+            )?;
             println!("{}", serde_json::to_string_pretty(&att)?);
         }
         Commands::RouteMemory { kind } => {

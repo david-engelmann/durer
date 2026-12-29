@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use ed25519_dalek::VerifyingKey;
 use serde::{Deserialize, Serialize};
 
-use crate::attestation::{ATTESTATION_FILENAME, AdapterReceiptRecord, blake3_hex};
+use crate::attestation::{ATTESTATION_FILENAME, ATTESTATION_SCHEMA, AdapterAttestation, AdapterReceiptRecord, blake3_hex};
 use crate::error::DurerError;
 use crate::merkle::verify_inclusion_proof;
 use crate::witness::verify_ring0_receipt_signature;
@@ -256,6 +256,84 @@ pub fn digest_adapter_attestation_file(
     }
     let digest = blake3_hex(&fs::read(&att_path)?);
     Ok((att_path, digest))
+}
+
+/// Fail-closed verification of a `SyncPayload::LoraAdapter` source attestation and its Lean certificate (#27).
+pub fn verify_lora_source_attestation(
+    source_path: &Path,
+    expected_digest_hex: &str,
+) -> Result<AdapterAttestation, DurerError> {
+    let att_path = if source_path.is_dir() {
+        source_path.join(ATTESTATION_FILENAME)
+    } else {
+        source_path.to_path_buf()
+    };
+    if !att_path.is_file() {
+        return Err(DurerError::NotFound(format!(
+            "missing LoRA attestation file: {}",
+            att_path.display()
+        )));
+    }
+    let att_bytes = fs::read(&att_path)?;
+    let actual_digest = blake3_hex(&att_bytes);
+    if actual_digest != expected_digest_hex {
+        return Err(DurerError::InvalidDigest(format!(
+            "LoRA attestation BLAKE3 mismatch: expected {expected_digest_hex}, got {actual_digest}"
+        )));
+    }
+    let att: AdapterAttestation = serde_json::from_slice(&att_bytes).map_err(|e| {
+        DurerError::InvalidInput(format!(
+            "invalid adapter attestation JSON {}: {e}",
+            att_path.display()
+        ))
+    })?;
+    if att.schema != ATTESTATION_SCHEMA {
+        return Err(DurerError::InvalidInput(format!(
+            "unexpected attestation schema '{}'",
+            att.schema
+        )));
+    }
+    if att.certificate_mode != "lean" {
+        return Err(DurerError::InvalidInput(format!(
+            "LoRA commit refused: certificate_mode is '{}', expected 'lean'",
+            att.certificate_mode
+        )));
+    }
+    let expected_cert_blake3 = att.certificate_blake3.as_deref().ok_or_else(|| {
+        DurerError::InvalidInput(
+            "LoRA commit refused: attestation missing certificate_blake3".to_string(),
+        )
+    })?;
+    let parent = att_path
+        .parent()
+        .ok_or_else(|| DurerError::InvalidInput("attestation path has no parent".to_string()))?;
+    let cert_path = parent.join("certificate.json");
+    if !cert_path.is_file() {
+        return Err(DurerError::NotFound(format!(
+            "LoRA commit refused: missing certificate.json at {}",
+            cert_path.display()
+        )));
+    }
+    let cert_bytes = fs::read(&cert_path)?;
+    let actual_cert_digest = blake3_hex(&cert_bytes);
+    if actual_cert_digest != expected_cert_blake3 {
+        return Err(DurerError::InvalidDigest(format!(
+            "certificate.json BLAKE3 mismatch: expected {expected_cert_blake3}, got {actual_cert_digest}"
+        )));
+    }
+    let cert_val: serde_json::Value = serde_json::from_slice(&cert_bytes).map_err(|e| {
+        DurerError::InvalidInput(format!(
+            "invalid certificate.json {}: {e}",
+            cert_path.display()
+        ))
+    })?;
+    if cert_val.get("envelope_pass").and_then(|v| v.as_bool()) != Some(true) {
+        return Err(DurerError::InvalidInput(format!(
+            "LoRA commit refused: {} does not have envelope_pass=true",
+            cert_path.display()
+        )));
+    }
+    Ok(att)
 }
 
 fn validate_itemsize(itemsize: usize, dtype_str: &str) -> Result<(), DurerError> {
@@ -765,5 +843,84 @@ mod tests {
             read_and_verify_sparse_delta_bundle(&bundle_path),
             Err(DurerError::InvalidDigest(_))
         ));
+    }
+
+    #[test]
+    fn lora_source_attestation_rejects_failing_and_missing_certs() {
+        use crate::attestation::build_adapter_attestation;
+
+        let dir = tempdir().unwrap();
+        let promo_path = dir.path().join("promotion.json");
+        fs::write(&promo_path, r#"{"promote":true,"anchor_kl":0.001}"#).unwrap();
+
+        // Case 1: valid passing certificate
+        let ok_dir = dir.path().join("ok");
+        fs::create_dir_all(&ok_dir).unwrap();
+        fs::write(ok_dir.join("adapter_model.safetensors"), b"weights").unwrap();
+        let ok_cert = ok_dir.join("certificate.json");
+        fs::write(&ok_cert, r#"{"envelope_pass":true}"#).unwrap();
+        let (ok_att, ok_digest, _) = build_adapter_attestation(
+            &ok_dir,
+            "ok-1",
+            "lora",
+            "Qwen/Qwen3-1.7B",
+            "main",
+            "text2sql_final_exam",
+            None,
+            &promo_path,
+            Some(&ok_cert),
+            "lean",
+        )
+        .unwrap();
+        assert!(verify_lora_source_attestation(&ok_att, &ok_digest).is_ok());
+
+        // Case 2: "none" certificate_mode rejected by commitd check
+        let none_dir = dir.path().join("none");
+        fs::create_dir_all(&none_dir).unwrap();
+        fs::write(none_dir.join("adapter_model.safetensors"), b"two").unwrap();
+        let (none_att, none_digest, _) = build_adapter_attestation(
+            &none_dir,
+            "none",
+            "lora",
+            "Qwen/Qwen3-1.7B",
+            "main",
+            "text2sql_final_exam",
+            None,
+            &promo_path,
+            None,
+            "none",
+        )
+        .unwrap();
+        assert!(verify_lora_source_attestation(&none_att, &none_digest).is_err());
+
+        // Case 3: forged attestation pointing to envelope_pass=false certificate rejected
+        let fail_dir = dir.path().join("failing");
+        fs::create_dir_all(&fail_dir).unwrap();
+        fs::write(fail_dir.join("adapter_model.safetensors"), b"one").unwrap();
+        let fail_cert = fail_dir.join("certificate.json");
+        let fail_cert_bytes = br#"{"envelope_pass":false,"spectral_pass":false}"#;
+        fs::write(&fail_cert, fail_cert_bytes).unwrap();
+        let fail_att_json = serde_json::json!({
+            "adapter_files": {"adapter_model.safetensors": blake3_hex(b"one")},
+            "adapter_id": "failing",
+            "adapter_type": "lora",
+            "anchor_kl_source": null,
+            "base_model_id": "Qwen/Qwen3-1.7B",
+            "base_model_revision": "main",
+            "certificate_blake3": blake3_hex(fail_cert_bytes),
+            "certificate_mode": "lean",
+            "eval_manifest_sha256": null,
+            "max_logit_shift": null,
+            "measured_anchor_kl": null,
+            "promotion_json_blake3": blake3_hex(&fs::read(&promo_path).unwrap()),
+            "schema": ATTESTATION_SCHEMA,
+            "task_id": "text2sql_final_exam"
+        });
+        let fail_att_bytes = serde_json::to_vec(&fail_att_json).unwrap();
+        let fail_att_path = fail_dir.join(ATTESTATION_FILENAME);
+        fs::write(&fail_att_path, &fail_att_bytes).unwrap();
+        assert!(
+            verify_lora_source_attestation(&fail_att_path, &blake3_hex(&fail_att_bytes)).is_err()
+        );
     }
 }

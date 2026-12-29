@@ -5,9 +5,9 @@ use std::time::Instant;
 
 use durer::{
     CommitRequest, DaemonRequest, DaemonResponse, Keyring, PersistentLedger, SyncPayload,
-    Timescale, WitnessAttestation, WitnessRole, canonical_commit_message,
-    generate_ed25519_signing_key, read_frame, sign_hex, verify_inclusion_proof,
-    verify_ring0_receipt_signature, write_frame,
+    Timescale, WitnessAttestation, WitnessRole, build_adapter_attestation,
+    canonical_commit_message, generate_ed25519_signing_key, read_frame, sign_hex,
+    verify_inclusion_proof, verify_ring0_receipt_signature, write_frame,
 };
 use durer_commitd::mock_vllm::{FaultMode, spawn_mock_vllm};
 use durer_commitd::peercred::PeerAuthPolicy;
@@ -92,9 +92,30 @@ async fn thousand_fault_injected_sync_cycles_zero_corruption() {
     });
 
     let lora_payload = b"safetensors-tau1-tiny-lora-weights";
-    let lora_path = src_dir.join("adapter.safetensors");
+    let lora_path = src_dir.join("adapter_model.safetensors");
     std::fs::write(&lora_path, lora_payload).unwrap();
-    let lora_digest = blake3::hash(lora_payload).to_hex().to_string();
+    let promo_path = src_dir.join("promotion.json");
+    std::fs::write(
+        &promo_path,
+        r#"{"promote":true,"anchor_kl":0.001,"max_logit_shift":0.04,"anchor_kl_source":"measured"}"#,
+    )
+    .unwrap();
+    let cert_path = src_dir.join("certificate.json");
+    std::fs::write(&cert_path, r#"{"envelope_pass":true}"#).unwrap();
+    let (att_path, lora_digest, _) = build_adapter_attestation(
+        &src_dir,
+        "lora-fixture",
+        "lora",
+        "Qwen/Qwen3-8B",
+        "main",
+        "text2sql",
+        None,
+        &promo_path,
+        Some(&cert_path),
+        "lean",
+    )
+    .unwrap();
+    let lora_path = att_path;
 
     let mut stream = UnixStream::connect(&sock_path).await.unwrap();
     let mut expected_version = 0u64;

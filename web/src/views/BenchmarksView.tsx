@@ -74,7 +74,9 @@ export const BenchmarksView: React.FC = () => {
           Every figure is transcribed directly from archived NVIDIA L4 and A100-80GB ledgers in{" "}
           <code>docs/fleet/TRAINING_RESULTS.md</code> — spanning <code>text2sql_heldout</code>, the
           sealed 2,330-row final exam, <code>Spider</code> OOD, <code>CISPO</code>/<code>SFT</code>/
-          <code>SDPO</code>, and <code>open-v1</code> <code>TPL-1</code> champions.
+          <code>SDPO</code>, and <code>open-v1</code> <code>TPL-1</code> champions. Multi-round SQL
+          runs gated each round against the prior checkpoint (shown under <strong>Per-Round Drift</strong>),
+          separate from <strong>Cumulative Drift vs Base</strong>.
         </p>
       </div>
 
@@ -178,11 +180,12 @@ export const BenchmarksView: React.FC = () => {
                 <th className="num sortable" onClick={() => toggleSort("z")}>
                   z {sortKey === "z" ? (sortDir === -1 ? "v" : "^") : ""}
                 </th>
+                <th className="num">Per-Round Drift</th>
                 <th className="num sortable" onClick={() => toggleSort("tv")}>
-                  TV {sortKey === "tv" ? (sortDir === -1 ? "v" : "^") : ""}
+                  Cum. TV vs Base {sortKey === "tv" ? (sortDir === -1 ? "v" : "^") : ""}
                 </th>
                 <th className="num sortable" onClick={() => toggleSort("kl")}>
-                  KL {sortKey === "kl" ? (sortDir === -1 ? "v" : "^") : ""}
+                  Cum. KL vs Base {sortKey === "kl" ? (sortDir === -1 ? "v" : "^") : ""}
                 </th>
                 <th className="num sortable" onClick={() => toggleSort("ptsPerTv")}>
                   pts/TV {sortKey === "ptsPerTv" ? (sortDir === -1 ? "v" : "^") : ""}
@@ -216,11 +219,23 @@ export const BenchmarksView: React.FC = () => {
                     {r.delta > 0 ? `+${r.delta.toFixed(2)}` : r.delta.toFixed(2)}
                   </td>
                   <td className="num">{r.z !== null ? r.z.toFixed(2) : "-"}</td>
+                  <td className="num mono" style={{ fontSize: 11.5 }}>
+                    {r.roundTv != null || r.roundKl != null
+                      ? `TV ${r.roundTv != null ? r.roundTv.toFixed(4) : "-"} / KL ${r.roundKl != null ? r.roundKl.toFixed(4) : "-"}`
+                      : r.tv != null
+                        ? `TV ${r.tv.toFixed(4)} / KL ${r.kl != null ? r.kl.toFixed(4) : "-"}`
+                        : "-"}
+                  </td>
                   <td className="num">{r.tv !== null ? r.tv.toFixed(4) : "-"}</td>
                   <td className="num">{r.kl !== null ? r.kl.toFixed(4) : "-"}</td>
                   <td className="num">{r.ptsPerTv !== null ? r.ptsPerTv.toFixed(1) : "-"}</td>
                   <td>
                     <span className={`badge ${badgeClass(r.outcome)}`}>{r.status}</span>
+                    {r.note && (
+                      <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)", marginTop: 3, maxWidth: 260 }}>
+                        {r.note}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

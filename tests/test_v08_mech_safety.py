@@ -74,12 +74,14 @@ def test_eap_ig_delta_crosscoder_and_pvg_rust_auditors() -> None:
 
 def test_external_mech_attestation_rejects_bad_and_missing(tmp_path: Path) -> None:
     missing = tmp_path / "missing.json"
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(ValueError):
         verify_external_mech_attestation(missing)
+    with pytest.raises(FileNotFoundError):
+        verify_external_mech_attestation(missing, trusted_pubkeys=["0" * 64])
 
     bad = json.dumps({"schema": "wrong-schema", "artifact_digest_hex": "a" * 64})
     with pytest.raises(ValueError):
-        verify_external_mech_attestation(bad)
+        verify_external_mech_attestation(bad, trusted_pubkeys=["0" * 64])
 
 
 def test_mechanistic_safety_lean_passes_static_gate_and_ci_wiring() -> None:

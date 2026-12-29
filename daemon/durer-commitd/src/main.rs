@@ -66,6 +66,10 @@ struct KeyringPublicManifest {
     ring0_pubkey_hex: String,
     lean_witnesses: HashMap<String, String>,
     mech_witnesses: HashMap<String, String>,
+    #[serde(default)]
+    trusted_external_lean_pubkeys: Vec<String>,
+    #[serde(default)]
+    trusted_external_mech_pubkeys: Vec<String>,
 }
 
 fn write_secret_hex(path: &Path, secret_bytes: &[u8; 32]) -> Result<(), DurerError> {
@@ -131,6 +135,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ring0_pubkey_hex: hex::encode(ring0_sk.verifying_key().to_bytes()),
                 lean_witnesses: lean_map,
                 mech_witnesses: mech_map,
+                trusted_external_lean_pubkeys: Vec::new(),
+                trusted_external_mech_pubkeys: Vec::new(),
             };
             std::fs::write(
                 out_dir.join("keyring.pub.json"),
@@ -162,7 +168,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 mech_keys.insert(id, parse_verifying_key_hex(&pk_hex)?);
             }
 
-            let keyring = Keyring::new(lean_keys, mech_keys, ring0_sk);
+            let keyring = Keyring::new(lean_keys, mech_keys, ring0_sk).with_trusted_external_pubkeys(
+                manifest.trusted_external_lean_pubkeys,
+                manifest.trusted_external_mech_pubkeys,
+            );
             let persistent_ledger = PersistentLedger::open(&ledger)?;
             std::fs::create_dir_all(&cas_dir)?;
             if let Some(parent) = socket.parent()

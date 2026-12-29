@@ -63,7 +63,7 @@ pub use mech_safety::{
     ExternalMechAttestation, IgsReport, MECH_ATTESTATION_SCHEMA, PvgRedTeamReport,
     compute_fisher_rao_igs, evaluate_eap_ig_circuit_preservation, evaluate_pvg_redteam,
     rank_delta_crosscoder_latents, sign_external_mech_attestation,
-    verify_external_mech_attestation,
+    verify_external_mech_attestation, verify_external_mech_attestation_with_trusted_keys,
 };
 pub use merkle::{
     MerkleTree, PersistentLedger, empty_root, hash_leaf, hash_node, verify_inclusion_proof,
@@ -98,9 +98,10 @@ pub use static_gate::{
     BINARY32_UNIT_ROUNDOFF, CommitEnvelopeCert, ExternalLeanAttestation, KNOWN_PARANOID_KERNELS,
     KernelCheckOutcome, LEAN_ATTESTATION_SCHEMA, MAX_LEAN_TOKENS, MatrixF32,
     PARANOID_MULTI_KERNELS, PERMITTED_AXIOMS, ParanoidReplayReport, REQUIRED_KERNELS,
-    StaticAuditResult, audit_comparator_config, audit_solution_source, evaluate_paranoid_replay,
-    sign_external_lean_attestation, verify_commit_envelope_numerics,
-    verify_external_lean_attestation, verify_lossless_rejection_sampling,
+    REQUIRED_PARANOID_KERNELS, StaticAuditResult, audit_comparator_config, audit_solution_source,
+    evaluate_paranoid_replay, sign_external_lean_attestation, verify_commit_envelope_numerics,
+    verify_external_lean_attestation, verify_external_lean_attestation_with_trusted_keys,
+    verify_lossless_rejection_sampling,
 };
 pub use stats::{
     DEFAULT_BET_GRID, DEFAULT_EVALUE_ALPHA, DEFAULT_KL_BUDGET, DEFAULT_MIN_N, EValueReport,
@@ -115,7 +116,8 @@ pub use sync_core::{
     ResolvedLora, SPARSE_DELTA_BUNDLE_SCHEMA, SparseDeltaBundle, SparseShardDeltaRaw,
     adapter_receipt_record_from_commit, apply_shard_delta_raw, compute_shard_delta_raw,
     digest_adapter_attestation_file, read_and_verify_sparse_delta_bundle, resolve_cas_lora_receipt,
-    two_bucket_pack_sizes, verify_merkle_inclusion_hex, write_sparse_delta_bundle,
+    two_bucket_pack_sizes, verify_lora_source_attestation, verify_merkle_inclusion_hex,
+    write_sparse_delta_bundle,
 };
 pub use tasks_eval::{
     extract_completion_answer, extract_reference_answer, is_gsm8k_correct, normalize_number,

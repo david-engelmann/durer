@@ -123,7 +123,7 @@ def test_e2e_loop_promotes_commits_and_verifies_adapter_receipt_with_tamper_chec
                 "dev_limit": 30,
                 "test_limit": 40,
                 "anchor_size": 8,
-                "certificate": "none",
+                "certificate": "lean",
                 "train": {"steps": 2, "u": 13, "rank": 4},
                 "gate": {"z_threshold": 2.0, "kl_budget": 0.003362, "min_n": 30},
                 "receipt": {
