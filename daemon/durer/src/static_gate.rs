@@ -1152,7 +1152,11 @@ mod tests {
             "leanprover/lean4:v4.36.0",
             &art,
             &sol,
-            &["lean4_official".to_string(), "nanoda".to_string(), "lean4lean".to_string()],
+            &[
+                "lean4_official".to_string(),
+                "nanoda".to_string(),
+                "lean4lean".to_string(),
+            ],
             &axioms,
             true,
             true,
@@ -1160,8 +1164,11 @@ mod tests {
         .unwrap();
         let few_json = serde_json::to_string(&few_att).unwrap();
         assert!(
-            verify_external_lean_attestation_with_trusted_keys(&few_json, &[pk_hex.clone()])
-                .is_err()
+            verify_external_lean_attestation_with_trusted_keys(
+                &few_json,
+                std::slice::from_ref(&pk_hex)
+            )
+            .is_err()
         );
 
         // Studio demo schema fails closed even when signed by a trusted key.
@@ -1171,15 +1178,16 @@ mod tests {
         demo.signature_hex = sign_hex(&sk, &demo_msg);
         let demo_json = serde_json::to_string(&demo).unwrap();
         assert!(
-            verify_external_lean_attestation_with_trusted_keys(&demo_json, &[pk_hex.clone()])
-                .is_err()
+            verify_external_lean_attestation_with_trusted_keys(
+                &demo_json,
+                std::slice::from_ref(&pk_hex)
+            )
+            .is_err()
         );
 
         let mut tampered = att;
         tampered.axioms_used.push("sorryAx".to_string());
         let bad_json = serde_json::to_string(&tampered).unwrap();
-        assert!(
-            verify_external_lean_attestation_with_trusted_keys(&bad_json, &[pk_hex]).is_err()
-        );
+        assert!(verify_external_lean_attestation_with_trusted_keys(&bad_json, &[pk_hex]).is_err());
     }
 }

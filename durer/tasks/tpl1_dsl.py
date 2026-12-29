@@ -386,8 +386,14 @@ def generate_tpl1_v2_examples(seed: int, count: int) -> tuple[list[dict[str, Any
                 f"Rule 4 (fallback): otherwise clamp amount into [{lo}, {hi}].",
             ]
 
-            def _four_distinct(amt: int) -> bool:
-                vals = {0, amt * mul_v, amt + add_v, max(lo, min(hi, amt))}
+            def _four_distinct(
+                amt: int,
+                _mul: int = mul_v,
+                _add: int = add_v,
+                _lo: int = lo,
+                _hi: int = hi,
+            ) -> bool:
+                vals = {0, amt * _mul, amt + _add, max(_lo, min(_hi, amt))}
                 return len(vals) == 4
 
             if _four_distinct(100):
@@ -404,7 +410,7 @@ def generate_tpl1_v2_examples(seed: int, count: int) -> tuple[list[dict[str, Any
                 _make_input(score_hi - 1, age_cut - 1, amt_base, t1, non_r, False),
                 # 4. wrong tier for Rule 2 (ELSE)
                 _make_input(score_hi, age_cut - 1, amt_base, non_t1, non_r, False),
-                # 5. Rule 3 hit via r1, age at age_cut (would fall through to ELSE if Rule 3 omitted)
+                # 5. Rule 3 hit via r1, age=age_cut (falls through to ELSE if Rule 3 omitted)
                 _make_input(score_lo, age_cut, amt_base, non_t1, r1, False),
                 # 6. Rule 3 hit via r2, age at age_cut
                 _make_input(score_lo, age_cut, amt_base, non_t1, r2, False),
@@ -458,8 +464,7 @@ def generate_tpl1_v2_examples(seed: int, count: int) -> tuple[list[dict[str, Any
             ]
 
         test_cases = [
-            {"input": inp, "expected": eval_tpl1_program(prog, inp)}
-            for inp in raw_inputs
+            {"input": inp, "expected": eval_tpl1_program(prog, inp)} for inp in raw_inputs
         ]
         prompt = (
             "Write a single-line TPL-1 policy program implementing these rules in order:\n"

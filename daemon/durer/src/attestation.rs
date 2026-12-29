@@ -420,34 +420,38 @@ mod tests {
         assert!(att_path.is_file());
 
         // Issue #27: certificate_mode="lean" refuses missing or failing certificate.json.
-        assert!(build_adapter_attestation(
-            &ad_dir,
-            "adapter-missing-cert",
-            "lora",
-            "Qwen/Qwen3-0.6B",
-            "main",
-            "text2sql",
-            None,
-            &promo_path,
-            None,
-            "lean",
-        )
-        .is_err());
+        assert!(
+            build_adapter_attestation(
+                &ad_dir,
+                "adapter-missing-cert",
+                "lora",
+                "Qwen/Qwen3-0.6B",
+                "main",
+                "text2sql",
+                None,
+                &promo_path,
+                None,
+                "lean",
+            )
+            .is_err()
+        );
         let bad_cert_path = dir.path().join("bad_certificate.json");
         fs::write(&bad_cert_path, r#"{"envelope_pass":false}"#).unwrap();
-        assert!(build_adapter_attestation(
-            &ad_dir,
-            "adapter-bad-cert",
-            "lora",
-            "Qwen/Qwen3-0.6B",
-            "main",
-            "text2sql",
-            None,
-            &promo_path,
-            Some(&bad_cert_path),
-            "lean",
-        )
-        .is_err());
+        assert!(
+            build_adapter_attestation(
+                &ad_dir,
+                "adapter-bad-cert",
+                "lora",
+                "Qwen/Qwen3-0.6B",
+                "main",
+                "text2sql",
+                None,
+                &promo_path,
+                Some(&bad_cert_path),
+                "lean",
+            )
+            .is_err()
+        );
 
         let lean_sk = generate_ed25519_signing_key().unwrap();
         let mech_sk = generate_ed25519_signing_key().unwrap();

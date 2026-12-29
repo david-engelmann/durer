@@ -587,9 +587,8 @@ async fn run_command(cmd: Commands) -> Result<(), DurerError> {
             }
             let att_bytes = fs::read(&att_path)?;
             let digest = blake3_hex(&att_bytes);
-            let att: AdapterAttestation = serde_json::from_slice(&att_bytes).map_err(|e| {
-                DurerError::InvalidInput(format!("invalid attestation JSON: {e}"))
-            })?;
+            let att: AdapterAttestation = serde_json::from_slice(&att_bytes)
+                .map_err(|e| DurerError::InvalidInput(format!("invalid attestation JSON: {e}")))?;
             // Issue #27: refuse to sign as LeanParanoid without a verified passing Lean certificate
             // and kernel-compiled Solution.lean.
             if att.certificate_mode != "lean" {

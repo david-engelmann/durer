@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use ed25519_dalek::VerifyingKey;
 use serde::{Deserialize, Serialize};
 
-use crate::attestation::{ATTESTATION_FILENAME, ATTESTATION_SCHEMA, AdapterAttestation, AdapterReceiptRecord, blake3_hex};
+use crate::attestation::{
+    ATTESTATION_FILENAME, ATTESTATION_SCHEMA, AdapterAttestation, AdapterReceiptRecord, blake3_hex,
+};
 use crate::error::DurerError;
 use crate::merkle::verify_inclusion_proof;
 use crate::witness::verify_ring0_receipt_signature;

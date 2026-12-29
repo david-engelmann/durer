@@ -16,7 +16,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from durer.sync_plugins import (
     DurerLoRAReceiptResolver,
-    blake3_hex,
     query_commitd_head,
     sign_adapter_witness,
 )

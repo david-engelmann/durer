@@ -632,8 +632,6 @@ mod tests {
         let mut tampered = att.clone();
         tampered.igs_value = 0.001;
         let bad_json = serde_json::to_string(&tampered).unwrap();
-        assert!(
-            verify_external_mech_attestation_with_trusted_keys(&bad_json, &[pk_hex]).is_err()
-        );
+        assert!(verify_external_mech_attestation_with_trusted_keys(&bad_json, &[pk_hex]).is_err());
     }
 }

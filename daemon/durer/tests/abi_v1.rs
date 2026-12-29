@@ -71,9 +71,12 @@ fn v1_interoperable_schemas_and_bundles_roundtrip() {
     let mech_json = serde_json::to_string(&mech_att).unwrap();
     assert!(verify_external_mech_attestation(&mech_json).is_err());
     assert_eq!(
-        verify_external_mech_attestation_with_trusted_keys(&mech_json, &[pk_hex.clone()])
-            .unwrap()
-            .artifact_digest_hex,
+        verify_external_mech_attestation_with_trusted_keys(
+            &mech_json,
+            std::slice::from_ref(&pk_hex),
+        )
+        .unwrap()
+        .artifact_digest_hex,
         art_digest
     );
 

@@ -168,10 +168,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 mech_keys.insert(id, parse_verifying_key_hex(&pk_hex)?);
             }
 
-            let keyring = Keyring::new(lean_keys, mech_keys, ring0_sk).with_trusted_external_pubkeys(
-                manifest.trusted_external_lean_pubkeys,
-                manifest.trusted_external_mech_pubkeys,
-            );
+            let keyring = Keyring::new(lean_keys, mech_keys, ring0_sk)
+                .with_trusted_external_pubkeys(
+                    manifest.trusted_external_lean_pubkeys,
+                    manifest.trusted_external_mech_pubkeys,
+                );
             let persistent_ledger = PersistentLedger::open(&ledger)?;
             std::fs::create_dir_all(&cas_dir)?;
             if let Some(parent) = socket.parent()

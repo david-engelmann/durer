@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PublicKey,
 )
 
-from durer.sync_plugins import DurerLoRAReceiptResolver, blake3_hex, verify_merkle_inclusion_proof
+from durer.sync_plugins import DurerLoRAReceiptResolver, verify_merkle_inclusion_proof
 from durer.sync_plugins.vllm_lora_receipt_resolver import (
     canonical_commit_message,
     canonical_receipt_message,
