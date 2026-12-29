@@ -1,0 +1,18 @@
+2026-12-29 20:51 === perfection-pack start: NVIDIA L4 (23034 MiB) domain=tpl1_novel_dsl_v2 ===
+2026-12-29 20:51 START perfection-pack preflight
+GPU 0: NVIDIA L4 (UUID: GPU-6ad887f4-5ec9-06f9-e9b0-199dc6129b04)
+PREFLIGHT_DEPS torch=2.14.1+cu130 transformers=5.24.1 peft=0.22.0 domain=tpl1_novel_dsl_v2 manifest=aeeeccb6f716... test_n=500 kl_budget=0.430336
+2026-12-29 20:51 PREFLIGHT_OK
+2026-12-29 20:51 START qwen3-8b-klguard-strict-v2 (try 1)
+durer trialproof-export: error: argument --track: invalid choice: 'open-v1-strict' (choose from 'open-v1', 'standard-v1')
+2026-12-29 21:16 START qwen3-8b-klguard-strict-v2 (try 2)
+durer trialproof-export: error: argument --track: invalid choice: 'open-v1-strict' (choose from 'open-v1', 'standard-v1')
+2026-12-29 21:19 FAIL qwen3-8b-klguard-strict-v2 (see campaign-open-v1-strict/qwen3-8b-klguard-strict-v2.log)
+2026-12-29 21:19 START ministral-3-8b-klguard-eu (try 1)
+ImportError: finegrained-fp8 kernel unavailable: `kernels` is either not installed or uses an incompatible version. Please install a compatible version (0.18.2 <= version < 0.19.0), e.g. `pip install kernels==0.18.2`
+2026-12-29 21:20 START ministral-3-8b-klguard-eu (try 2)
+ImportError: finegrained-fp8 kernel unavailable: `kernels` is either not installed or uses an incompatible version. Please install a compatible version (0.18.2 <= version < 0.19.0), e.g. `pip install kernels==0.18.2`
+2026-12-29 21:21 FAIL ministral-3-8b-klguard-eu (see campaign-open-v1-strict/ministral-3-8b-klguard-eu.log)
+2026-12-29 21:21 START schlieren-real-diffs (try 1)
+2026-12-29 21:22 DONE schlieren-real-diffs (1 min)
+2026-12-29 21:22 PERFECTION_PACK_FINISHED: done=1 fail=2

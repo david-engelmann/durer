@@ -29,21 +29,21 @@ interface HeroOutcome {
 
 const HERO_OUTCOMES: HeroOutcome[] = [
   {
-    id: "qwen8b",
-    tab: "Qwen3-8B KL-Guard",
-    model: "Qwen3-8B · open-v1",
-    sub: "tpl1_novel_dsl · test n=500 · 386W / 0L",
-    baseAcc: 22.6,
-    candAcc: 99.8,
-    tv: 0.0322,
+    id: "qwen8b-v2",
+    tab: "Qwen3-8B (tpl1-v2)",
+    model: "Qwen3-8B · strict tpl1-v2",
+    sub: "tpl1_novel_dsl_v2 · test n=500 · 381W / 0L",
+    baseAcc: 15.4,
+    candAcc: 91.6,
+    tv: 0.0277,
     tvCap: 0.068,
-    kl: 0.2904,
+    kl: 0.1962,
     klCap: 0.430336,
-    z: "41.10",
-    efficiency: "2,398 pts/TV",
+    z: "39.97",
+    efficiency: "2,747 pts/TV",
     verdict: "PROMOTE",
     verdictClass: "badge-pass",
-    note: "tpl1-legacy-v1 (14:53-15:18 UTC Dec 28 pre-3693d6b)"
+    note: "Zero-caveat tpl1-v2 · manifest aeeeccb6f716 · step 25 best_in_budget"
   },
   {
     id: "sft",
@@ -233,8 +233,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({ onNavigate }) => {
 
               <div className="hero-stat-strip" aria-label="Headline verified results">
                 <div className="hero-stat-item">
-                  <div className="hero-stat-val emerald">+77.2 pp</div>
-                  <div className="hero-stat-lbl">Top verified gain</div>
+                  <div className="hero-stat-val emerald">+76.2 pp</div>
+                  <div className="hero-stat-lbl">Strict tpl1-v2 champion</div>
                 </div>
                 <div className="hero-stat-item">
                   <div className="hero-stat-val">64.55%</div>

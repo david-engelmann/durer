@@ -129,6 +129,11 @@ run_strict_trial() {
   set -e
   trap clear_hf_cache EXIT
 
+  if [[ "$model_id" == *"Ministral-3-8B"* ]]; then
+    python -c "import kernels; p = kernels.__version__.split('.')[:3]; assert (0, 18, 2) <= tuple(int(x) for x in p) < (0, 19, 0)" 2>/dev/null \
+      || pip install -q "kernels==0.18.2"
+  fi
+
   python -m durer.train.eval_gsm8k \
     --task "$DOMAIN" --split test --limit "$LIMIT" --seed 0 --split-seed 0 \
     --model "$model_id" --batch-size 16 --max-new-tokens "$max_new" --resume \
@@ -221,7 +226,7 @@ PY
     --lab "$lab" \
     --tier-class "$tier_class" \
     --regime rlvr \
-    --track open-v1-strict \
+    --track open-v1 \
     --model-variant "$variant" \
     --params-b "$params_b" \
     --license "$license_id" \

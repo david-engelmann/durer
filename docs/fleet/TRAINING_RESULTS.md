@@ -1,6 +1,6 @@
 # Durer Real-Model Training & Evaluation Results (`text2sql`, GSM8K, `code_pytest`)
 
-Observed runs across 23+ open models (0.6B–26.4B, including `Qwen/Qwen3-0.6B`, `Qwen/Qwen3-1.7B`, and `Qwen/Qwen3-8B`), from 2026-12-11 through 2026-12-29, on an Apple M3 Max (`MPS`, `bfloat16`) and Google Colab (`NVIDIA L4` and `A100-SXM4-80GB`, `CUDA 13.0`, `bfloat16`). Sections are in chronological order; the newest is [§20](#20-campaign-of-2026-12-2829-campaign-open-v1-targeted-ablations-nvidia-l4--a100-sxm4-80gb-88-complete). Key milestones: [sealed 2,330-row final exam (§13)](#13-campaign-of-2026-12-22-sealed-2330-row-final-exam-signed-adapter-packages-and-17b-compounding-campaign-launch) · [23-model CN/US/EU sweep (§18–§19)](#18-campaign-of-2026-12-2627-campaign-trialproof-16-tier-1-cnuseu-sweep-1010-done-fail0) · [eight repeat `open-v1` ablations (§20)](#20-campaign-of-2026-12-2829-campaign-open-v1-targeted-ablations-nvidia-l4--a100-sxm4-80gb-88-complete). Sections 1–8 predate the `text2sql` grader fix of 2026-12-17 ([§9.1](#91-corrected-scores-for-the-published-runs)); their `text2sql` gains are much smaller on clean rows.
+Observed runs across 23+ open models (0.6B–26.4B, including `Qwen/Qwen3-0.6B`, `Qwen/Qwen3-1.7B`, and `Qwen/Qwen3-8B`), from 2026-12-11 through 2026-12-29, on an Apple M3 Max (`MPS`, `bfloat16`) and Google Colab (`NVIDIA L4` and `A100-SXM4-80GB`, `CUDA 13.0`, `bfloat16`). Sections are in chronological order; the newest is [§21](#21-campaign-of-2026-12-29-perfection-pack--strict-tpl1_novel_dsl_v2-champion--18-real-schlieren-lora-geometries-nvidia-l4). Key milestones: [sealed 2,330-row final exam (§13)](#13-campaign-of-2026-12-22-sealed-2330-row-final-exam-signed-adapter-packages-and-17b-compounding-campaign-launch) · [23-model CN/US/EU sweep (§18–§19)](#18-campaign-of-2026-12-2627-campaign-trialproof-16-tier-1-cnuseu-sweep-1010-done-fail0) · [eight repeat `open-v1` ablations (§20)](#20-campaign-of-2026-12-2829-campaign-open-v1-targeted-ablations-nvidia-l4--a100-sxm4-80gb-88-complete) · [strict `tpl1-v2` champion + 18 real LoRA geometries (§21)](#21-campaign-of-2026-12-29-perfection-pack--strict-tpl1_novel_dsl_v2-champion--18-real-schlieren-lora-geometries-nvidia-l4). Sections 1–8 predate the `text2sql` grader fix of 2026-12-17 ([§9.1](#91-corrected-scores-for-the-published-runs)); their `text2sql` gains are much smaller on clean rows.
 
 **Terms used below.**
 
@@ -728,3 +728,51 @@ Full resumable execution of [`scripts/colab/campaign_trialproof_open_v1.sh`](../
 - **¶ Honest negative on `thinkingmachines/Inkling-2-Mini-Base` (`26.4B`, `modelopt`, Arm 3):** Broke `0.000` training reward at step 20 (`reward = 0.062`, stopped early at `round_tv = 0.0996 > 0.068` and selected `best_in_budget`), yet evaluated `0.00% → 0.00%` (`TV = 0.0396`, `KL = 0.0559`, `4.223×` Pinsker, `truncated_frac = 0.0`) — suggesting `Inkling-2-Mini-Base` needs a cold-start SFT warm-start rather than pure zero-shot RLVR.
 - **Arm 1 (`--stop-on-kl-cap` + `best_in_budget`) went 4-for-4:** Every single KL/TV-vetoed champion (`Qwen3-8B`, `gemma-4-12B-it`, `gemma-4-12B`, `gemma-4-E4B-it`) passed **both** `KL <= 0.430336` and `TV <= 0.068` while holding **`99.4%–100.0%`** accuracy (`1,175–2,398 pts/TV`).
 - **Arm 2 (`lr=2e-5`) split cleanly:** **`Ministral-3-3B-Instruct-2512`** flipped from `−19.80 pp` collapse to **`+28.60 pp` (`promote: true`)**. By contrast, **`Olmo-3-1025-7B`** still collapsed even at `4×` lower LR (`12.8% → 0.2%`, `0/63`, `KL = 0.0061`).
+
+---
+
+## 21. Campaign of 2026-12-29: Perfection Pack — Strict `tpl1_novel_dsl_v2` Champion &amp; 18 Real `schlieren` LoRA Geometries (`NVIDIA L4`)
+
+Additive, non-destructive run of [`scripts/colab/campaign_perfection_pack.sh`](../../scripts/colab/campaign_perfection_pack.sh) on Colab **`NVIDIA L4`** (`23034 MiB`, `2026-12-29 20:51–21:22 UTC`, `torch=2.14.1+cu130`, `transformers=5.24.1`, `peft=0.22.0`, `domain=tpl1_novel_dsl_v2`, `manifest_sha256=aeeeccb6f7165abe09cbd481ea42c0d30e906d6131d2d65dc2833e363e02a753`, `test n=500`, `kl_budget=0.430336`, `tv_cap=0.068`). Verbatim archived artifacts live under [`artifacts/campaign_2026-12-29_perfection_pack/`](artifacts/campaign_2026-12-29_perfection_pack/).
+
+### 21.1 Zero-Caveat Strict `tpl1_novel_dsl_v2` Re-Run (`Qwen/Qwen3-8B`)
+
+| Model (`Region`, `Arm`) | Grader / Task | Base → Cand | Δ (pts) | Paired `z` (`W / L`) | `mcnemar_p` / `e`-value | TV (`≤ 0.068`) / KL (`≤ 0.430336`) | Max Logit Shift | Malleability / TV | Pinsker × | `promote` |
+| :--- | :--- | :---: | ---: | :---: | :---: | :---: | ---: | ---: | ---: | :---: |
+| **`Qwen/Qwen3-8B`** (`CN`, Arm 1 `klguard`) | `tpl1-v2` / `tpl1_novel_dsl_v2` | **`15.40% → 91.60%`** | **`+76.20`** | **`39.97`** (`381 / 0`) | `4.06e-115` / `1.05e87` | **`0.027737`** / **`0.196203`** | `16.75` | **`2,747.3`** | **`11.29×`** | **`true`** |
+
+- **New zero-caveat #1 malleability record (`2,747.3 pts/TV`):** Under the hardened `tpl1-v2` grader and `tpl1_novel_dsl_v2` manifest (`aeeeccb6f7165abe09cbd481ea42c0d30e906d6131d2d65dc2833e363e02a753`), **`Qwen/Qwen3-8B`** jumped **`15.40% → 91.60%`** (`+76.20 pp`, `381` wins / `0` losses, `z = 39.97`, exact McNemar `p = 4.0607e-115`, anytime `e = 1.0541e87`, `anytime_p = 9.4866e-88`), with `anchor_kl = 0.196203` (`UCB95 = 0.209410` across `256` anchors / `14,841` anchor tokens), `tv_vs_base = 0.027737` (**`11.29×` tighter** than Pinsker `√(KL/2) = 0.313211`), `max_logit_shift = 16.75` (`kl_upper_from_logit_shift = 140.28125`), `tv_checked: true`, `promote: true`.
+- **Early KL stop &amp; checkpoint selection:** Training stopped cleanly at **step 25** when `anchor_kl = 0.486149 > 0.430336`; `--stop-on-kl-cap` selected **`selected_adapter: "best_in_budget"`**.
+- **Script note (fixed):** All training, eval, `drift.json`, and `promotion.json` stages succeeded and were archived verbatim. Only the trailing `durer trialproof-export` step exited with `argument --track: invalid choice: 'open-v1-strict' (choose from 'open-v1', 'standard-v1')`; fixed in [`scripts/colab/campaign_perfection_pack.sh`](../../scripts/colab/campaign_perfection_pack.sh) (`--track open-v1`).
+
+### 21.2 Honest Negative: `ministral-3-8b-klguard-eu` (Preflight Dependency Stop)
+
+- **`mistralai/Ministral-3-8B-Instruct-2512`** (`EU`, `ministral-3-8b-klguard-eu`) **did not train or evaluate** — both tries exited cleanly with `ImportError: finegrained-fp8 kernel unavailable: kernels is either not installed or uses an incompatible version. Please install a compatible version (0.18.2 <= version < 0.19.0), e.g. pip install kernels==0.18.2`. No metrics are fabricated or inferred for this run.
+- **Script note (fixed):** Guarded `pip install -q "kernels==0.18.2"` for `Ministral-3-8B` inside `run_strict_trial` in [`scripts/colab/campaign_perfection_pack.sh`](../../scripts/colab/campaign_perfection_pack.sh) for future rescue runs.
+
+### 21.3 Real `schlieren` LoRA Geometry Audit (18 Checkpoints, Exact QR-SVD)
+
+Verbatim metrics from [`schlieren_real_diffs_summary.json`](artifacts/campaign_2026-12-29_perfection_pack/schlieren_real_diffs_summary.json) (`schema: "schlieren-real-diffs-summary-v1"`, `count: 18`, extracted `2026-12-29` on `NVIDIA L4` across `best_in_budget` and `final` checkpoints of 9 trained adapters):
+
+| `run_slug` | `checkpoint` | `layer_count` | `global_frobenius_norm` | `mean_stable_rank` | `max_spectral_norm` |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `gemma-4-12b-it-klguard` | `best_in_budget` | `328` | `0.96297` | `9.035` | `0.03241` |
+| `gemma-4-12b-it-klguard` | `final` | `328` | `1.213868` | `9.3609` | `0.038842` |
+| `gemma-4-12b-klguard` | `best_in_budget` | `328` | `0.452497` | `9.4853` | `0.014046` |
+| `gemma-4-12b-klguard` | `final` | `328` | `0.616153` | `8.9383` | `0.020315` |
+| `gemma-4-e4b-it-klguard` | `best_in_budget` | `204` | `1.010232` | `8.1156` | `0.036142` |
+| `gemma-4-e4b-it-klguard` | `final` | `204` | `1.010232` | `8.1156` | `0.036142` |
+| `gpt-oss-20b-harmony-lr4e4` | `best_in_budget` | `96` | `0.684571` | `8.6586` | `0.042278` |
+| `gpt-oss-20b-harmony-lr4e4` | `final` | `96` | `0.875066` | `8.7101` | `0.051844` |
+| `inkling-2-mini-base-lr4e4` | `best_in_budget` | `168` | `0.976457` | `9.4909` | `0.038875` |
+| `inkling-2-mini-base-lr4e4` | `final` | `168` | `1.187927` | `9.4663` | `0.048278` |
+| `ministral-3-3b-lr2e5` | `best_in_budget` | `182` | `0.157575` | `8.14` | `0.007709` |
+| `ministral-3-3b-lr2e5` | `final` | `182` | `0.157575` | `8.14` | `0.007709` |
+| `olmo-3-1025-7b-lr2e5` | `best_in_budget` | `224` | `0.317874` | `9.3573` | `0.00999` |
+| `olmo-3-1025-7b-lr2e5` | `final` | `224` | `0.317874` | `9.3573` | `0.00999` |
+| `qwen3-8b-klguard` | `best_in_budget` | `252` | `0.545272` | `8.4391` | `0.019801` |
+| `qwen3-8b-klguard` | `final` | `252` | `0.731068` | `8.6261` | `0.026527` |
+| `qwen3-8b-klguard-v2` | `best_in_budget` | `252` | `0.471558` | `8.2439` | `0.018412` |
+| `qwen3-8b-klguard-v2` | `final` | `252` | `0.657878` | `8.4454` | `0.024961` |
+
+- **Notable geometric discovery — `gemma-4-e4b-it-klguard` stable-rank phase shift:** Per-layer curves in `schlieren_real_diffs_summary.json` reveal a sharp two-regime transition in `gemma-4-e4b-it-klguard` (`best_in_budget`, 42 layers): layers `0–11` cluster tightly around **`~5.4` stable rank** (mean `5.391`, mean spectral norm `0.01249`), transition through layers `12–17` (mean `9.322`, mean spectral norm `0.02239`), and jump to **`~10.2–10.4` stable rank** across layers `18–41` (mean `10.198`, peaking at `10.975` at layer `25`, mean spectral norm `0.02463`) — nearly **2× higher effective rank** and spectral magnitude in the upper stack.

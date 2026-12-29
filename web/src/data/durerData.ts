@@ -14,9 +14,9 @@ export interface HeadlineMetric {
 
 export const HEADLINE_METRICS: HeadlineMetric[] = [
   {
-    label: "Qwen3-8B open-v1",
-    value: "+77.2 pp",
-    sub: "22.60% -> 99.80% on tpl1_novel_dsl · 2,398.2 pts/TV · promote: true",
+    label: "Qwen3-8B tpl1-v2",
+    value: "+76.2 pp",
+    sub: "15.40% -> 91.60% on tpl1_novel_dsl_v2 · 2,747.3 pts/TV · promote: true",
     accent: "copper"
   },
   {
@@ -242,10 +242,10 @@ export const HARDWARE_MATRIX: VerificationRow[] = [
     evidence: "L4: 10.80% -> 100.00% in 91.8 s (446/0, KL=1.5475 RLVR-vetoed)"
   },
   {
-    capability: "23-model CN/US/EU Option B sweep + 8/8 open-v1 ablations (0.6B-26.4B)",
+    capability: "23-model CN/US/EU Option B sweep + 8/8 open-v1 ablations + strict tpl1-v2 (0.6B-26.4B)",
     status: "GPU VERIFIED",
     badge: "pass",
-    evidence: "A100-80GB 23/23 + 8/8 open-v1 COMPLETE (fail=0); 6 new promote: true incl. gpt-oss-20b (+49.2 pp)"
+    evidence: "A100-80GB 23/23 + 8/8 open-v1 COMPLETE; Qwen3-8B tpl1-v2 +76.2 pp (2,747.3 pts/TV) & 18 real LoRA geometries"
   },
   {
     capability: "Per-adapter Solution.lean scope",
@@ -303,6 +303,7 @@ export interface PinskerPoint {
 }
 
 export const PINSKER_DATA: PinskerPoint[] = [
+  { label: "Qwen3-8B tpl1-v2", tv: 0.0277, kl: 0.1962 },
   { label: "Qwen3-8B open-v1", tv: 0.0322, kl: 0.2904 },
   { label: "gemma-4-12B-it open-v1", tv: 0.0344, kl: 0.3472 },
   { label: "gemma-4-12B open-v1", tv: 0.0526, kl: 0.1424 },
@@ -346,6 +347,24 @@ export interface CampaignRow {
 }
 
 export const CAMPAIGN_ROWS: CampaignRow[] = [
+  // Perfection-pack strict tpl1-v2 champion (TRAINING_RESULTS.md sec. 21)
+  {
+    model: "Qwen3-8B",
+    run: "open-v1 Arm 1 (strict tpl1-v2)",
+    task: "tpl1_novel_dsl_v2",
+    category: "open-v1",
+    split: "test (500)",
+    baseAcc: 15.4,
+    acc: 91.6,
+    delta: 76.2,
+    z: 39.97,
+    tv: 0.0277,
+    kl: 0.1962,
+    ptsPerTv: 2747.3,
+    status: "promoted (#1 strict tpl1-v2)",
+    note: "Zero-caveat strict tpl1-v2 (grader_version: tpl1-v2, manifest aeeeccb6f716...); 381W/0L, mcnemar_p=4.06e-115, e=1.05e87, max_logit_shift=16.75, 11.29x < Pinsker, step 25 best_in_budget (stopped on anchor_kl=0.486149 > 0.430336).",
+    outcome: "promoted"
+  },
   // open-v1 highlights (TRAINING_RESULTS.md sec. 20)
   {
     model: "Qwen3-8B",

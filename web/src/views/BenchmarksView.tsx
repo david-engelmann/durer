@@ -11,7 +11,7 @@ export const BenchmarksView: React.FC = () => {
   const [sortKey, setSortKey] = useState<SortKey>("ptsPerTv");
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
   const [expandedKey, setExpandedKey] = useState<string | null>(
-    "Qwen3-8B-open-v1 Arm 1 (klguard)-test (500)"
+    "Qwen3-8B-open-v1 Arm 1 (strict tpl1-v2)-test (500)"
   );
 
   const filteredRows = useMemo(() => {
@@ -93,10 +93,10 @@ export const BenchmarksView: React.FC = () => {
       {/* Executive Findings Strip */}
       <div className="exec-strip" aria-label="Executive findings">
         <div className="exec-card">
-          <div className="exec-num emerald">+77.2 pp</div>
-          <div className="exec-label">Top verified gain</div>
+          <div className="exec-num emerald">+76.2 pp</div>
+          <div className="exec-label">Strict tpl1-v2 record</div>
           <div className="exec-sub">
-            Qwen3-8B open-v1: 22.6% → 99.8% at TV 0.0322 (2,398.2 pts/TV).
+            Qwen3-8B tpl1-v2: 15.4% → 91.6% at TV 0.0277 (2,747.3 pts/TV).
           </div>
         </div>
         <div className="exec-card">
