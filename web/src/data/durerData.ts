@@ -242,10 +242,10 @@ export const HARDWARE_MATRIX: VerificationRow[] = [
     evidence: "L4: 10.80% -> 100.00% in 91.8 s (446/0, KL=1.5475 RLVR-vetoed)"
   },
   {
-    capability: "23-model CN/US/EU Option B sweep + 6/8 open-v1 ablations (0.6B-26.4B)",
+    capability: "23-model CN/US/EU Option B sweep + 7/8 open-v1 ablations (0.6B-26.4B)",
     status: "GPU VERIFIED",
     badge: "pass",
-    evidence: "A100-80GB 23/23 done (fail=0); 6/8 open-v1 done (5 new promote: true, 4/4 Arm 1 klguard rescues); 2 Tier 3 running on A100-80GB"
+    evidence: "A100-80GB 23/23 done (fail=0); 7/8 open-v1 done (6 new promote: true incl. gpt-oss-20b +49.2 pp); final 8/8 eval running"
   },
   {
     capability: "Per-adapter Solution.lean scope",
@@ -307,6 +307,7 @@ export const PINSKER_DATA: PinskerPoint[] = [
   { label: "gemma-4-12B-it open-v1", tv: 0.0344, kl: 0.3472 },
   { label: "gemma-4-12B open-v1", tv: 0.0526, kl: 0.1424 },
   { label: "gemma-4-E4B-it open-v1", tv: 0.0405, kl: 0.3602 },
+  { label: "gpt-oss-20b Harmony", tv: 0.0626, kl: 0.0497 },
   { label: "Ministral-3-3B lr=2e-5", tv: 0.0552, kl: 0.0772 },
   { label: "1.7B final exam (512)", tv: 0.0483, kl: 0.3003 },
   { label: "1.7B blaze s1 (512)", tv: 0.0456, kl: 0.3528 },
@@ -405,6 +406,22 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     kl: 0.3602,
     ptsPerTv: 1175.3,
     status: "promoted (ERR 100%)",
+    outcome: "promoted"
+  },
+  {
+    model: "gpt-oss-20b",
+    run: "open-v1 Arm 3 (Harmony lr=4e-4)",
+    task: "tpl1_novel_dsl",
+    category: "open-v1",
+    split: "test (500)",
+    baseAcc: 4.2,
+    acc: 53.4,
+    delta: 49.2,
+    z: 21.31,
+    tv: 0.0626,
+    kl: 0.0497,
+    ptsPerTv: 786.4,
+    status: "promoted (mxfp4 unlocked!)",
     outcome: "promoted"
   },
   {
