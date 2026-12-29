@@ -585,8 +585,11 @@ const TrajectoryPanel: React.FC = () => {
           {/* Reference lines with clean inset pills */}
           {TRAJECTORY_DATA.refs.map((ref) => {
             const y = sy(ref.acc);
+            const isBelow = ref.name.includes("1.7B");
             const label = `${ref.name} · ${ref.acc.toFixed(2)}%`;
-            const pillW = ref.name.includes("8B") ? 198 : 162;
+            const pillW = Math.max(172, Math.round(label.length * 6.8 + 18));
+            const pillY = isBelow ? y + 5 : y - 22;
+            const textY = isBelow ? y + 17.5 : y - 9.5;
             return (
               <g key={ref.name}>
                 <line
@@ -601,7 +604,7 @@ const TrajectoryPanel: React.FC = () => {
                 />
                 <rect
                   x={pad.l + 10}
-                  y={y - 21}
+                  y={pillY}
                   width={pillW}
                   height="18"
                   rx="9"
@@ -610,7 +613,7 @@ const TrajectoryPanel: React.FC = () => {
                 />
                 <text
                   x={pad.l + 10 + pillW / 2}
-                  y={y - 8.5}
+                  y={textY}
                   textAnchor="middle"
                   fill="var(--ink-secondary)"
                   fontSize="10.2"
