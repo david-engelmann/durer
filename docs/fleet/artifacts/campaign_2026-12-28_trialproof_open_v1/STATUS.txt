@@ -152,3 +152,20 @@ torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 114.00 MiB. GPU 0 
 2026-12-28 18:11 DONE ministral-3-3b-lr2e5 (34 min)
 2026-12-28 18:11 SKIP gpt-oss-20b-harmony-lr4e4 (requires >= 72000 MiB VRAM, detected 23034 MiB)
 2026-12-28 18:11 SKIP inkling-2-mini-base-lr4e4 (requires >= 72000 MiB VRAM, detected 23034 MiB)
+2026-12-28 18:54 === open-v1 session start: NVIDIA A100-SXM4-80GB (81920 MiB) domain=tpl1_novel_dsl objective=sdpo steps=30 kl_cap=0.430336 tv_cap=0.068 ===
+2026-12-28 18:54 START preflight
+GPU 0: NVIDIA A100-SXM4-80GB (UUID: GPU-a459ea3d-61cc-a0db-ebcc-ad59c11343c2)
+PREFLIGHT_DEPS torch=2.14.1+cu130 transformers=5.27.0 peft=0.22.0 domain=tpl1_novel_dsl manifest=9bb0b45b515c... test_n=500 kl_budget=0.430336
+2026-12-28 18:54 PREFLIGHT_OK. The 8-run open-v1 follow-up campaign is starting; it is safe to leave it alone.
+2026-12-28 18:54 SKIP qwen3-8b-klguard (already done)
+2026-12-28 18:54 START gemma-4-12b-it-klguard (try 1)
+2026-12-28 19:32 DONE gemma-4-12b-it-klguard (37 min)
+2026-12-28 19:32 START gemma-4-12b-klguard (try 1)
+2026-12-28 20:30 DONE gemma-4-12b-klguard (57 min)
+2026-12-28 20:30 SKIP gemma-4-e4b-it-klguard (already done)
+2026-12-28 20:30 SKIP olmo-3-1025-7b-lr2e5 (already done)
+2026-12-28 20:30 SKIP ministral-3-3b-lr2e5 (already done)
+2026-12-28 20:30 START gpt-oss-20b-harmony-lr4e4 (try 1)
+2026-12-28 23:40 DONE gpt-oss-20b-harmony-lr4e4 (190 min)
+2026-12-28 23:40 START inkling-2-mini-base-lr4e4 (try 1)
+2026-12-29 00:27 DONE inkling-2-mini-base-lr4e4 (47 min)

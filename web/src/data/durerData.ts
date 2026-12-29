@@ -242,10 +242,10 @@ export const HARDWARE_MATRIX: VerificationRow[] = [
     evidence: "L4: 10.80% -> 100.00% in 91.8 s (446/0, KL=1.5475 RLVR-vetoed)"
   },
   {
-    capability: "23-model CN/US/EU Option B sweep + 7/8 open-v1 ablations (0.6B-26.4B)",
+    capability: "23-model CN/US/EU Option B sweep + 8/8 open-v1 ablations (0.6B-26.4B)",
     status: "GPU VERIFIED",
     badge: "pass",
-    evidence: "A100-80GB 23/23 done (fail=0); 7/8 open-v1 done (6 new promote: true incl. gpt-oss-20b +49.2 pp); final 8/8 eval running"
+    evidence: "A100-80GB 23/23 + 8/8 open-v1 COMPLETE (fail=0); 6 new promote: true incl. gpt-oss-20b (+49.2 pp)"
   },
   {
     capability: "Per-adapter Solution.lean scope",
@@ -455,6 +455,22 @@ export const CAMPAIGN_ROWS: CampaignRow[] = [
     ptsPerTv: -807.9,
     status: "rejected (collapsed)",
     outcome: "vetoed"
+  },
+  {
+    model: "Inkling-2-Mini-Base",
+    run: "open-v1 Arm 3 (lr=4e-4)",
+    task: "tpl1_novel_dsl",
+    category: "open-v1",
+    split: "test (500)",
+    baseAcc: 0.0,
+    acc: 0.0,
+    delta: 0.0,
+    z: 0.0,
+    tv: 0.0396,
+    kl: 0.0559,
+    ptsPerTv: 0.0,
+    status: "plateau (step 20 TV stop)",
+    outcome: "eval"
   },
   // Standard-v1 TPL-1 highlights (sec. 15, 17, 18, 19)
   {
