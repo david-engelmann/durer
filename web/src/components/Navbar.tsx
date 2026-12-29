@@ -9,16 +9,19 @@ interface NavbarProps {
   onToggleTheme: () => void;
 }
 
-const NAV_ITEMS: { to: RoutePath; label: string }[] = [
+const NAV_ITEMS: { to: RoutePath; label: string; aliases?: RoutePath[] }[] = [
   { to: "/", label: "Overview" },
-  { to: "/simulator", label: "Simulator" },
+  { to: "/sandbox", label: "Sandbox", aliases: ["/simulator"] },
   { to: "/benchmarks", label: "Benchmarks" },
-  { to: "/rings", label: "Rings" },
+  { to: "/rings", label: "Architecture" },
   { to: "/ecosystem", label: "Ecosystem" }
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({ path, onNavigate, theme, onToggleTheme }) => {
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const isActive = (item: (typeof NAV_ITEMS)[number]) =>
+    path === item.to || (item.aliases?.includes(path) ?? false);
 
   const handleNav = (e: React.MouseEvent<HTMLAnchorElement>, to: RoutePath) => {
     e.preventDefault();
@@ -30,31 +33,34 @@ export const Navbar: React.FC<NavbarProps> = ({ path, onNavigate, theme, onToggl
     <header className="navbar">
       <div className="container nav-inner">
         <a href="/" className="brand-link" onClick={(e) => handleNav(e, "/")}>
-          <PolyhedronMark size={34} />
+          <PolyhedronMark size={26} />
           <span className="brand-wordmark">
-            <span className="brand-name">DURER</span>
-            <span className="brand-sub">v1.0.0 · Ring-0</span>
+            <span className="brand-name">Durer</span>
+            <span className="brand-version">v1.0.0</span>
           </span>
         </a>
 
         <nav className="nav-links" aria-label="Primary">
-          {NAV_ITEMS.map((item) => (
-            <a
-              key={item.to}
-              href={item.to}
-              className={`nav-tab${path === item.to ? " active" : ""}`}
-              aria-current={path === item.to ? "page" : undefined}
-              onClick={(e) => handleNav(e, item.to)}
-            >
-              {item.label}
-            </a>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const active = isActive(item);
+            return (
+              <a
+                key={item.to}
+                href={item.to}
+                className={`nav-tab${active ? " active" : ""}`}
+                aria-current={active ? "page" : undefined}
+                onClick={(e) => handleNav(e, item.to)}
+              >
+                {item.label}
+              </a>
+            );
+          })}
         </nav>
 
         <div className="nav-actions">
           <a
             href="https://github.com/david-engelmann/durer"
-            className="icon-btn"
+            className="icon-btn github-link"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -64,10 +70,10 @@ export const Navbar: React.FC<NavbarProps> = ({ path, onNavigate, theme, onToggl
             type="button"
             className="icon-btn"
             onClick={onToggleTheme}
-            aria-label={`Switch to ${theme === "dark" ? "light vellum" : "dark obsidian"} theme`}
-            title={`Switch to ${theme === "dark" ? "Vellum Light" : "Obsidian Dark"}`}
+            aria-label={`Switch to ${theme === "dark" ? "Daylight light" : "Obsidian dark"} theme`}
+            title={`Switch to ${theme === "dark" ? "Daylight" : "Obsidian"}`}
           >
-            {theme === "dark" ? "Vellum" : "Obsidian"}
+            {theme === "dark" ? "Daylight" : "Obsidian"}
           </button>
           <button
             type="button"
@@ -82,17 +88,28 @@ export const Navbar: React.FC<NavbarProps> = ({ path, onNavigate, theme, onToggl
       </div>
 
       <div className={`mobile-drawer${menuOpen ? " open" : ""}`} aria-label="Mobile navigation">
-        {NAV_ITEMS.map((item) => (
-          <a
-            key={item.to}
-            href={item.to}
-            className={`nav-tab${path === item.to ? " active" : ""}`}
-            aria-current={path === item.to ? "page" : undefined}
-            onClick={(e) => handleNav(e, item.to)}
-          >
-            {item.label}
-          </a>
-        ))}
+        {NAV_ITEMS.map((item) => {
+          const active = isActive(item);
+          return (
+            <a
+              key={item.to}
+              href={item.to}
+              className={`nav-tab${active ? " active" : ""}`}
+              aria-current={active ? "page" : undefined}
+              onClick={(e) => handleNav(e, item.to)}
+            >
+              {item.label}
+            </a>
+          );
+        })}
+        <a
+          href="https://github.com/david-engelmann/durer"
+          className="nav-tab"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub ↗
+        </a>
       </div>
     </header>
   );

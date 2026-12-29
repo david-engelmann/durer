@@ -1,24 +1,27 @@
 import React, { useMemo, useState } from "react";
-import { Plate } from "../components/Plate";
-import { PinskerChart, TrajectoryChart } from "../components/SvgCharts";
+import { VizSuite } from "../components/VizSuite";
 import { CAMPAIGN_ROWS } from "../data/durerData";
 import type { CampaignCategory, CampaignRow } from "../data/durerData";
 
-type SortKey = "model" | "acc" | "delta" | "z" | "tv" | "kl" | "ptsPerTv";
+type SortKey = "model" | "acc" | "delta" | "tv" | "ptsPerTv";
 
 export const BenchmarksView: React.FC = () => {
-  const [trajMode, setTrajMode] = useState<"all" | "0.6b" | "1.7b">("all");
   const [category, setCategory] = useState<CampaignCategory>("all");
   const [query, setQuery] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("ptsPerTv");
   const [sortDir, setSortDir] = useState<1 | -1>(-1);
+  const [expandedKey, setExpandedKey] = useState<string | null>(
+    "Qwen3-8B-open-v1 Arm 1 (klguard)-test (500)"
+  );
 
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return CAMPAIGN_ROWS.filter((r) => {
       if (category !== "all" && r.category !== category) return false;
       if (!q) return true;
-      return `${r.model} ${r.run} ${r.task} ${r.split} ${r.status}`.toLowerCase().includes(q);
+      return `${r.model} ${r.run} ${r.task} ${r.split} ${r.status} ${r.note ?? ""}`
+        .toLowerCase()
+        .includes(q);
     }).sort((a, b) => {
       const av = a[sortKey];
       const bv = b[sortKey];
@@ -61,83 +64,89 @@ export const BenchmarksView: React.FC = () => {
   const badgeClass = (o: CampaignRow["outcome"]) => {
     if (o === "promoted") return "badge-pass";
     if (o === "vetoed") return "badge-veto";
-    if (o === "eval") return "badge-brass";
+    if (o === "eval") return "badge-copper";
     return "badge-steel";
   };
+
+  const outcomeLabel = (o: CampaignRow["outcome"]) => {
+    if (o === "promoted") return "Promoted";
+    if (o === "vetoed") return "Vetoed";
+    if (o === "eval") return "Eval";
+    return "Baseline";
+  };
+
+  const rowKey = (r: CampaignRow) => `${r.model}-${r.run}-${r.split}`;
 
   return (
     <div className="container">
       <div className="page-intro">
-        <span className="plate-kicker">Telemetry Archive · Verified GPU Runs</span>
-        <h1 className="page-title">Verified Campaigns &amp; Compounding Explorer</h1>
+        <div className="section-eyebrow">Verified GPU Telemetry</div>
+        <h1 className="page-title">Benchmarks &amp; Drift Analysis</h1>
         <p className="page-lead">
           Every figure is transcribed directly from archived NVIDIA L4 and A100-80GB ledgers in{" "}
-          <code>docs/fleet/TRAINING_RESULTS.md</code> — spanning <code>text2sql_heldout</code>, the
-          sealed 2,330-row final exam, <code>Spider</code> OOD, <code>CISPO</code>/<code>SFT</code>/
-          <code>SDPO</code>, and <code>open-v1</code> <code>TPL-1</code> champions. Multi-round SQL
-          runs gated each round against the prior checkpoint (shown under <strong>Per-Round Drift</strong>),
-          separate from <strong>Cumulative Drift vs Base</strong>.
+          <code>docs/fleet/TRAINING_RESULTS.md</code>. Multi-round SQL runs gated each round against
+          the prior checkpoint — expand any row to inspect <strong>Per-Round Drift</strong>{" "}
+          alongside <strong>Cumulative TV / KL vs Base</strong> and full provenance notes.
         </p>
       </div>
 
-      <div className="grid-2">
-        <Plate framed>
-          <div className="section-header" style={{ marginBottom: 14, paddingBottom: 10 }}>
-            <div>
-              <span className="plate-kicker">Fig. A · Dev n = 2,000</span>
-              <h2 className="section-title" style={{ fontSize: 20 }}>
-                Compounding &amp; Scale Trajectory
-              </h2>
-            </div>
-            <div className="tab-row">
-              {(["all", "0.6b", "1.7b"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`chip-btn${trajMode === m ? " active" : ""}`}
-                  onClick={() => setTrajMode(m)}
-                >
-                  {m === "all" ? "All" : m.toUpperCase()}
-                </button>
-              ))}
-            </div>
+      {/* Executive Findings Strip */}
+      <div className="exec-strip" aria-label="Executive findings">
+        <div className="exec-card">
+          <div className="exec-num emerald">+77.2 pp</div>
+          <div className="exec-label">Top verified gain</div>
+          <div className="exec-sub">
+            Qwen3-8B open-v1: 22.6% → 99.8% at TV 0.0322 (2,398.2 pts/TV).
           </div>
-          <TrajectoryChart mode={trajMode} />
-        </Plate>
-
-        <Plate framed>
-          <div className="section-header" style={{ marginBottom: 14, paddingBottom: 10 }}>
-            <div>
-              <span className="plate-kicker">Fig. B · Anchor Drift</span>
-              <h2 className="section-title" style={{ fontSize: 20 }}>
-                Measured TV vs. Pinsker &radic;(KL/2)
-              </h2>
-            </div>
-            <span className="badge badge-brass">verdigris = TV · copper = Pinsker</span>
+        </div>
+        <div className="exec-card">
+          <div className="exec-num copper">12.1×</div>
+          <div className="exec-label">Tighter than Pinsker</div>
+          <div className="exec-sub">
+            gemma-4-12B-it anchor TV (0.0344) vs √(KL/2) bound (0.4167).
           </div>
-          <PinskerChart />
-        </Plate>
+        </div>
+        <div className="exec-card">
+          <div className="exec-num ink">71.6%</div>
+          <div className="exec-label">Sealed SQL gap closed</div>
+          <div className="exec-sub">
+            1.7B reaches 64.55% on 2,330 unread rows (8B ref 66.70%).
+          </div>
+        </div>
+        <div className="exec-card">
+          <div className="exec-num emerald">4×</div>
+          <div className="exec-label">LR collapse rescue</div>
+          <div className="exec-sub">
+            Ministral-3B 8e-5 → 2e-5 flipped -19.8 pp into +28.6 pp win.
+          </div>
+        </div>
       </div>
 
+      {/* Full-Width Interactive Visual Explorer */}
+      <VizSuite />
+
+      {/* Scannable 7-Column Campaign Ledger with Expandable Audit Drawer */}
       <section className="section">
         <div className="section-header">
           <div>
-            <span className="plate-kicker">Campaign Ledger</span>
-            <h2 className="section-title">Sortable Verified Results ({filteredRows.length})</h2>
+            <div className="section-eyebrow">Audit Ledger</div>
+            <h2 className="section-title">Campaign Results ({filteredRows.length})</h2>
+            <p className="section-desc">
+              Click any row to open the Audit Drawer with per-round drift, cumulative TV/KL vs base,
+              paired z-score, and provenance disclosures (marked with{" "}
+              <span className="note-flag">*</span>).
+            </p>
           </div>
-          <button type="button" className="btn" onClick={exportJson}>
-            Export JSON
-          </button>
         </div>
 
         <div className="toolbar">
-          <div className="tab-row" role="group" aria-label="Filter by campaign category">
+          <div className="chip-row" role="group" aria-label="Filter by campaign category">
             {(
               [
                 ["all", "All Runs"],
                 ["open-v1", "open-v1"],
-                ["sql", "SQL / Final Exam"],
-                ["tpl1", "TPL-1 / CISPO / SFT"],
+                ["sql", "SQL / Exam"],
+                ["tpl1", "TPL-1 / SFT"],
                 ["ood", "Spider OOD"]
               ] as [CampaignCategory, string][]
             ).map(([cid, label]) => (
@@ -152,14 +161,19 @@ export const BenchmarksView: React.FC = () => {
             ))}
           </div>
 
-          <input
-            type="search"
-            className="search-box"
-            placeholder="Search model, run, status..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search campaign rows"
-          />
+          <div className="toolbar-right">
+            <input
+              type="search"
+              className="search-box"
+              placeholder="Search model, task, note..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search campaign rows"
+            />
+            <button type="button" className="btn btn-sm" onClick={exportJson}>
+              Export JSON
+            </button>
+          </div>
         </div>
 
         <div className="table-wrap">
@@ -167,78 +181,204 @@ export const BenchmarksView: React.FC = () => {
             <thead>
               <tr>
                 <th className="sortable" onClick={() => toggleSort("model")}>
-                  Model {sortKey === "model" ? (sortDir === -1 ? "v" : "^") : ""}
+                  Model {sortKey === "model" ? (sortDir === -1 ? "↓" : "↑") : ""}
                 </th>
-                <th>Run / Arm</th>
-                <th>Task · Split</th>
+                <th>Task</th>
                 <th className="num sortable" onClick={() => toggleSort("acc")}>
-                  Acc {sortKey === "acc" ? (sortDir === -1 ? "v" : "^") : ""}
+                  Accuracy {sortKey === "acc" ? (sortDir === -1 ? "↓" : "↑") : ""}
                 </th>
                 <th className="num sortable" onClick={() => toggleSort("delta")}>
-                  Delta {sortKey === "delta" ? (sortDir === -1 ? "v" : "^") : ""}
+                  Gain {sortKey === "delta" ? (sortDir === -1 ? "↓" : "↑") : ""}
                 </th>
-                <th className="num sortable" onClick={() => toggleSort("z")}>
-                  z {sortKey === "z" ? (sortDir === -1 ? "v" : "^") : ""}
-                </th>
-                <th className="num">Per-Round Drift</th>
                 <th className="num sortable" onClick={() => toggleSort("tv")}>
-                  Cum. TV vs Base {sortKey === "tv" ? (sortDir === -1 ? "v" : "^") : ""}
-                </th>
-                <th className="num sortable" onClick={() => toggleSort("kl")}>
-                  Cum. KL vs Base {sortKey === "kl" ? (sortDir === -1 ? "v" : "^") : ""}
+                  TV Drift {sortKey === "tv" ? (sortDir === -1 ? "↓" : "↑") : ""}
                 </th>
                 <th className="num sortable" onClick={() => toggleSort("ptsPerTv")}>
-                  pts/TV {sortKey === "ptsPerTv" ? (sortDir === -1 ? "v" : "^") : ""}
+                  pts/TV {sortKey === "ptsPerTv" ? (sortDir === -1 ? "↓" : "↑") : ""}
                 </th>
-                <th>Status</th>
+                <th className="num">Outcome</th>
               </tr>
             </thead>
             <tbody>
-              {filteredRows.map((r) => (
-                <tr key={`${r.model}-${r.run}-${r.split}`}>
-                  <td style={{ color: "var(--ink)", fontWeight: 600 }}>{r.model}</td>
-                  <td className="mono" style={{ fontSize: 12 }}>
-                    {r.run}
-                  </td>
-                  <td className="mono" style={{ fontSize: 11.5 }}>
-                    {r.task}
-                    <div style={{ color: "var(--ink-muted)" }}>{r.split}</div>
-                  </td>
-                  <td className="num">{r.acc.toFixed(2)}%</td>
-                  <td
-                    className="num"
-                    style={{
-                      color:
-                        r.delta > 0
-                          ? "var(--verdigris-hi)"
-                          : r.delta < 0
-                            ? "var(--crimson-hi)"
-                            : "var(--ink-muted)"
-                    }}
-                  >
-                    {r.delta > 0 ? `+${r.delta.toFixed(2)}` : r.delta.toFixed(2)}
-                  </td>
-                  <td className="num">{r.z !== null ? r.z.toFixed(2) : "-"}</td>
-                  <td className="num mono" style={{ fontSize: 11.5 }}>
-                    {r.roundTv != null || r.roundKl != null
-                      ? `TV ${r.roundTv != null ? r.roundTv.toFixed(4) : "-"} / KL ${r.roundKl != null ? r.roundKl.toFixed(4) : "-"}`
-                      : r.tv != null
-                        ? `TV ${r.tv.toFixed(4)} / KL ${r.kl != null ? r.kl.toFixed(4) : "-"}`
-                        : "-"}
-                  </td>
-                  <td className="num">{r.tv !== null ? r.tv.toFixed(4) : "-"}</td>
-                  <td className="num">{r.kl !== null ? r.kl.toFixed(4) : "-"}</td>
-                  <td className="num">{r.ptsPerTv !== null ? r.ptsPerTv.toFixed(1) : "-"}</td>
-                  <td>
-                    <span className={`badge ${badgeClass(r.outcome)}`}>{r.status}</span>
-                    {r.note && (
-                      <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-muted)", marginTop: 3, maxWidth: 260 }}>
-                        {r.note}
-                      </div>
+              {filteredRows.map((r) => {
+                const k = rowKey(r);
+                const isOpen = expandedKey === k;
+                const tvPct = r.tv !== null ? Math.min(100, (r.tv / 0.14) * 100) : 0;
+                const tvOk = r.tv !== null && r.tv <= 0.068;
+                const gainPct = Math.min(100, (Math.abs(r.delta) / 100) * 100);
+                const roundTvVal = r.roundTv ?? r.tv;
+                const roundKlVal = r.roundKl ?? r.kl;
+
+                return (
+                  <React.Fragment key={k}>
+                    <tr
+                      className={`ledger-row${isOpen ? " expanded" : ""}`}
+                      onClick={() => setExpandedKey(isOpen ? null : k)}
+                      aria-expanded={isOpen}
+                    >
+                      <td>
+                        <div className="model-cell">
+                          <span className="model-name">{r.model}</span>
+                          <span className="track-chip">{r.category}</span>
+                          {r.note && (
+                            <span className="note-flag" title="Contains provenance note">
+                              *
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="mono" style={{ fontSize: 12, whiteSpace: "nowrap", color: "var(--ink-muted)" }}>
+                        {r.task}
+                      </td>
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>
+                        {r.baseAcc !== null && r.baseAcc !== r.acc ? (
+                          <>
+                            <span style={{ color: "var(--ink-dim)" }}>{r.baseAcc.toFixed(1)}%</span>
+                            <span style={{ color: "var(--ink-dim)", margin: "0 4px" }}>→</span>
+                            <span style={{ color: "var(--ink)", fontWeight: 600 }}>
+                              {r.acc.toFixed(2)}%
+                            </span>
+                          </>
+                        ) : (
+                          <span style={{ color: "var(--ink)", fontWeight: 600 }}>
+                            {r.acc.toFixed(2)}%
+                          </span>
+                        )}
+                      </td>
+                      <td className="num">
+                        <div className="inline-metric-wrap">
+                          <span className="inline-mini-track" aria-hidden="true">
+                            <div
+                              className="inline-mini-fill"
+                              style={{
+                                width: `${gainPct}%`,
+                                background:
+                                  r.delta > 0
+                                    ? "var(--emerald)"
+                                    : r.delta < 0
+                                      ? "var(--crimson)"
+                                      : "var(--ink-dim)"
+                              }}
+                            />
+                          </span>
+                          <span
+                            style={{
+                              minWidth: 58,
+                              color:
+                                r.delta > 0
+                                  ? "var(--emerald-hi)"
+                                  : r.delta < 0
+                                    ? "var(--crimson-hi)"
+                                    : "var(--ink-dim)",
+                              fontWeight: r.delta !== 0 ? 600 : 400
+                            }}
+                          >
+                            {r.delta > 0 ? `+${r.delta.toFixed(2)}` : r.delta.toFixed(2)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="num">
+                        {r.tv !== null ? (
+                          <div className="inline-metric-wrap">
+                            <span className="inline-mini-track" aria-hidden="true">
+                              <div
+                                className="inline-mini-fill"
+                                style={{
+                                  width: `${tvPct}%`,
+                                  background: tvOk ? "var(--emerald)" : "var(--crimson)"
+                                }}
+                              />
+                            </span>
+                            <span
+                              style={{
+                                color: tvOk ? "var(--ink-secondary)" : "var(--crimson-hi)"
+                              }}
+                            >
+                              {r.tv.toFixed(4)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span style={{ color: "var(--ink-dim)" }}>—</span>
+                        )}
+                      </td>
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>
+                        {r.ptsPerTv !== null ? r.ptsPerTv.toFixed(1) : "—"}
+                      </td>
+                      <td className="num">
+                        <div className="outcome-cell">
+                          <span className={`badge ${badgeClass(r.outcome)}`}>
+                            {outcomeLabel(r.outcome)}
+                          </span>
+                          <span className={`chevron${isOpen ? " open" : ""}`} aria-hidden="true">
+                            ▸
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+
+                    {isOpen && (
+                      <tr className="audit-drawer-row">
+                        <td colSpan={7}>
+                          <div className="audit-drawer">
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: 8,
+                                marginBottom: 12
+                              }}
+                            >
+                              <div className="mono" style={{ fontSize: 12, color: "var(--ink)" }}>
+                                <strong>{r.run}</strong> · {r.split}
+                              </div>
+                              <span className={`badge ${badgeClass(r.outcome)}`}>{r.status}</span>
+                            </div>
+
+                            <div className="audit-grid">
+                              <div>
+                                <div className="audit-kv-k">Per-Round Drift</div>
+                                <div className="audit-kv-v">
+                                  {roundTvVal !== null && roundTvVal !== undefined
+                                    ? `TV ${roundTvVal.toFixed(4)} / KL ${roundKlVal !== null && roundKlVal !== undefined ? roundKlVal.toFixed(4) : "—"}`
+                                    : "—"}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="audit-kv-k">Cumulative TV vs Base</div>
+                                <div className="audit-kv-v">
+                                  {r.tv !== null ? r.tv.toFixed(4) : "—"}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="audit-kv-k">Cumulative KL vs Base</div>
+                                <div className="audit-kv-v">
+                                  {r.kl !== null ? `${r.kl.toFixed(4)} nats` : "—"}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="audit-kv-k">Paired z-score</div>
+                                <div className="audit-kv-v">{r.z !== null ? r.z.toFixed(2) : "—"}</div>
+                              </div>
+                              <div>
+                                <div className="audit-kv-k">Split</div>
+                                <div className="audit-kv-v">{r.split}</div>
+                              </div>
+                            </div>
+
+                            {r.note && (
+                              <div className="audit-note">
+                                <strong>Provenance note:</strong> {r.note}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
                     )}
-                  </td>
-                </tr>
-              ))}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -36,6 +36,7 @@ export const App: React.FC = () => {
   let view: React.ReactNode;
   switch (path) {
     case "/simulator":
+    case "/sandbox":
       view = <SimulatorView />;
       break;
     case "/benchmarks":

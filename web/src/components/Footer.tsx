@@ -19,14 +19,14 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           Durer · Zero external CDNs
         </div>
         <div className="footer-links">
-          <a href="/simulator" onClick={(e) => go(e, "/simulator")}>
-            Simulator
+          <a href="/sandbox" onClick={(e) => go(e, "/sandbox")}>
+            Sandbox
           </a>
           <a href="/benchmarks" onClick={(e) => go(e, "/benchmarks")}>
             Benchmarks
           </a>
           <a href="/rings" onClick={(e) => go(e, "/rings")}>
-            Rings
+            Architecture
           </a>
           <a href="/ecosystem" onClick={(e) => go(e, "/ecosystem")}>
             Ecosystem

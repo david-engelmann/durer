@@ -1,12 +1,11 @@
 import React from "react";
-import { Plate } from "../components/Plate";
 import { ECOSYSTEM_REPOS } from "../data/durerData";
 
 export const EcosystemView: React.FC = () => {
   return (
     <div className="container">
       <div className="page-intro">
-        <span className="plate-kicker">Modular Stack · Frozen v1.0 Wire Contracts</span>
+        <div className="section-eyebrow">Modular Stack · Frozen v1.0 Contracts</div>
         <h1 className="page-title">Five-Repository Open-Weight RSI Ecosystem</h1>
         <p className="page-lead">
           Every repository works standalone and interoperates through frozen cryptographic schemas
@@ -17,57 +16,55 @@ export const EcosystemView: React.FC = () => {
 
       <div className="eco-grid">
         {ECOSYSTEM_REPOS.map((repo) => (
-          <Plate key={repo.name} framed={repo.highlight} className={`eco-card${repo.highlight ? " highlight" : ""}`}>
+          <div key={repo.name} className={`surface eco-card${repo.highlight ? " highlight" : ""}`}>
             <div>
               <div className="eco-card-top">
                 <h2 className="eco-title">{repo.name}</h2>
-                <span className={`badge ${repo.highlight ? "badge-copper" : "badge-steel"}`}>
+                <span className={`badge ${repo.highlight ? "badge-pass" : "badge-steel"}`}>
                   {repo.version}
                 </span>
               </div>
-              <p style={{ margin: "10px 0 0", fontSize: 13.5, color: "var(--ink-secondary)" }}>
+              <p style={{ margin: "10px 0 0", fontSize: 13.5, color: "var(--ink-muted)", lineHeight: 1.55 }}>
                 {repo.role}
               </p>
             </div>
 
             <div>
-              <div className="kv-key" style={{ marginBottom: 5 }}>
+              <div className="kv-key" style={{ marginBottom: 6 }}>
                 Frozen Wire Contract
               </div>
               <div className="eco-wire">{repo.wireContract}</div>
-              <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
                 <a
                   href={repo.url}
-                  className={repo.highlight ? "btn btn-primary" : "btn"}
+                  className={repo.highlight ? "btn btn-sm btn-primary" : "btn btn-sm"}
                   target={repo.url.startsWith("https://durer.online") ? undefined : "_blank"}
                   rel={repo.url.startsWith("https://durer.online") ? undefined : "noopener noreferrer"}
-                  style={{ padding: "7px 12px", fontSize: 11.5 }}
                 >
-                  Open Site
+                  Open site
                 </a>
                 <a
                   href={repo.repoUrl}
-                  className="btn"
+                  className="btn btn-sm"
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ padding: "7px 12px", fontSize: 11.5 }}
                 >
-                  GitHub
+                  GitHub ↗
                 </a>
               </div>
             </div>
-          </Plate>
+          </div>
         ))}
       </div>
 
       <section className="section">
-        <Plate framed>
-          <div className="plate-kicker" style={{ marginBottom: 8 }}>
+        <div className="surface-elevated">
+          <div className="section-eyebrow" style={{ marginBottom: 10 }}>
             End-to-End Verification Chain
           </div>
-          <p style={{ margin: 0, fontSize: 14.5, color: "var(--ink-secondary)", maxWidth: "78ch" }}>
+          <p style={{ margin: 0, fontSize: 15, color: "var(--ink-secondary)", maxWidth: "78ch", lineHeight: 1.68 }}>
             <code>hardground</code> seals vacuity-filtered evaluation slices (
-            <code>eval_cone_blake3</code>) &rarr; <code>durer</code> runs gated RL inside Rings 0-3
+            <code>eval_cone_blake3</code>) &rarr; <code>durer</code> runs gated RL inside Rings 0–3
             and signs <code>.receipt.sig</code> &rarr; <code>schlieren</code> issues the{" "}
             <code>MechEval</code> witness over factorized LoRA diffs &rarr; <code>drypoint</code>{" "}
             independently attests <code>SafeMeasuredTVCommit</code> across paranoid Lean kernels
@@ -77,7 +74,7 @@ export const EcosystemView: React.FC = () => {
             </a>
             .
           </p>
-        </Plate>
+        </div>
       </section>
     </div>
   );

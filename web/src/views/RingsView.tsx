@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { Plate } from "../components/Plate";
 import { RING_SPECS, VLLM_TX_STEPS } from "../data/durerData";
 
 export const RingsView: React.FC = () => {
@@ -12,18 +11,18 @@ export const RingsView: React.FC = () => {
   return (
     <div className="container">
       <div className="page-intro">
-        <span className="plate-kicker">Architecture · Zero-Trust Control Plane</span>
+        <div className="section-eyebrow">Zero-Trust Architecture</div>
         <h1 className="page-title">Four-Ring Isolation &amp; Transactional vLLM Sync</h1>
         <p className="page-lead">
-          Training and rollout generation (Rings 2-3) have zero permission to sign receipts, modify
-          specs, or activate serving weights. Click any ring or transaction phase below to inspect
-          UIDs, Landlock ABI &ge; 4 rules, seccomp allowlists, and live-verified status.
+          Training and rollout generation (Rings 2–3) have zero permission to sign receipts, modify
+          specs, or activate serving weights. Select any ring or transaction phase to inspect UIDs,
+          Landlock ABI &ge; 4 rules, seccomp allowlists, and live-verified status.
         </p>
       </div>
 
       <div className="ring-layout">
-        <Plate>
-          <div className="plate-kicker" style={{ marginBottom: 12 }}>
+        <div className="surface">
+          <div className="section-eyebrow" style={{ marginBottom: 12 }}>
             Privilege Ring Stack
           </div>
           <div className="ring-list" role="tablist" aria-label="Privilege rings">
@@ -33,11 +32,10 @@ export const RingsView: React.FC = () => {
                 type="button"
                 role="tab"
                 aria-selected={r.id === ringId}
-                data-accent={r.accent}
                 className={`ring-item${r.id === ringId ? " active" : ""}`}
                 onClick={() => setRingId(r.id)}
               >
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <div className="ring-item-title">{r.label}</div>
                   <div className="ring-item-meta">{r.subtitle}</div>
                 </div>
@@ -45,20 +43,22 @@ export const RingsView: React.FC = () => {
               </button>
             ))}
           </div>
-        </Plate>
+        </div>
 
-        <Plate framed>
-          <div className="section-header" style={{ marginBottom: 14, paddingBottom: 12 }}>
+        <div className="surface-elevated">
+          <div className="section-header" style={{ marginBottom: 14 }}>
             <div>
-              <span className="plate-kicker">{ring.uid}</span>
-              <h2 className="section-title" style={{ fontSize: 24 }}>
+              <div className="mono" style={{ fontSize: 11.5, color: "var(--emerald-hi)", marginBottom: 4 }}>
+                {ring.uid}
+              </div>
+              <h2 className="section-title" style={{ fontSize: 22 }}>
                 {ring.label}
               </h2>
             </div>
             <span className={`badge badge-${ring.badgeType}`}>{ring.badge}</span>
           </div>
 
-          <p style={{ margin: "0 0 16px", fontSize: 14.5, color: "var(--ink-secondary)" }}>
+          <p style={{ margin: "0 0 18px", fontSize: 14.5, color: "var(--ink-muted)", lineHeight: 1.6 }}>
             {ring.role}
           </p>
 
@@ -71,7 +71,7 @@ export const RingsView: React.FC = () => {
             ))}
           </div>
 
-          <div className="kv-key" style={{ margin: "18px 0 8px" }}>
+          <div className="kv-key" style={{ margin: "20px 0 10px" }}>
             Hard Invariants
           </div>
           <div className="inv-stack">
@@ -81,14 +81,14 @@ export const RingsView: React.FC = () => {
               </div>
             ))}
           </div>
-        </Plate>
+        </div>
       </div>
 
       {/* Interactive 5-step transactional vLLM hot-swap stepper */}
       <section className="section">
         <div className="section-header">
           <div>
-            <span className="plate-kicker">Fail-Closed Commit Protocol</span>
+            <div className="section-eyebrow">Fail-Closed Commit Protocol</div>
             <h2 className="section-title">
               durer-commitd &harr; vLLM Transactional Hot-Swap (809 ms)
             </h2>
@@ -100,7 +100,7 @@ export const RingsView: React.FC = () => {
           </div>
         </div>
 
-        <Plate framed>
+        <div className="surface-elevated">
           <div className="stepper-pills stepper-pills-5" role="tablist" aria-label="vLLM sync steps">
             {VLLM_TX_STEPS.map((st, idx) => (
               <button
@@ -150,7 +150,7 @@ export const RingsView: React.FC = () => {
               </div>
             </div>
           </div>
-        </Plate>
+        </div>
       </section>
     </div>
   );

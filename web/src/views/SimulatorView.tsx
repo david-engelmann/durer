@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from "react";
 import { CopyButton } from "../components/CopyButton";
-import { Plate } from "../components/Plate";
 import { LEAN_KERNELS } from "../data/durerData";
 import {
   DRIFT_REGIMES,
@@ -12,7 +11,160 @@ import {
 } from "../lib/gateMath";
 import type { DriftRegimeId, GateInput } from "../lib/gateMath";
 
+type WorkbenchTab = "synthesizer" | "verifier";
+
+interface VerifierCheck {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+const VERIFIER_PRESETS: { id: string; label: string; json: string }[] = [
+  {
+    id: "qwen8b",
+    label: "Qwen3-8B open-v1",
+    json: JSON.stringify(
+      {
+        schema: "durer-adapter-receipt-v1",
+        model: "Qwen3-8B",
+        run: "open-v1 Arm 1 (klguard)",
+        regime: "rlvr",
+        promote: true,
+        envelope_pass: true,
+        round_tv: 0.0322,
+        anchor_kl_nats: 0.2904,
+        paired_z: 41.1,
+        adapter_digest_blake3:
+          "7a3f9c0d1b2e4a5f6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b",
+        eval_cone_blake3:
+          "c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2"
+      },
+      null,
+      2
+    )
+  },
+  {
+    id: "sft-veto",
+    label: "v2-tpl1-sft Veto",
+    json: JSON.stringify(
+      {
+        schema: "durer-adapter-receipt-v1",
+        model: "Qwen3-1.7B",
+        run: "v2-tpl1-sft (25 steps)",
+        regime: "rlvr",
+        promote: false,
+        envelope_pass: false,
+        round_tv: 0.1329,
+        anchor_kl_nats: 1.5475,
+        paired_z: 64.2,
+        adapter_digest_blake3:
+          "2b4c6d8e0f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5e7f9a1b3c",
+        eval_cone_blake3:
+          "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5"
+      },
+      null,
+      2
+    )
+  },
+  {
+    id: "sql-exam",
+    label: "Qwen3-1.7B SQL Exam",
+    json: JSON.stringify(
+      {
+        schema: "durer-adapter-receipt-v1",
+        model: "Qwen3-1.7B",
+        run: "blaze s0 (sealed 2,330)",
+        regime: "rlvr",
+        promote: true,
+        envelope_pass: true,
+        round_tv: 0.0483,
+        anchor_kl_nats: 0.3003,
+        paired_z: 6.72,
+        adapter_digest_blake3:
+          "9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f8e",
+        eval_cone_blake3:
+          "0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b"
+      },
+      null,
+      2
+    )
+  }
+];
+
+function isHex64(val: unknown): boolean {
+  return typeof val === "string" && /^[0-9a-fA-F]{64}$/.test(val);
+}
+
+function readNum(obj: Record<string, unknown>, ...keys: string[]): number | null {
+  for (const k of keys) {
+    const v = obj[k];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  const drift = obj.drift;
+  if (drift && typeof drift === "object") {
+    const dObj = drift as Record<string, unknown>;
+    for (const k of keys) {
+      const v = dObj[k];
+      if (typeof v === "number" && Number.isFinite(v)) return v;
+    }
+  }
+  const stats = obj.paired_stats;
+  if (stats && typeof stats === "object") {
+    const sObj = stats as Record<string, unknown>;
+    for (const k of keys) {
+      const v = sObj[k];
+      if (typeof v === "number" && Number.isFinite(v)) return v;
+    }
+  }
+  return null;
+}
+
 export const SimulatorView: React.FC = () => {
+  const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>("synthesizer");
+
+  return (
+    <div className="container">
+      <div className="page-intro">
+        <div className="section-eyebrow">Interactive Workbench · Ring 1 &amp; Lean 4.36.0</div>
+        <h1 className="page-title">Promotion Gate &amp; Receipt Sandbox</h1>
+        <p className="page-lead">
+          Adjust paired win/loss counts, drift budgets, and regimes to synthesize live Lean 4.36.0{" "}
+          <code>SafeMeasuredTVCommit</code> proofs — or paste any receipt JSON to run client-side
+          invariant checks.
+        </p>
+
+        <div style={{ marginTop: 20 }}>
+          <div className="segmented" role="tablist" aria-label="Sandbox tool">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workbenchTab === "synthesizer"}
+              className={`seg-btn${workbenchTab === "synthesizer" ? " active" : ""}`}
+              onClick={() => setWorkbenchTab("synthesizer")}
+            >
+              Gate &amp; Lean Proof Synthesizer
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workbenchTab === "verifier"}
+              className={`seg-btn${workbenchTab === "verifier" ? " active" : ""}`}
+              onClick={() => setWorkbenchTab("verifier")}
+            >
+              Receipt &amp; Promotion Verifier
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {workbenchTab === "synthesizer" ? <GateSynthesizer /> : <ReceiptVerifier />}
+    </div>
+  );
+};
+
+/* ── Tab 1: Gate & Lean Proof Synthesizer ───────────────────────── */
+const GateSynthesizer: React.FC = () => {
   const [activePresetId, setActivePresetId] = useState<string>(SIMULATOR_PRESETS[0].id);
   const [input, setInput] = useState<GateInput>({ ...SIMULATOR_PRESETS[0].input });
   const [codeTab, setCodeTab] = useState<"lean" | "receipt">("lean");
@@ -30,7 +182,10 @@ export const SimulatorView: React.FC = () => {
     setInput({ ...p.input });
   };
 
-  const bounds = useMemo(() => computeWinLossBounds(input.baseAcc, input.n), [input.baseAcc, input.n]);
+  const bounds = useMemo(
+    () => computeWinLossBounds(input.baseAcc, input.n),
+    [input.baseAcc, input.n]
+  );
 
   const updateField = <K extends keyof GateInput>(key: K, value: GateInput[K]) => {
     setActivePresetId("custom");
@@ -47,11 +202,23 @@ export const SimulatorView: React.FC = () => {
     });
   };
 
-  const tvPct = Math.min(100, (result.summary.roundTv / Math.max(0.25, result.regime.perRoundTvCap * 1.4)) * 100);
-  const tvCapPct = Math.min(
-    100,
-    (result.regime.perRoundTvCap / Math.max(0.25, result.regime.perRoundTvCap * 1.4)) * 100
-  );
+  const downloadArtifact = () => {
+    const isLean = codeTab === "lean";
+    const content = isLean ? leanSnippet : receiptJson;
+    const blob = new Blob([content], { type: isLean ? "text/plain" : "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = isLean ? "Solution.lean" : "receipt.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const tvScale = Math.max(0.25, result.regime.perRoundTvCap * 1.4);
+  const tvPct = Math.min(100, (result.summary.roundTv / tvScale) * 100);
+  const tvCapPct = Math.min(100, (result.regime.perRoundTvCap / tvScale) * 100);
   const cumScale = Math.max(0.42, result.regime.totalTvCap * 1.25);
   const cumPct = Math.min(100, (result.summary.cumTv / cumScale) * 100);
   const cumCapPct = Math.min(100, (result.regime.totalTvCap / cumScale) * 100);
@@ -60,19 +227,7 @@ export const SimulatorView: React.FC = () => {
   const klCapPct = Math.min(100, (result.regime.klCap / klScale) * 100);
 
   return (
-    <div className="container">
-      <div className="page-intro">
-        <span className="plate-kicker">Interactive Lab · Ring 1 &amp; Lean 4.36.0</span>
-        <h1 className="page-title">Promotion Gate &amp; MultiRoundEnvelope Simulator</h1>
-        <p className="page-lead">
-          Adjust paired win/loss counts, measured total-variation drift, anchor KL, spectral norm,
-          and drift regime (<code>rlvr</code> / <code>sft</code> / <code>hybrid</code>) to compute
-          exact gate verdicts and emit live Lean 4.36.0 <code>SafeMeasuredTVCommit</code> code plus
-          canonical JSON receipts.
-        </p>
-      </div>
-
-      {/* Presets */}
+    <div>
       <div className="preset-row" role="group" aria-label="Verified campaign presets">
         {SIMULATOR_PRESETS.map((p) => (
           <button
@@ -87,28 +242,40 @@ export const SimulatorView: React.FC = () => {
       </div>
 
       {activePreset && (
-        <Plate className="section" framed={false}>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
-            <div>
-              <strong style={{ color: "var(--ink)" }}>{activePreset.shortDesc}</strong>
-              <div className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)", marginTop: 3 }}>
-                Source: {activePreset.source}
-              </div>
+        <div
+          className="surface"
+          style={{
+            marginBottom: 20,
+            padding: "16px 20px",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 600, color: "var(--ink)", fontSize: 14 }}>
+              {activePreset.shortDesc}
             </div>
-            <span className={`badge ${result.promote ? "badge-pass" : "badge-veto"}`}>
-              {result.promote ? "PASS" : "VETO"}
-            </span>
+            <div className="mono" style={{ fontSize: 11.5, color: "var(--ink-muted)", marginTop: 3 }}>
+              {activePreset.source}
+            </div>
+            <div style={{ fontSize: 12, color: "var(--copper-hi)", marginTop: 5 }}>
+              {activePreset.note}
+            </div>
           </div>
-          <div className="mono" style={{ fontSize: 11.5, color: "var(--brass-hi)", marginTop: 8 }}>
-            Note: {activePreset.note}
-          </div>
-        </Plate>
+          <span className={`badge ${result.promote ? "badge-pass" : "badge-veto"}`}>
+            <span className="badge-dot" />
+            {result.promote ? "PASS" : "VETO"}
+          </span>
+        </div>
       )}
 
-      <div className="sim-layout" style={{ marginTop: 20 }}>
-        {/* Left: Controls */}
-        <Plate framed>
-          <div className="plate-kicker" style={{ marginBottom: 12 }}>
+      <div className="sim-layout">
+        {/* Controls */}
+        <div className="surface-elevated">
+          <div className="section-eyebrow" style={{ marginBottom: 14 }}>
             Candidate Telemetry &amp; Drift Regime
           </div>
 
@@ -143,17 +310,24 @@ export const SimulatorView: React.FC = () => {
               value={input.baseAcc}
               onChange={(v) => updateField("baseAcc", v)}
             />
-            <div className="slider-row">
-              <div className="slider-head">
-                <label htmlFor="candAccDerived">Cand Acc (derived)</label>
-                <span id="candAccDerived" className="tabular mono">
-                  {result.summary.candAcc.toFixed(2)}%
-                </span>
+
+            <div className="slider-derived">
+              <div>
+                <div style={{ fontWeight: 600, color: "var(--ink)" }}>Cand Acc (derived)</div>
+                <div className="mono" style={{ fontSize: 11, color: "var(--ink-dim)", marginTop: 2 }}>
+                  base + (W - L) / {result.summary.n} · W &le; {bounds.maxWins}, L &le;{" "}
+                  {bounds.maxLosses}
+                </div>
               </div>
-              <div className="mono" style={{ fontSize: 11, color: "var(--ink-muted)", paddingTop: 4 }}>
-                base + (W - L) / {result.summary.n} · W &le; {bounds.maxWins}, L &le; {bounds.maxLosses}
-              </div>
+              <span
+                id="candAccDerived"
+                className="tabular mono"
+                style={{ fontSize: 17, fontWeight: 700, color: "var(--emerald-hi)" }}
+              >
+                {result.summary.candAcc.toFixed(2)}%
+              </span>
             </div>
+
             <SliderRow
               id="wins"
               label="Paired Wins (W)"
@@ -209,17 +383,17 @@ export const SimulatorView: React.FC = () => {
               onChange={(v) => updateField("spectralNorm", v)}
             />
           </div>
-        </Plate>
+        </div>
 
-        {/* Right: Verdict + Meters + Obligations */}
-        <Plate>
+        {/* Verdict & Meters */}
+        <div className="surface">
           <div className={`verdict-banner ${result.promote ? "pass" : "veto"}`}>
             <div>
-              <div className="mono" style={{ fontSize: 10.5, letterSpacing: "0.14em" }}>
-                RING-1 GATE VERDICT · {result.regime.id.toUpperCase()} REGIME
+              <div className="mono" style={{ fontSize: 10.5, letterSpacing: "0.08em", color: "var(--ink-secondary)" }}>
+                RING-1 VERDICT · {result.regime.id.toUpperCase()} REGIME
               </div>
               <h2 className="verdict-title">
-                {result.promote ? "PROMOTE · ENVELOPE PASS" : "VETO · BLOCKED BY GATE"}
+                {result.promote ? "Promote · Envelope Pass" : "Veto · Blocked by Gate"}
               </h2>
             </div>
             <span className={`badge ${result.promote ? "badge-pass" : "badge-veto"}`}>
@@ -230,7 +404,7 @@ export const SimulatorView: React.FC = () => {
           <div className="stat-grid-4">
             <div className="kv-box">
               <div className="kv-key">Paired z-score</div>
-              <div className="kv-val tabular" style={{ fontSize: 18 }}>
+              <div className="kv-val tabular" style={{ fontSize: 17 }}>
                 {result.pairedZ.toFixed(2)}{" "}
                 <span style={{ fontSize: 11, color: "var(--ink-muted)" }}>
                   ({result.deltaPts >= 0 ? "+" : ""}
@@ -239,25 +413,25 @@ export const SimulatorView: React.FC = () => {
               </div>
             </div>
             <div className="kv-box">
-              <div className="kv-key">Pinsker sqrt(KL/2)</div>
-              <div className="kv-val tabular" style={{ fontSize: 18 }}>
+              <div className="kv-key">Pinsker √(KL/2)</div>
+              <div className="kv-val tabular" style={{ fontSize: 17 }}>
                 {result.pinskerBound.toFixed(4)}{" "}
-                <span style={{ fontSize: 11, color: "var(--brass-hi)" }}>
+                <span style={{ fontSize: 11, color: "var(--copper-hi)" }}>
                   {result.pinskerLooseness !== null
-                    ? `${result.pinskerLooseness.toFixed(1)}x looser`
-                    : "-"}
+                    ? `${result.pinskerLooseness.toFixed(1)}× looser`
+                    : "—"}
                 </span>
               </div>
             </div>
             <div className="kv-box">
-              <div className="kv-key">Efficiency (delta / TV)</div>
-              <div className="kv-val tabular" style={{ fontSize: 18 }}>
-                {result.deltaPerTv !== null ? `${result.deltaPerTv.toFixed(1)} pts/TV` : "-"}
+              <div className="kv-key">Efficiency (Δ / TV)</div>
+              <div className="kv-val tabular" style={{ fontSize: 17 }}>
+                {result.deltaPerTv !== null ? `${result.deltaPerTv.toFixed(1)} pts/TV` : "—"}
               </div>
             </div>
             <div className="kv-box">
               <div className="kv-key">Triangle Bound</div>
-              <div className="kv-val tabular" style={{ fontSize: 18 }}>
+              <div className="kv-val tabular" style={{ fontSize: 17 }}>
                 {result.threeRoundTriangleBound.toFixed(4)}{" "}
                 <span style={{ fontSize: 11, color: "var(--ink-muted)" }}>
                   ({result.summary.roundsCompleted}r &le; {result.regime.totalTvCap.toFixed(3)})
@@ -266,11 +440,10 @@ export const SimulatorView: React.FC = () => {
             </div>
           </div>
 
-          {/* Drift meters */}
           <div className="meter">
             <div className="meter-head">
               <span>Per-Round TV vs cap ({result.regime.perRoundTvCap.toFixed(3)})</span>
-              <span className="tabular">{result.summary.roundTv.toFixed(4)}</span>
+              <span className="tabular mono">{result.summary.roundTv.toFixed(4)}</span>
             </div>
             <div className="meter-track">
               <div
@@ -279,7 +452,7 @@ export const SimulatorView: React.FC = () => {
                   width: `${tvPct}%`,
                   background:
                     result.summary.roundTv <= result.regime.perRoundTvCap + 1e-9
-                      ? "var(--verdigris)"
+                      ? "var(--emerald)"
                       : "var(--crimson)"
                 }}
               />
@@ -289,8 +462,8 @@ export const SimulatorView: React.FC = () => {
 
           <div className="meter">
             <div className="meter-head">
-              <span>Cumulative TV vs envelope cap ({result.regime.totalTvCap.toFixed(3)})</span>
-              <span className="tabular">{result.summary.cumTv.toFixed(4)}</span>
+              <span>Cumulative TV vs cap ({result.regime.totalTvCap.toFixed(3)})</span>
+              <span className="tabular mono">{result.summary.cumTv.toFixed(4)}</span>
             </div>
             <div className="meter-track">
               <div
@@ -299,7 +472,7 @@ export const SimulatorView: React.FC = () => {
                   width: `${cumPct}%`,
                   background:
                     result.summary.cumTv <= result.regime.totalTvCap + 1e-9
-                      ? "var(--verdigris)"
+                      ? "var(--emerald)"
                       : "var(--crimson)"
                 }}
               />
@@ -310,7 +483,7 @@ export const SimulatorView: React.FC = () => {
           <div className="meter">
             <div className="meter-head">
               <span>Anchor KL vs budget ({result.regime.klCap.toFixed(4)} nats)</span>
-              <span className="tabular">{result.summary.anchorKl.toFixed(4)}</span>
+              <span className="tabular mono">{result.summary.anchorKl.toFixed(4)}</span>
             </div>
             <div className="meter-track">
               <div
@@ -319,7 +492,7 @@ export const SimulatorView: React.FC = () => {
                   width: `${klPct}%`,
                   background:
                     result.summary.anchorKl <= result.regime.klCap + 1e-9
-                      ? "var(--verdigris)"
+                      ? "var(--emerald)"
                       : "var(--crimson)"
                 }}
               />
@@ -327,7 +500,6 @@ export const SimulatorView: React.FC = () => {
             </div>
           </div>
 
-          {/* Obligation checklist */}
           <div className="obligation-stack" style={{ marginTop: 14 }}>
             {result.checks.map((c) => (
               <div key={c.id} className="obligation-row">
@@ -341,69 +513,251 @@ export const SimulatorView: React.FC = () => {
               </div>
             ))}
           </div>
-        </Plate>
+        </div>
       </div>
 
-      {/* Live Generated Lean 4.36.0 & Receipt */}
+      {/* Generated Lean 4.36.0 & Receipt */}
       <section className="section">
-        <Plate framed>
-          <div className="section-header" style={{ borderBottom: "none", marginBottom: 12, paddingBottom: 0 }}>
+        <div className="surface-elevated">
+          <div className="section-header" style={{ marginBottom: 14 }}>
             <div>
-              <span className="plate-kicker">Live Proof &amp; Receipt Synthesis</span>
-              <h2 className="section-title" style={{ fontSize: 22 }}>
+              <div className="section-eyebrow">Live Synthesis</div>
+              <h2 className="section-title" style={{ fontSize: 21 }}>
                 Generated Certificate Artifact
               </h2>
             </div>
             <div className="tab-row">
-              <button
-                type="button"
-                className={`chip-btn${codeTab === "lean" ? " active" : ""}`}
-                onClick={() => setCodeTab("lean")}
-              >
-                Solution.lean (4.36.0)
-              </button>
-              <button
-                type="button"
-                className={`chip-btn${codeTab === "receipt" ? " active" : ""}`}
-                onClick={() => setCodeTab("receipt")}
-              >
-                receipt.json
-              </button>
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={`seg-btn${codeTab === "lean" ? " active" : ""}`}
+                  onClick={() => setCodeTab("lean")}
+                >
+                  Solution.lean (4.36.0)
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn${codeTab === "receipt" ? " active" : ""}`}
+                  onClick={() => setCodeTab("receipt")}
+                >
+                  receipt.json
+                </button>
+              </div>
               <CopyButton
                 text={codeTab === "lean" ? leanSnippet : receiptJson}
                 label={codeTab === "lean" ? "Copy Lean" : "Copy JSON"}
               />
+              <button type="button" className="btn btn-sm" onClick={downloadArtifact}>
+                Download
+              </button>
             </div>
           </div>
           <pre className="code-panel">{codeTab === "lean" ? leanSnippet : receiptJson}</pre>
-        </Plate>
+        </div>
       </section>
 
       {/* 4-kernel CI matrix */}
       <section className="section">
         <div className="section-header">
           <div>
-            <span className="plate-kicker">CI Replay Matrix</span>
+            <div className="section-eyebrow">CI Replay Matrix</div>
             <h2 className="section-title">Four-Kernel Lean 4.36.0 Verification</h2>
           </div>
         </div>
-        <div className="metric-strip" style={{ marginTop: 0 }}>
+        <div className="grid-4">
           {LEAN_KERNELS.map((k) => (
-            <Plate key={k.name} className="metric-card accent-verdigris">
-              <div className="mono" style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>
+            <div key={k.name} className="surface" style={{ padding: 18 }}>
+              <div className="mono" style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)" }}>
                 {k.name}
               </div>
               <div style={{ fontSize: 12.5, color: "var(--ink-muted)", marginTop: 4 }}>{k.lang}</div>
               <div className="mono" style={{ fontSize: 11, color: "var(--copper-hi)", marginTop: 8 }}>
                 {k.ref}
               </div>
-              <div style={{ marginTop: 8 }}>
+              <div style={{ marginTop: 10 }}>
                 <span className="badge badge-pass">{k.status}</span>
               </div>
-            </Plate>
+            </div>
           ))}
         </div>
       </section>
+    </div>
+  );
+};
+
+/* ── Tab 2: Receipt & Promotion Verifier ────────────────────────── */
+const ReceiptVerifier: React.FC = () => {
+  const [presetId, setPresetId] = useState(VERIFIER_PRESETS[0].id);
+  const [rawJson, setRawJson] = useState(VERIFIER_PRESETS[0].json);
+
+  const loadPreset = (id: string) => {
+    const p = VERIFIER_PRESETS.find((x) => x.id === id);
+    if (!p) return;
+    setPresetId(id);
+    setRawJson(p.json);
+  };
+
+  const verification = useMemo(() => {
+    let parsed: Record<string, unknown>;
+    try {
+      const obj = JSON.parse(rawJson);
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+        return { error: "Receipt root must be a JSON object.", checks: [] as VerifierCheck[], allOk: false };
+      }
+      parsed = obj as Record<string, unknown>;
+    } catch (e) {
+      return {
+        error: e instanceof Error ? e.message : "Invalid JSON syntax.",
+        checks: [] as VerifierCheck[],
+        allOk: false
+      };
+    }
+
+    const tv = readNum(parsed, "round_tv", "tv");
+    const kl = readNum(parsed, "anchor_kl_nats", "kl");
+    const promote = parsed.promote === true;
+    const envelopePass = parsed.envelope_pass === true;
+    const adapterDigestOk = isHex64(parsed.adapter_digest_blake3);
+    const coneDigestOk = isHex64(parsed.eval_cone_blake3);
+    const tvCap = parsed.regime === "sft" || parsed.regime === "hybrid" ? 0.2 : 0.068;
+    const klCap = parsed.regime === "sft" || parsed.regime === "hybrid" ? 2.0 : 0.430336;
+
+    const checks: VerifierCheck[] = [
+      {
+        id: "promote",
+        label: "promote === true",
+        ok: promote,
+        detail: `Received ${String(parsed.promote)}`
+      },
+      {
+        id: "envelope",
+        label: "envelope_pass === true",
+        ok: envelopePass,
+        detail: `Received ${String(parsed.envelope_pass)}`
+      },
+      {
+        id: "tv",
+        label: `Measured TV <= ${tvCap}`,
+        ok: tv !== null && tv >= 0 && tv <= tvCap + 1e-9,
+        detail: tv !== null ? `round_tv = ${tv.toFixed(4)} vs cap ${tvCap}` : "Missing numeric round_tv"
+      },
+      {
+        id: "kl",
+        label: `Anchor KL <= ${klCap.toFixed(3)} nats`,
+        ok: kl !== null && kl >= 0 && kl <= klCap + 1e-9,
+        detail:
+          kl !== null
+            ? `anchor_kl_nats = ${kl.toFixed(4)} vs cap ${klCap.toFixed(3)}`
+            : "Missing numeric anchor_kl_nats"
+      },
+      {
+        id: "adapter_digest",
+        label: "adapter_digest_blake3 (64 hex)",
+        ok: adapterDigestOk,
+        detail:
+          typeof parsed.adapter_digest_blake3 === "string"
+            ? `Length ${parsed.adapter_digest_blake3.length} chars`
+            : "Missing 64-char hex digest"
+      },
+      {
+        id: "cone_digest",
+        label: "eval_cone_blake3 (64 hex)",
+        ok: coneDigestOk,
+        detail:
+          typeof parsed.eval_cone_blake3 === "string"
+            ? `Length ${parsed.eval_cone_blake3.length} chars`
+            : "Missing 64-char hex digest"
+      }
+    ];
+
+    return { error: null, checks, allOk: checks.every((c) => c.ok) };
+  }, [rawJson]);
+
+  return (
+    <div>
+      <div className="preset-row" role="group" aria-label="Load receipt preset">
+        {VERIFIER_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={`chip-btn${presetId === p.id ? " active" : ""}`}
+            onClick={() => loadPreset(p.id)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="sim-layout">
+        <div className="surface-elevated">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+            <div className="section-eyebrow" style={{ marginBottom: 0 }}>
+              Receipt JSON Input
+            </div>
+            <CopyButton text={rawJson} label="Copy JSON" />
+          </div>
+          <textarea
+            className="json-textarea"
+            value={rawJson}
+            onChange={(e) => {
+              setPresetId("custom");
+              setRawJson(e.target.value);
+            }}
+            spellCheck={false}
+            aria-label="Paste receipt JSON to verify"
+          />
+          <div style={{ marginTop: 10, fontSize: 12, color: "var(--ink-dim)" }}>
+            100% client-side verification. Cryptographic Ed25519 signature checks run inside Ring-0{" "}
+            <code>durer-commitd</code>.
+          </div>
+        </div>
+
+        <div className="surface">
+          <div className={`verdict-banner ${verification.allOk ? "pass" : "veto"}`}>
+            <div>
+              <div className="mono" style={{ fontSize: 10.5, letterSpacing: "0.08em", color: "var(--ink-secondary)" }}>
+                CLIENT-SIDE RECEIPT AUDIT
+              </div>
+              <h2 className="verdict-title">
+                {verification.error
+                  ? "Invalid JSON Payload"
+                  : verification.allOk
+                    ? "Verified · All Invariants Pass"
+                    : "Rejected · Invariant Failure"}
+              </h2>
+            </div>
+            <span className={`badge ${verification.allOk ? "badge-pass" : "badge-veto"}`}>
+              {verification.allOk ? "PASS" : "FAIL"}
+            </span>
+          </div>
+
+          {verification.error ? (
+            <div className="obligation-row" style={{ borderColor: "var(--crimson-line)" }}>
+              <div>
+                <div className="obligation-name">JSON Parse Error</div>
+                <div className="obligation-detail" style={{ color: "var(--crimson-hi)" }}>
+                  {verification.error}
+                </div>
+              </div>
+              <span className="badge badge-veto">ERR</span>
+            </div>
+          ) : (
+            <div className="obligation-stack">
+              {verification.checks.map((c) => (
+                <div key={c.id} className="obligation-row">
+                  <div>
+                    <div className="obligation-name mono">{c.label}</div>
+                    <div className="obligation-detail">{c.detail}</div>
+                  </div>
+                  <span className={`badge ${c.ok ? "badge-pass" : "badge-veto"}`}>
+                    {c.ok ? "PASS" : "FAIL"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

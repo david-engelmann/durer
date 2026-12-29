@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 
-export type RoutePath = "/" | "/simulator" | "/benchmarks" | "/rings" | "/ecosystem";
+export type RoutePath = "/" | "/simulator" | "/sandbox" | "/benchmarks" | "/rings" | "/ecosystem";
 
-const VALID_ROUTES = new Set<string>(["/", "/simulator", "/benchmarks", "/rings", "/ecosystem"]);
+const VALID_ROUTES = new Set<string>([
+  "/",
+  "/simulator",
+  "/sandbox",
+  "/benchmarks",
+  "/rings",
+  "/ecosystem"
+]);
 
 export function normalizeRoute(pathname: string): RoutePath {
   const cleaned = pathname.replace(/\/+$/, "") || "/";
