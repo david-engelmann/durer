@@ -24,8 +24,8 @@ use durer::{
     unix_rpc_call, validate_apache2_license, validate_evolve_blocks,
     verify_adapter_directory_receipt, verify_commit_envelope_numerics,
     verify_external_lean_attestation_with_trusted_keys,
-    verify_external_mech_attestation_with_trusted_keys,
-    verify_lossless_rejection_sampling, verify_merkle_inclusion_hex, write_sparse_delta_bundle,
+    verify_external_mech_attestation_with_trusted_keys, verify_lossless_rejection_sampling,
+    verify_merkle_inclusion_hex, write_sparse_delta_bundle,
 };
 use pyo3::exceptions::{PyFileNotFoundError, PyValueError};
 use pyo3::prelude::*;
@@ -891,8 +891,8 @@ fn py_verify_external_mech_attestation_json(
     trusted_pubkeys: Option<Vec<String>>,
 ) -> PyResult<String> {
     let keys = trusted_pubkeys.unwrap_or_default();
-    let att = verify_external_mech_attestation_with_trusted_keys(path_or_json, &keys)
-        .map_err(map_err)?;
+    let att =
+        verify_external_mech_attestation_with_trusted_keys(path_or_json, &keys).map_err(map_err)?;
     serde_json::to_string(&att).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
@@ -922,8 +922,8 @@ fn py_verify_external_lean_attestation_json(
     trusted_pubkeys: Option<Vec<String>>,
 ) -> PyResult<String> {
     let keys = trusted_pubkeys.unwrap_or_default();
-    let att = verify_external_lean_attestation_with_trusted_keys(path_or_json, &keys)
-        .map_err(map_err)?;
+    let att =
+        verify_external_lean_attestation_with_trusted_keys(path_or_json, &keys).map_err(map_err)?;
     serde_json::to_string(&att).map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
