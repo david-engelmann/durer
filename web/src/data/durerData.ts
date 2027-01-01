@@ -1113,10 +1113,10 @@ export const ECOSYSTEM_REPOS: EcosystemRepo[] = [
   },
   {
     name: "trialproof",
-    version: "v0.1.0 (suite-v1)",
+    version: "suite-v1 (41 runs)",
     url: "https://trialproof.dev/",
     repoUrl: "https://github.com/david-engelmann/trialproof",
-    role: "Open-weight model malleability & refinability benchmark across CN/US/EU 23-model 3-tier matrix and bit-exact TPL-1 zero-contamination DSL.",
+    role: "Open-weight model malleability & refinability benchmark across 23 CN/US/EU models (TPL-1 zero-contamination DSL).",
     wireContract: "trialproof-run-v1 · tpl1-v2 grader"
   },
   {
@@ -1129,18 +1129,18 @@ export const ECOSYSTEM_REPOS: EcosystemRepo[] = [
   },
   {
     name: "drypoint",
-    version: "v0.3.1",
+    version: "v0.4.0",
     url: "https://drypoint.durer.online/",
     repoUrl: "https://github.com/david-engelmann/drypoint",
-    role: "Standalone paranoid Lean 5-kernel attestor supporting MultiRoundEnvelope and SafeMeasuredTVCommit rational certificates.",
+    role: "Standalone Lean 4.36.0 theorem library (16 modules, 87 theorems) & 5-kernel paranoid Rust verifier.",
     wireContract: "durer-lean-paranoid-v1 · LeanParanoid witness"
   },
   {
     name: "hardground",
     version: "v1.1.0",
-    url: "https://github.com/david-engelmann/hardground",
+    url: "https://hardground.durer.online/",
     repoUrl: "https://github.com/david-engelmann/hardground",
-    role: "Hardened evals: 8-world SQL vacuity filtering, bundled rusqlite, single-use slice locking, anytime e-values, and DSSE receipts.",
+    role: "Pre-loop verifiable task bundles, 8-world SQL vacuity filtering, adversarial grader fuzzing, DSSE attestations.",
     wireContract: "eval_cone_blake3 · test_slices.json"
   }
 ];
