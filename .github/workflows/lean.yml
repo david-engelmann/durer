@@ -40,7 +40,7 @@ jobs:
           lake build DurerVerify
       - name: Verify zero sorry, comparator audit, and permitted axioms
         run: python scripts/ci/check_lean_axioms.py
-      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v4
         with:
           node-version: "22"
       - name: Compile all passing Simulator Lean presets
